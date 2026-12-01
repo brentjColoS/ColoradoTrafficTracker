@@ -41,6 +41,7 @@ function initializeInformationPage() {
   initializePanelBorderTraces();
   initializeGridLights();
   initializeHistoryTrackLights();
+  initializeMotionTracks();
   initializeMotionBudget();
   initializeSystemHero();
   initializeArchitectureHighlights();
@@ -112,6 +113,21 @@ function initializeHistoryTrackLights() {
     rail.appendChild(document.createElement("span"));
     track.appendChild(rail);
   });
+}
+
+function initializeMotionTracks() {
+  const tracks = document.querySelectorAll(".system-plain-flow ol, .runtime-connector, .verification-track-line, .access-handoff");
+  if (!tracks.length) return;
+  // WebKit can retain a stale container-relative distance inside a running keyframe.
+  const setWidth = (track, width) => track.style.setProperty("--motion-track-width", `${width}px`);
+  const initialWidths = Array.from(tracks, track => track.clientWidth);
+  tracks.forEach((track, index) => setWidth(track, initialWidths[index]));
+  if (typeof window.ResizeObserver !== "function") return;
+  const observer = new window.ResizeObserver(entries => {
+    entries.forEach(({ target, contentRect }) => setWidth(target, contentRect.width));
+  });
+  tracks.forEach(track => observer.observe(track));
+  window.addEventListener("pagehide", event => { if (!event.persisted) observer.disconnect(); });
 }
 
 function initializeVerificationConsole() {
