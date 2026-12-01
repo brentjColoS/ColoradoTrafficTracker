@@ -598,7 +598,7 @@ test('all dashboard pages use fresh consistent release keys for existing applica
     'readability.css': 'sigma-coverage-1',
     'why.css': 'motion-choice-1',
     'why.js': 'motion-choice-1',
-    'information.css': 'motion-bounds-1',
+    'information.css': 'motion-bounds-2',
     'stored-observations.js': 'plain-tooltips-1',
     'source-links.js': 'source-clean-1',
     'visitor-events.js': 'visitor-events-3',

@@ -3219,8 +3219,8 @@ html.motion-suspended body *, html.motion-suspended body *::before, html.motion-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .system-hero-source::before, html:not([data-motion="full"]) .system-hero-source::after,
-  html:not([data-motion="full"]) .system-hero-highlight-line::before, html:not([data-motion="full"]) .system-hero-highlight-line::after { animation: none; }
+  html:not([data-motion="full"]) .system-hero.is-visible :is(.system-hero-source, .system-hero-highlight-line)::before,
+  html:not([data-motion="full"]) .system-hero.is-visible :is(.system-hero-source, .system-hero-highlight-line)::after { animation: none; }
   html:not([data-motion="full"]) .system-hero-source::before, html:not([data-motion="full"]) .system-hero-source::after, html:not([data-motion="full"]) .system-hero-highlight-line::after { transform: scaleX(0); }
   html:not([data-motion="full"]) .system-hero-highlight-line::before { transform: scaleX(1); }
   html:not([data-motion="full"]) .system-hero-signal { display: none; }
@@ -5543,7 +5543,8 @@ html.motion-suspended body *, html.motion-suspended body *::before, html.motion-
   html:not([data-motion="full"]) .api-response.is-loading::after, html:not([data-motion="full"]) .access-handoff span { display: none; }
   html:not([data-motion="full"]) .history-track-light span,
   html:not([data-motion="full"]) .operations-cycle-mark::before, html:not([data-motion="full"]) .verification-console.is-active .verification-stage-icon, html:not([data-motion="full"]) .geometry-step svg,
-  html:not([data-motion="full"]) .history-track::before, html:not([data-motion="full"]) .api-request-path li span, html:not([data-motion="full"]) .api-response-state::before {
+  html:not([data-motion="full"]) .history-track::before, html:not([data-motion="full"]) .api-request-path li span,
+  html:not([data-motion="full"]) .api-response.is-loading .api-response-state::before {
     animation: none;
   }
 }

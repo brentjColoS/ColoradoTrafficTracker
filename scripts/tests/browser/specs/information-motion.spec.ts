@@ -62,9 +62,17 @@ test('API markers meet on the middle of the rail after resizing',async({page,das
   await expect(rail.locator('span').first()).toBeHidden();
 });
 
-test('System verification remains still with reduced motion unless overridden',async({page,dashboard})=>{
+test('System headline and verification remain still with reduced motion unless overridden',async({page,dashboard})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(dashboard.url+'/dashboard/system.html');
+  const hero=page.locator('.system-hero');
+  const source=hero.locator('.system-hero-source');
+  const highlight=hero.locator('.system-hero-highlight-line').first();
+  const underlines=async (locator:Locator)=>locator.evaluate(el=>['::before','::after'].map(part=>getComputedStyle(el,part).animationName));
+  await expect(hero).toHaveClass(/is-visible/);
+  await expect.poll(()=>underlines(source)).toEqual(['none','none']);
+  await expect.poll(()=>underlines(highlight)).toEqual(['none','none']);
+  expect(await highlight.evaluate(el=>new DOMMatrix(getComputedStyle(el,'::before').transform).a)).toBe(1);
   const verification=page.locator('#verificationConsole');
   const stage=verification.locator('.verification-stage-icon').first();
   await verification.scrollIntoViewIfNeeded();
@@ -73,4 +81,35 @@ test('System verification remains still with reduced motion unless overridden',a
   await page.locator('[data-motion-toggle]').click();
   await expect(page.locator('html')).toHaveAttribute('data-motion','full');
   await expect(stage).toHaveCSS('animation-name','verification-stage-pulse');
+  await hero.scrollIntoViewIfNeeded();
+  await expect(hero).toHaveClass(/is-visible/);
+  await expect.poll(()=>underlines(source)).toEqual(['system-source-thick-loop','system-source-thin-loop']);
+  await expect.poll(()=>underlines(highlight)).toEqual(['system-highlight-thick-loop','system-highlight-thin-loop']);
+});
+
+test('API loading dot stays static with reduced motion unless overridden',async({page,dashboard})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  let finish!:()=>void;
+  const pending=new Promise<void>(resolve=>{finish=resolve;});
+  await page.route('**/traffic/latest?**',async route=>{
+    await pending;
+    await route.fulfill({json:{fixture:true}});
+  });
+  await page.goto(dashboard.url+'/dashboard/api.html');
+  const state=page.locator('#apiResponseState');
+  const dot=()=>state.evaluate(el=>{
+    const style=getComputedStyle(el,'::before');
+    return {display:style.display,animation:style.animationName};
+  });
+  try {
+    await page.locator('#apiRun').click();
+    await expect(state).toHaveText('Loading');
+    await expect.poll(dot).toEqual({display:'block',animation:'none'});
+    await page.locator('[data-motion-toggle]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-motion','full');
+    await expect.poll(dot).toEqual({display:'block',animation:'api-status-pulse'});
+  } finally {
+    finish();
+  }
+  await expect(state).toContainText('200');
 });
