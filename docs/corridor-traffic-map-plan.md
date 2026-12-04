@@ -16,7 +16,7 @@ its original investigation and delivery records are preserved separately.
 - A basemap failure leaves the road outlines and other traffic information
   available. Background imagery is geographic context, not a traffic reading.
 
-The [Data and interpretation wiki page](https://github.com/brentjColoS/ColoradoTrafficTracker/wiki/FAQ)
+The [Data and interpretation wiki page](https://github.com/brentjColoS/ColoradoTrafficTracker/wiki/Data-and-interpretation)
 explains these distinctions for readers of the product. The
 [About the Data page](https://coloradotraffictracker.net/dashboard/data.html)
 shows the monitored corridors.
