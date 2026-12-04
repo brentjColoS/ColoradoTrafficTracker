@@ -38,11 +38,11 @@ export async function createVisitorMap(container, status, choices, onSelect) {
   const renderer = module.default || module;
   const map = new renderer.Map({container,center:[-98,39],zoom:2,attributionControl:false,
     refreshExpiredTiles:false,style:{version:8,sources:{base:{type:'raster',tileSize:256,
-      tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],
+      tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}'],
       maxzoom:16,attribution:'<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS The National Map</a>'},
       'area-context':{type:'geojson',data:{type:'FeatureCollection',features:[]}}},
       layers:[{id:'background',type:'background',paint:{'background-color':'#17201a'}},
-        {id:'base',type:'raster',source:'base',paint:{'raster-opacity':0.8}},
+        {id:'base',type:'raster',source:'base'},
         {id:'area-fill',type:'fill',source:'area-context',paint:{'fill-color':'#83c99a','fill-opacity':0.18}},
         {id:'area-edge',type:'line',source:'area-context',paint:{'line-color':'#83c99a','line-opacity':0.6,'line-width':1}}]}});
   map.addControl(new renderer.NavigationControl({showCompass:false}),'top-right');
