@@ -117,8 +117,9 @@ centers combine into count pins; pins/buttons filter the journeys. Translucent
 30-mile circles are a visual reference, not measured per-IP confidence bounds;
 DB-IP Lite does not provide those. Unknowns stay
 in the list. Closing releases the renderer. If WebGL or tiles fail, the list
-still works. Basemap tiles come from the same USGS service used by the dashboard;
-opening the map sends tile requests from the operator's browser, not visitor IPs.
+still works. The USGS Topo basemap shows place names, boundaries, and roads as
+you zoom in. Opening the map sends tile requests to the existing USGS host
+from the operator's browser, not visitor IPs.
 The narrow map host/worker/CSS policy does not widen operator access. DB-IP
 attribution is displayed wherever area results are shown.
 
