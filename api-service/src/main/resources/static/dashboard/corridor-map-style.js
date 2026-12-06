@@ -178,12 +178,14 @@
             id: "corridor-closure-line", type: "line", source: "corridor-closures",
             filter: ["==", ["geometry-type"], "LineString"],
             layout: {"line-cap":"round","line-join":"round"},
-            paint: {"line-color":"#911d36","line-width":11}
+            paint: {"line-color":"#911d36","line-width":3,
+              "line-gap-width":["interpolate",["linear"],["zoom"],7,9,16,14]}
           },
           {
             id: "corridor-closure-stripes", type: "line", source: "corridor-closures",
             filter: ["==", ["geometry-type"], "LineString"],
-            paint: {"line-color":"#fff5ef","line-width":3,"line-dasharray":[1,1.8]}
+            paint: {"line-color":"#fff5ef","line-width":2,"line-dasharray":[1.3,2],
+              "line-gap-width":["interpolate",["linear"],["zoom"],7,10,16,15]}
           },
           {
             id: "corridor-closure-end", type: "circle", source: "corridor-closures",

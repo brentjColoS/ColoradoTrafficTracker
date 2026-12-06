@@ -146,10 +146,11 @@
       const incidents = frequencyView
         ? mapData.incidentHotspotFeatures(feature, payload.incidentFeatures, corridor, payload.selectedHours)
         : mapData.usableIncidentFeatures(payload.incidentFeatures, corridor);
-      mapIncidentFeatures = incidents;
-      setSourceData('corridor-incidents',{ type: "FeatureCollection", features: incidents });
-      setClosures(mapData.roadClosures(feature, payload.incidentFeatures, corridor,
-        incidentAsOf ? Date.parse(incidentAsOf) : Date.now()));
+      const closures = mapData.roadClosures(feature, payload.incidentFeatures, corridor,
+        incidentAsOf ? Date.parse(incidentAsOf) : Date.now());
+      mapIncidentFeatures = incidents.filter(incident => !closures.reports.has(incident));
+      setSourceData('corridor-incidents',{ type: "FeatureCollection", features: mapIncidentFeatures });
+      setClosures(closures);
       setVariableSpeedSigns(corridor === "I70" ? payload.variableSpeedSigns : null,
         payload.variableSpeedSignsConfirmed !== false, corridor === "I70" ? payload.variableSpeedSummary : undefined);
       setMileMarkers(feature, corridor);
@@ -174,6 +175,7 @@
           : incidents.length > 1 ? `${incidents.length} mapped CDOT reports` : "No mapped CDOT reports in this window";
       setStatus(zoneMode ? `Colors identify posted speed zones · ${incidentStatus}`
         : mapStatus(traffic, payload.flowCells, incidentStatus, frequencyView));
+      if (closureMarkers.length) arrangeSpeedSigns();
       if (payload.openLimitDetails && corridor === "I70" && !zoneMode) {
         const limits = payload.variableSpeedSummary || window.VariableSpeedSigns?.summary(
           payload.variableSpeedSigns, payload.variableSpeedSignsConfirmed !== false);
@@ -372,24 +374,30 @@
     if (signature === closureSignature) return;
     closureSignature = signature;
     if (closurePopup) clearPopup();
-    for (const marker of closureMarkers) marker.remove();
+    for (const entry of closureMarkers) { entry.marker.remove(); entry.connectorMarker.remove(); }
     closureMarkers = [];
     setSourceData("corridor-closures", {type:"FeatureCollection", features});
     const legend = document.getElementById("corridorClosureLegend");
     if (legend) legend.hidden = markers.length === 0;
     if (!map || !renderer?.Marker) return;
-    for (const {coordinates, label, properties} of markers) {
+    for (const {coordinates, label, direction, properties} of markers) {
       const element = document.createElement("button");
       element.type = "button";
-      element.className = "corridor-closure-marker";
-      element.textContent = label;
-      element.title = properties.closureMapDetail;
+      element.className = "corridor-closure-marker is-above";
+      element.setAttribute("aria-label", label);
+      element.title = label;
+      const arrow = {E:"E→", W:"←W", N:"N↑", S:"S↓"}[direction] || "↔";
+      const face = document.createElement("span");
+      face.textContent = `${arrow} Closed`;
+      face.setAttribute("aria-hidden", "true");
+      element.appendChild(face);
       element.addEventListener("click", event => {
         event.stopPropagation();
         showClosurePopup(coordinates, properties);
       });
-      closureMarkers.push(new renderer.Marker({element, anchor:"bottom", offset:[0,-4]})
-        .setLngLat(coordinates).addTo(map));
+      const entry = speedSignMarkers(element, coordinates, [0,-36]);
+      entry.connector.classList.add("is-closure-connector");
+      closureMarkers.push({...entry, element, closure:true, side:-1});
     }
   }
 
@@ -805,7 +813,7 @@
   function speedSignMarkers(element, coordinates, offset) {
     const connector = document.createElement("span");
     connector.className = "corridor-speed-connector " + element.className.split(" ")
-      .filter(name => ["is-above", "is-below", "is-right"].includes(name)).join(" ")
+      .filter(name => ["is-above", "is-below", "is-right", "is-left"].includes(name)).join(" ")
       + (element.className.includes("corridor-speed-reference") ? " is-reference" : "")
       + (element.className.includes("corridor-speed-area") ? " is-area" : "");
     connector.setAttribute("aria-hidden", "true");
@@ -843,9 +851,9 @@
     if (!map?.project || resizePreview) return;
     const containerWidth=container.clientWidth,containerHeight=container.clientHeight;
     if (!containerWidth || !containerHeight) return;
-    const allEntries = [...speedReferenceMarkers, ...variableSpeedMarkers, ...variableSpeedAreas];
+    const allEntries = [...speedReferenceMarkers, ...variableSpeedMarkers, ...variableSpeedAreas, ...closureMarkers];
     const entries = allEntries.filter(entry => !entry.element.hidden);
-    const horizontal = entries.some(entry => entry.horizontal);
+    const horizontal = entries.some(entry => entry.horizontal) || (focusedCorridor === "I25" && closureMarkers.length > 0);
     const viewportWidth = horizontal ? containerHeight : containerWidth;
     const viewportHeight = horizontal ? containerWidth : containerHeight;
     const road = mapData.lineCoordinates(routeFeature?.geometry).map(coordinate => {
@@ -853,9 +861,10 @@
       return horizontal ? {x:point.y, y:point.x} : point;
     });
     const occupied = speedSignObstacles(horizontal);
+    const controls = closureMarkers.length ? closureControlBoxes(horizontal) : [];
     const measurements=entries.map(entry=>({entry,
-      faceWidth:entry.element.offsetWidth || (entry.element.className.includes('corridor-speed-reference') ? 40 : 54),
-      faceHeight:entry.element.offsetHeight || (entry.element.className.includes('corridor-speed-reference') ? 24 : 26)}));
+      faceWidth:entry.closure ? 82 : entry.element.offsetWidth || (entry.element.className.includes('corridor-speed-reference') ? 40 : 54),
+      faceHeight:entry.closure ? 26 : entry.element.offsetHeight || (entry.element.className.includes('corridor-speed-reference') ? 24 : 26)}));
     for (const entry of allEntries) entry.connector.hidden = entry.element.hidden;
     for (const {entry,faceWidth,faceHeight} of measurements) {
       const {marker, element, side, connector, connectorMarker} = entry;
@@ -867,11 +876,16 @@
         continue;
       }
       const area = element.className.includes("corridor-speed-area");
+      const {closure} = entry;
+      const bothSides = area || closure;
+      const obstacles = closure ? [...occupied, ...controls] : occupied;
       const width = horizontal ? faceHeight : faceWidth, height = horizontal ? faceWidth : faceHeight;
-      const center = Math.max(width / 2 + 8, Math.min(viewportWidth - width / 2 - 8, point.x));
+      const inset = closure ? 13 : 8;
+      const center = Math.max(width / 2 + inset, Math.min(viewportWidth - width / 2 - inset, point.x));
       const crossOffset = center - point.x;
       const roadSegments = [];
-      const left = center - width / 2 - 7, right = center + width / 2 + 7;
+      const clearancePadding = closure ? 13 : 7;
+      const left = center - width / 2 - clearancePadding, right = center + width / 2 + clearancePadding;
       for (let index = 1; index < road.length; index++) {
         const start = road[index - 1], end = road[index];
         if (Math.max(start.x, end.x) < left || Math.min(start.x, end.x) > right) continue;
@@ -884,17 +898,18 @@
         roadSegments.push([{x: start.x + first * (end.x - start.x), y:start.y + first * (end.y - start.y)},
           {x:start.x + last * (end.x - start.x), y:start.y + last * (end.y - start.y)}]);
       }
-      const minimum = height / 2 + (area ? 24 : 2);
-      const candidates = (area ? (point.y < viewportHeight / 2 ? [1, -1] : [-1, 1]) : [side]).flatMap(candidateSide => {
-        const preferred = candidateSide * (height / 2 + (area ? 24 : 8));
-        const edgeOffset = Math.max(height / 2 + 8,
-          Math.min(viewportHeight - height / 2 - 8, point.y + preferred)) - point.y;
+      const minimum = height / 2 + (area ? 24 : closure ? 16 : 2);
+      const spacing = closure ? 14 : 8;
+      const candidates = (bothSides ? (point.y < viewportHeight / 2 ? [1, -1] : [-1, 1]) : [side]).flatMap(candidateSide => {
+        const preferred = candidateSide * (height / 2 + (area ? 24 : closure ? 20 : 8));
+        const edgeOffset = Math.max(height / 2 + inset,
+          Math.min(viewportHeight - height / 2 - inset, point.y + preferred)) - point.y;
         return [preferred, edgeOffset, ...roadSegments.map(([start,end]) => candidateSide < 0
-          ? Math.min(start.y,end.y) - 8 - height / 2 - point.y
-          : Math.max(start.y,end.y) + 8 + height / 2 - point.y), ...occupied.filter(other =>
-          center - width / 2 < other.right + 8 && center + width / 2 > other.left - 8)
-          .map(other => candidateSide < 0 ? other.top - 8 - height / 2 - point.y
-            : other.bottom + 8 + height / 2 - point.y)]
+          ? Math.min(start.y,end.y) - spacing - height / 2 - point.y
+          : Math.max(start.y,end.y) + spacing + height / 2 - point.y), ...obstacles.filter(other =>
+          center - width / 2 < other.right + spacing && center + width / 2 > other.left - spacing)
+          .map(other => candidateSide < 0 ? other.top - spacing - height / 2 - point.y
+            : other.bottom + spacing + height / 2 - point.y)]
           .filter(offset => candidateSide * offset >= minimum);
       }).sort((a,b) => {
         const cramped = offset => (offset < 0 ? point.y + offset : viewportHeight - point.y - offset) < 140;
@@ -904,16 +919,23 @@
       for (const offset of candidates) {
         const bounds = {left:center - width / 2, right:center + width / 2,
           top:point.y + offset - height / 2, bottom:point.y + offset + height / 2};
-        if (bounds.top < 8 || bounds.bottom > viewportHeight - 8) continue;
-        if (occupied.some(other => bounds.left < other.right + 6 && bounds.right > other.left - 6
-          && bounds.top < other.bottom + 6 && bounds.bottom > other.top - 6)) continue;
-        const clearance = {left:bounds.left - 7, right:bounds.right + 7,
-          top:bounds.top - 7, bottom:bounds.bottom + 7};
+        if (bounds.top < inset || bounds.bottom > viewportHeight - inset) continue;
+        const margin = closure ? 13 : 6;
+        if (obstacles.some(other => overlapsBox(bounds, other, margin))) continue;
+        const clearance = {left:bounds.left - clearancePadding, right:bounds.right + clearancePadding,
+          top:bounds.top - clearancePadding, bottom:bounds.bottom + clearancePadding};
         if (roadSegments.some(([start,end]) => segmentCrossesBox(start,end,clearance))) continue;
         chosen = offset;
         break;
       }
       if (chosen === null) {
+        if (closure) {
+          element.classList.add("is-compact");
+          connector.style.visibility = "hidden";
+          marker.setOffset([0,0]);
+          occupied.push({left:point.x-9,right:point.x+9,top:point.y-9,bottom:point.y+9});
+          continue;
+        }
         element.style.visibility = connector.style.visibility = "hidden";
         continue;
       }
@@ -921,6 +943,11 @@
         for (const node of [element, connector]) {
           node.className = node.className.replace(/is-above|is-below/g, chosen < 0 ? "is-above" : "is-below");
         }
+      }
+      if (closure) {
+        element.classList.remove("is-compact");
+        connector.classList.remove("is-above", "is-below", "is-left", "is-right");
+        connector.classList.add(horizontal ? (chosen < 0 ? "is-left" : "is-right") : (chosen < 0 ? "is-above" : "is-below"));
       }
       marker.setOffset(horizontal ? [chosen, crossOffset] : [crossOffset, chosen]);
       connectorMarker.setOffset(horizontal ? [chosen, crossOffset] : [crossOffset, chosen]);
@@ -931,6 +958,24 @@
       occupied.push({left:center - width / 2, right:center + width / 2,
         top:point.y + chosen - height / 2, bottom:point.y + chosen + height / 2});
     }
+  }
+
+  function overlapsBox(a, b, margin) {
+    return a.left < b.right + margin && a.right > b.left - margin
+      && a.top < b.bottom + margin && a.bottom > b.top - margin;
+  }
+
+  function closureControlBoxes(horizontal) {
+    const mapBounds = container.getBoundingClientRect?.();
+    if (!mapBounds) return [];
+    return [status, ...Array.from(container.querySelectorAll?.(".maplibregl-ctrl-group, .maplibregl-ctrl-attrib") || [])]
+      .flatMap(node => {
+        const rect = node?.getBoundingClientRect?.();
+        if (!rect?.width || !rect.height) return [];
+        const left = rect.left - mapBounds.left, right = rect.right - mapBounds.left;
+        const top = rect.top - mapBounds.top, bottom = rect.bottom - mapBounds.top;
+        return [horizontal ? {left:top, right:bottom, top:left, bottom:right} : {left, right, top, bottom}];
+      });
   }
 
   function clearVariableSpeedSigns() {

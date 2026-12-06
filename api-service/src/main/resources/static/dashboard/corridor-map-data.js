@@ -16,12 +16,13 @@
     }
 
     function roadClosures(routeFeature, incidents, corridor, referenceTime) {
-      const markers = [], features = [];
+      const markers = [], features = [], reports = new Set();
       let route, anchors;
       for (const incident of usableIncidentFeatures(incidents, corridor)) {
         const source = incident.properties;
         const title = types.closureLabel(source.closedDirections);
         if (source.active !== true || !title || Date.parse(source.sourceStartedAt) > referenceTime) continue;
+        reports.add(incident);
         route ??= measuredRoute(lineCoordinates(routeFeature?.geometry));
         anchors ??= routeMarkerAnchors(routeFeature, route);
         const min = anchors[0]?.marker, max = anchors.at(-1)?.marker;
@@ -38,13 +39,14 @@
           : "CDOT reported one location, not closure endpoints.";
         const properties = {...source, closureMapTitle:title, closureMapDetail:detail};
         markers.push({ label:range ? `${title} · ${range}` : title, properties,
+          direction: source.closedDirections.join(""),
           coordinates:segment[0] || incident.geometry.coordinates });
         if (segment.length) {
           features.push({ type:"Feature", geometry:{type:"LineString", coordinates:segment}, properties });
           features.push({ type:"Feature", geometry:{type:"Point", coordinates:segment.at(-1)}, properties });
         }
       }
-      return { markers, features };
+      return { markers, features, reports };
     }
 
     function incidentHotspotFeatures(routeFeature, features, corridor, selectedHours) {
