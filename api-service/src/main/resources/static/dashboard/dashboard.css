@@ -559,8 +559,8 @@ body[data-focus="I70"] [data-corridor="I25"] {
   white-space: normal;
 }
 
-.metric-delay[data-road-closed] > .travel-time-current,
-.metric-delay[data-road-closed] > .travel-time-day-range {
+.metric-delay[data-travel-unavailable] > .travel-time-current,
+.metric-delay[data-travel-unavailable] > .travel-time-day-range {
   display: none;
 }
 

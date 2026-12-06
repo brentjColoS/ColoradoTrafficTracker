@@ -68,6 +68,7 @@ const state = {
   lastSyncedAt: null,
   health: null,
   refreshing: false,
+  incidentSyncFailed: false,
   refreshPending: false,
   cacheRefreshTimer: null,
   cacheRefreshRetries: 0,
@@ -1215,17 +1216,20 @@ async function refreshDashboard(options = {}) {
   try {
     if (PRELOAD_DASHBOARD_VIEWS) {
       const snapshots = DEMO_MODE ? buildDemoDashboardSnapshots() : await loadLiveDashboardSnapshots();
+      state.incidentSyncFailed = false;
       state.snapshots = mergeDashboardSnapshots(state.snapshots, snapshots);
       if (![...snapshots.values()].some(snapshot => snapshot.refreshing)) state.lastSyncedAt = new Date();
       applyDashboardSnapshot(state.selectedHours);
       window.ContinuousHistory?.prepare();
     } else {
       const dashboardData = DEMO_MODE ? buildDemoDashboardData() : await loadLiveDashboardData(state.selectedHours);
+      state.incidentSyncFailed = false;
       applyDashboardData(dashboardData);
       updateDashboardStatus(dashboardData, new Date());
     }
   } catch (error) {
     if (error?.name === "AbortError") return;
+    state.incidentSyncFailed = true;
     if (state.snapshots.size > 0) {
       applyDashboardSnapshot(state.selectedHours, false);
       const lastSync = state.lastSyncedAt ? ` Showing data synced at ${formatSyncTime(state.lastSyncedAt)}.` : "";
@@ -1368,7 +1372,7 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
     const incidents = value("incidents");
     const route = buildRouteData(corridor, summary, value("speed history"), incidents, dataAnchor,
       value("detailed speeds"), value("baseline profile"));
-    route.incidentsAvailable = incidents !== null;
+    route.incidentsAvailable = Array.isArray(incidents?.features);
     route.incidentsTruncated = incidents?.truncated ?? ((incidents?.features?.length || 0) >= 1000);
     route.zones = value("speed zones")?.points || [];
     route.zoneBaseline = value("speed-zone baseline") || { zones: [] };
@@ -1406,6 +1410,12 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
 
   const [healthResult, routesResult, operationalResult] = await healthPromise;
   if (operationalResult.status === "rejected") failures.push("pipeline status");
+  if (!HISTORICAL_MODE && !REPLAY_MODE && !DEMO_MODE) {
+    // A successful database read can still return a cached CDOT snapshot.
+    const checks = operationalResult.status === "fulfilled" ? operationalResult.value?.checks : null;
+    const incidentCheck = Array.isArray(checks) ? checks.find(check => check?.component === "incidents:cdot") : null;
+    for (const route of routeData.values()) route.incidentFeedConfirmed = incidentCheck?.status === "HEALTHY";
+  }
   const corridorFeatures = new Map();
   if (routesResult.status === "fulfilled" && Array.isArray(routesResult.value?.features)) {
     for (const feature of routesResult.value.features) {
@@ -1519,18 +1529,19 @@ function renderFocusedCorridorMap() {
     return;
   }
   const route = state.routeData.get(state.focusedCorridor);
+  const closureStatus = routeClosureStatus(route);
   const closure = document.getElementById("corridorMapClosure");
   if (closure) {
-    const message = routeClosureNotice(route);
     const source = REPLAY_MODE || HISTORICAL_MODE ? "Archived CDOT report" : "Current CDOT report";
-    setText("corridorMapClosure", message ? `${message} · ${source}` : "");
-    closure.hidden = !message;
+    setText("corridorMapClosure", closureStatus ? `${closureStatus.label}${closureStatus.confirmed ? ` · ${source}` : ""}` : "");
+    closure.hidden = !closureStatus;
   }
   window.CorridorMapPanel.render({
     corridor: state.focusedCorridor,
     corridorFeature: state.corridorFeatures.get(state.focusedCorridor),
     incidentFeatures: state.routeData.get(state.focusedCorridor)?.incidentFeatures || [],
     incidentAsOf: route?.dataAnchor,
+    incidentUpdatesUnavailable: Boolean(closureStatus && !closureStatus.confirmed),
     flowCells: state.routeData.get(state.focusedCorridor)?.flowCells || null,
     selectedHours: state.selectedHours,
     zoneMode: zoneFinderActive(),
@@ -1585,7 +1596,7 @@ function renderCorridorSummary(corridor, routeData) {
   const summary = routeData?.summary || {};
   const latest = summary.latest || {};
   const periodView = state.selectedHours > 24;
-  const closure = routeClosureNotice(routeData);
+  const closure = routeClosureStatus(routeData);
   const currentSpeed = finiteNumber(latest.avgCurrentSpeed);
   const currentTravelMinutes = closure ? NaN : estimateCorridorTravelMinutes(
     REPLAY_MODE ? null : routeData?.currentFlowCells,
@@ -1633,16 +1644,38 @@ function routeClosureNotice(route) {
   return [...byDirection.values()].join(" · ");
 }
 
-function renderTravelClosure(prefix, message) {
+function incidentReadUnconfirmed(route) {
+  return !route || route.incidentsAvailable === false || route.syncAvailability?.incidents === false
+    || route.incidentFeedConfirmed === false;
+}
+
+function routeClosureStatus(route) {
+  const report = routeClosureNotice(route);
+  if (state.incidentSyncFailed || incidentReadUnconfirmed(route)) {
+    const last = report || route?.lastKnownClosure;
+    return {
+      label: last ? `Last reported: ${last} · updates delayed` : "Closure status unavailable",
+      detail: last ? "A newer closure update is unavailable. The estimate is withheld until incident reports return."
+        : "The incident feed is unavailable or delayed. The estimate is withheld because through travel cannot be confirmed.",
+      confirmed: false
+    };
+  }
+  if (report) return {label:report, detail:"The combined estimate is withheld while CDOT reports a full closure in either direction.", confirmed:true};
+  if (route.incidentsTruncated) return {label:"Closure status unavailable",
+    detail:"The incident list is incomplete. The estimate is withheld because through travel cannot be confirmed.", confirmed:false};
+  return null;
+}
+
+function renderTravelClosure(prefix, closure) {
   const status = document.getElementById(`${prefix}TravelClosure`);
   if (!status) return;
-  setText(`${prefix}TravelClosure`, message);
-  status.hidden = !message;
-  status.parentElement?.toggleAttribute("data-road-closed", !!message);
-  if (message) {
+  setText(`${prefix}TravelClosure`, closure?.label || "");
+  status.hidden = !closure;
+  status.parentElement?.toggleAttribute("data-travel-unavailable", !!closure);
+  if (closure) {
     const label = document.getElementById(`${prefix}TravelTimeLabel`);
     setText(`${prefix}TravelTimeLabel`, "Travel time unavailable");
-    if (label) label.title = "The combined estimate is withheld while CDOT reports a full closure in either direction.";
+    if (label) label.title = closure.detail;
   }
 }
 

@@ -48,8 +48,9 @@ function dashboardSnapshotReader(reader) {
       const corridor = url.searchParams.get("corridor");
       const shared = await reader(dashboardApi(`/traffic/map/incidents/shared?corridor=${corridor}`));
       if (shared.truncated) return reader(path);
+      if (!Array.isArray(shared.features)) throw new Error("Incident reports unavailable.");
       const cutoff = Date.now() - Number(url.searchParams.get("windowMinutes")) * 60_000;
-      return { features: (shared.features || []).filter(feature => {
+      return { features: shared.features.filter(feature => {
         const p = feature.properties || {};
         return (p.eventActive === true || dateMillis(p.lastSeenAt) >= cutoff)
           && (p.corridorActive === true || dateMillis(p.lastMatchedAt) >= cutoff);
@@ -159,7 +160,8 @@ function mergeDashboardSnapshots(previousSnapshots, nextSnapshots) {
     const previous = previousSnapshots.get(hours);
     const next = nextSnapshots.get(hours);
     if (!next) {
-      if (previous) merged.set(hours, previous);
+      if (previous) merged.set(hours, {...previous, routeData: new Map([...(previous.routeData || [])].map(
+        ([corridor, route]) => [corridor, {...route, incidentFeedConfirmed:false}]))});
       continue;
     }
     if (!previous) {
@@ -171,7 +173,8 @@ function mergeDashboardSnapshots(previousSnapshots, nextSnapshots) {
       const previousRoute = previous.routeData?.get(corridor);
       const nextRoute = next.routeData?.get(corridor);
       if (nextRoute && previousRoute) routeData.set(corridor, mergeRouteData(previousRoute, nextRoute));
-      else if (nextRoute || previousRoute) routeData.set(corridor, nextRoute || previousRoute);
+      else if (nextRoute) routeData.set(corridor, nextRoute);
+      else if (previousRoute) routeData.set(corridor, {...previousRoute, incidentFeedConfirmed:false});
     }
     const corridorFeatures = new Map(next.corridorFeatures || []);
     for (const corridor of CORRIDOR_IDS) {
@@ -198,6 +201,9 @@ function mergeRouteData(previous, next) {
   preserve("summary", "summary", "dataAnchor");
   preserve("trend", "trend");
   preserve("incidents", "incidentFeatures", "incidentThreads", "incidentsAvailable", "incidentsTruncated");
+  if (incidentReadUnconfirmed(next)) {
+    merged.lastKnownClosure = routeClosureNotice(previous) || previous.lastKnownClosure;
+  }
   preserve("zones", "zones");
   preserve("zoneBaseline", "zoneBaseline");
   preserve("history", "history");

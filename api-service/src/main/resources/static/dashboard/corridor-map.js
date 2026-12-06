@@ -49,6 +49,7 @@
   let variableSpeedPopup = false;
   let mapIncidentFeatures = [];
   let incidentAsOf = null;
+  let incidentUpdatesUnavailable = false;
   let closureMarkers = [];
   let closureSignature = "";
   let closurePopup = false;
@@ -108,6 +109,12 @@
 
     const version = ++renderVersion;
     incidentAsOf = payload.incidentAsOf || null;
+    const updatesUnavailable = Boolean(payload.incidentUpdatesUnavailable);
+    if (incidentUpdatesUnavailable !== updatesUnavailable) {
+      incidentUpdatesUnavailable = updatesUnavailable;
+      if (closurePopup) clearPopup();
+      for (const entry of closureMarkers) labelClosureBadge(entry.element, entry.label);
+    }
     const frequencyView = Number(payload.selectedHours) > 24;
     const zoneModeChanged = zoneMode !== Boolean(payload.zoneMode);
     zoneMode = Boolean(payload.zoneMode);
@@ -167,7 +174,7 @@
         setZones(zoneDefinitions, selectedZoneKey, onZoneSelect);
         arrangeSpeedSigns();
       }
-      const incidentStatus = frequencyView
+      const incidentStatus = incidentUpdatesUnavailable ? "CDOT report status unconfirmed" : frequencyView
         ? incidents.length === 1 ? "1 incident hotspot"
           : incidents.length > 1 ? `${incidents.length} incident hotspots` : "No incident hotspots in this window"
         : incidents.length === 1 ? "1 mapped CDOT report"
@@ -390,14 +397,13 @@
       const element = document.createElement("button");
       element.type = "button";
       element.className = "corridor-closure-marker is-above";
-      element.setAttribute("aria-label", label);
-      element.title = label;
+      labelClosureBadge(element, label);
       const arrow = {E:"E→", W:"←W", N:"N↑", S:"S↓"}[direction] || "↔";
       const face = document.createElement("span");
       face.textContent = `${arrow} Closed`;
       face.setAttribute("aria-hidden", "true");
       element.appendChild(face);
-      const entry = {...speedSignMarkers(element, coordinates, [0,-36]), key, element,
+      const entry = {...speedSignMarkers(element, coordinates, [0,-36]), key, element, label,
         properties:report.properties, closure:true, side:-1};
       entry.connector.classList.add("is-closure-connector");
       element.addEventListener("click", event => {
@@ -409,10 +415,16 @@
     for (const entry of retained.values()) { entry.marker.remove(); entry.connectorMarker.remove(); }
   }
 
+  function labelClosureBadge(element, label) {
+    const text = incidentUpdatesUnavailable ? `Last reported: ${label}` : label;
+    element.setAttribute("aria-label", text);
+    element.title = text;
+  }
+
   function showClosurePopup(coordinates, properties) {
     const content = document.createElement("div");
     content.className = "corridor-map-popup";
-    appendPopupText(content, "strong", properties.closureMapTitle);
+    appendPopupText(content, "strong", incidentUpdatesUnavailable ? `Last reported: ${properties.closureMapTitle}` : properties.closureMapTitle);
     appendPopupText(content, "span", properties.closureMapLocation);
     appendPopupText(content, "span", properties.closureMapDetail);
     const type = properties.closureMapType;
