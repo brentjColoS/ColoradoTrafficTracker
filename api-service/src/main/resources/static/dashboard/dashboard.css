@@ -1991,7 +1991,14 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
   border: 4px solid #ff818f;
   border-radius: 11px;
   pointer-events: none;
-  animation: changed-limit-halo 2.65s ease-out infinite;
+  will-change: opacity, transform;
+  animation: closure-halo 2.8s linear infinite;
+}
+
+@keyframes closure-halo {
+  from { opacity: 0; transform: scale(1); animation-timing-function: ease-out; }
+  22% { opacity: 0.92; animation-timing-function: ease-in-out; }
+  to { opacity: 0; transform: scale(1.4, 1.72); }
 }
 
 .corridor-closure-marker.is-compact {
@@ -2930,12 +2937,12 @@ body[data-focus="I70"] .route-incidents header [data-incident-toggle] {
   85%, 100% { opacity: 0; transform: scale(1.55, 1.9); }
 }
 .limit-motion-paused .corridor-speed-area::after,
-.limit-motion-paused .corridor-closure-marker::after,
 .limit-motion-paused .corridor-variable-speed-sign.is-reduced::after { animation-play-state: paused; }
+.limit-motion-paused .corridor-closure-marker::after { animation-play-state: paused; will-change: auto; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .corridor-speed-area::after,
-  html:not([data-motion="full"]) .corridor-closure-marker::after,
   html:not([data-motion="full"]) .corridor-variable-speed-sign.is-reduced::after { animation: none; opacity: 1; transform: none; }
+  html:not([data-motion="full"]) .corridor-closure-marker::after { animation: none; will-change: auto; }
 }
 .corridor-variable-speed-sign:focus-visible,
 .corridor-speed-area:focus-visible { outline: 3px solid #2675b8; outline-offset: 2px; }

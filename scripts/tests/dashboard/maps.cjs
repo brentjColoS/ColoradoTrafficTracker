@@ -888,13 +888,35 @@ test('road closure badges mark the reported point and disappear when that report
   assert.equal(instances[0].sources.get('corridor-closures').data.features.length,0);
   badge.element.events.click({stopPropagation(){}});
   assert.match(popups[0].content.children[2].textContent,/not closure endpoints/);
-  await api.render(payload);
+  incident.properties.lastSeenAt = '2026-12-06T01:23:00Z';
+  await api.render({...payload,incidentAsOf:'2026-12-06T01:23:00Z'});
   assert.equal(markers.filter(item => item.element.className.includes('corridor-closure-marker')).length,1);
+  assert.ok(!badge.removed && !popups[0].removed,'a timestamp refresh must not reset the badge or dismiss its popup');
   incident.properties.active = false;
   await api.render(payload);
   assert.equal(badge.removed,true);
   assert.equal(popups[0].removed,true);
   assert.equal(d.nodes.get('corridorClosureLegend').hidden,true);
+});
+
+test('adding a closure leaves the existing badge and its halo mounted', async () => {
+  const instances = [], markers = [], popups = [];
+  const d = corridorMap(async () => fakeMapRenderer(instances, popups, markers));
+  const api = d.context.window.CorridorMapPanel;
+  const corridorFeature = {type:'Feature', properties:{startMileMarker:240,endMileMarker:260},
+    geometry:{type:'LineString',coordinates:[[-105.4,39.7],[-105.2,39.7]]}};
+  const report = (id,mile,longitude) => ({type:'Feature',geometry:{type:'Point',coordinates:[longitude,39.7]},
+    properties:{corridor:'I70',closedDirections:['E'],active:true,closestMileMarker:mile,providerEventId:id}});
+  const first = report('first',250,-105.3), second = report('second',251,-105.29);
+  await api.render({corridor:'I70',corridorFeature,incidentFeatures:[first]});
+  const badges = () => markers.filter(item => item.element.className.includes('corridor-closure-marker'));
+  const [original] = badges();
+  first.properties.locationLabel = 'Updated location';
+  await api.render({corridor:'I70',corridorFeature,incidentFeatures:[second,first]});
+  assert.equal(badges().length,2);
+  assert.ok(!original.removed);
+  original.element.events.click({stopPropagation(){}});
+  assert.equal(popups[0].content.children[1].textContent,'Updated location');
 });
 
 test('closure ranges follow the route, start on the reported side, and stay within tracked bounds', async () => {
