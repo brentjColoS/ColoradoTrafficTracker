@@ -36,7 +36,7 @@
           : Number.isFinite(marker) ? `MM ${formatMarker(marker)}` : "";
         const detail = segment.length
           ? `Reported closure ${range}${low > Math.min(start,end) || high < Math.max(start,end) ? " within the tracked corridor" : ""}.`
-          : "CDOT reported one location, not closure endpoints.";
+          : "Closure endpoints not reported.";
         const properties = {closureMapTitle:title, closureMapDetail:detail,
           closureMapType:incidentType(source), closureMapLocation:source.locationLabel || source.referenceLabel || ""};
         markers.push({ label:range ? `${title} · ${range}` : title, properties,

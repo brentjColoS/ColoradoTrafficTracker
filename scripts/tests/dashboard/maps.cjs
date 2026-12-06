@@ -887,7 +887,7 @@ test('road closure badges mark the reported point and disappear when that report
   assert.match(d.nodes.get('corridorMapStatus').textContent,/1 mapped CDOT report/);
   assert.equal(instances[0].sources.get('corridor-closures').data.features.length,0);
   badge.element.events.click({stopPropagation(){}});
-  assert.match(popups[0].content.children[2].textContent,/not closure endpoints/);
+  assert.equal(popups[0].content.children[2].textContent,'Closure endpoints not reported.');
   incident.properties.lastSeenAt = '2026-12-06T01:23:00Z';
   await api.render({...payload,incidentAsOf:'2026-12-06T01:23:00Z'});
   assert.equal(markers.filter(item => item.element.className.includes('corridor-closure-marker')).length,1);

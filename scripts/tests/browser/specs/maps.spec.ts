@@ -1,5 +1,31 @@
 import {test, expect} from '../fixtures/dashboard';
 
+for (const width of [1440, 390]) {
+  test(`Dec 5 closure details stay above map badges at ${width}px`, async ({page,dashboard}) => {
+    await page.setViewportSize({width,height:960});
+    await dashboard.scenario('dec5-closures');
+    await page.goto(dashboard.url+'/dashboard/?corridor=I70&replay=1&replayStart=2026-12-05T18%3A22%3A00-07%3A00&replayRate=1');
+    await expect(page.locator('#i70TravelClosure')).toHaveText('Eastbound closed at MM 251');
+    await expect(page.locator('#i70TravelTime')).toBeHidden();
+    await expect(page.locator('#corridorMapStatus')).toContainText('5:59 PM MST');
+    await page.getByRole('button',{name:'Eastbound closed · MM 251',exact:true}).click();
+    const popup = page.locator('.maplibregl-popup-content');
+    await expect(popup).toContainText('Closure endpoints not reported.');
+    await popup.evaluate(element => element.scrollIntoView({block:'center',behavior:'instant'}));
+    const fitsAndIsOnTop = await popup.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const map = element.closest('#corridorMap')!.getBoundingClientRect();
+      const x = [0.18, 0.35, 0.52, 0.69, 0.86].map(fraction => rect.left + fraction * rect.width);
+      const y = [0.2, 0.4, 0.6, 0.8].map(fraction => rect.top + fraction * rect.height);
+      return rect.left >= map.left - 1 && rect.right <= map.right + 1
+        && y.every(top => x.every(left => element.contains(document.elementFromPoint(left, top))));
+    });
+    expect(fitsAndIsOnTop).toBe(true);
+    await page.getByRole('button',{name:'Close popup'}).click();
+    await expect(popup).toHaveCount(0);
+  });
+}
+
 for(const width of [2560,390]) {
   test(`sign band opens I70 reduced-limit details from the overview at ${width}px`,async({page,dashboard},testInfo)=>{
     await page.setViewportSize({width,height:width===390?844:1440});
