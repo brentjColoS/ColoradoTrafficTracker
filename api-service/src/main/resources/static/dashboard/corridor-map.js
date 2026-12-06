@@ -127,7 +127,7 @@
       return;
     }
 
-    setStatus("Loading map context and the tracked route…");
+    if (!map || !focusedCorridor) setStatus("Loading map context and the tracked route…");
     try {
       await ensureMap();
       if (version !== renderVersion) return;
@@ -173,9 +173,9 @@
           : incidents.length > 1 ? `${incidents.length} incident hotspots` : "No incident hotspots in this window"
         : incidents.length === 1 ? "1 mapped CDOT report"
           : incidents.length > 1 ? `${incidents.length} mapped CDOT reports` : "No mapped CDOT reports in this window";
-      setStatus(zoneMode ? `Colors identify posted speed zones · ${incidentStatus}`
+      const statusChanged = setStatus(zoneMode ? `Colors identify posted speed zones · ${incidentStatus}`
         : mapStatus(traffic, payload.flowCells, incidentStatus, frequencyView));
-      if (closureMarkers.length) arrangeSpeedSigns();
+      if (statusChanged && closureMarkers.length) arrangeSpeedSigns();
       if (payload.openLimitDetails && corridor === "I70" && !zoneMode) {
         const limits = payload.variableSpeedSummary || window.VariableSpeedSigns?.summary(
           payload.variableSpeedSigns, payload.variableSpeedSignsConfirmed !== false);
@@ -374,13 +374,20 @@
     if (signature === closureSignature) return;
     closureSignature = signature;
     if (closurePopup) clearPopup();
-    for (const entry of closureMarkers) { entry.marker.remove(); entry.connectorMarker.remove(); }
-    closureMarkers = [];
     setSourceData("corridor-closures", {type:"FeatureCollection", features});
     const legend = document.getElementById("corridorClosureLegend");
     if (legend) legend.hidden = markers.length === 0;
     if (!map || !renderer?.Marker) return;
-    for (const {coordinates, label, direction, properties} of markers) {
+    const retained = new Map(closureMarkers.map(entry => [entry.key, entry]));
+    closureMarkers = markers.map(report => {
+      const {coordinates, label, direction} = report;
+      const key = JSON.stringify([report.identity, coordinates, label]);
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.properties = report.properties;
+        return entry;
+      }
       const element = document.createElement("button");
       element.type = "button";
       element.className = "corridor-closure-marker is-above";
@@ -391,23 +398,25 @@
       face.textContent = `${arrow} Closed`;
       face.setAttribute("aria-hidden", "true");
       element.appendChild(face);
+      const entry = {...speedSignMarkers(element, coordinates, [0,-36]), key, element,
+        properties:report.properties, closure:true, side:-1};
+      entry.connector.classList.add("is-closure-connector");
       element.addEventListener("click", event => {
         event.stopPropagation();
-        showClosurePopup(coordinates, properties);
+        showClosurePopup(coordinates, entry.properties);
       });
-      const entry = speedSignMarkers(element, coordinates, [0,-36]);
-      entry.connector.classList.add("is-closure-connector");
-      closureMarkers.push({...entry, element, closure:true, side:-1});
-    }
+      return entry;
+    });
+    for (const entry of retained.values()) { entry.marker.remove(); entry.connectorMarker.remove(); }
   }
 
   function showClosurePopup(coordinates, properties) {
     const content = document.createElement("div");
     content.className = "corridor-map-popup";
     appendPopupText(content, "strong", properties.closureMapTitle);
-    appendPopupText(content, "span", properties.locationLabel || properties.referenceLabel || "");
+    appendPopupText(content, "span", properties.closureMapLocation);
     appendPopupText(content, "span", properties.closureMapDetail);
-    const type = mapData.incidentType(properties);
+    const type = properties.closureMapType;
     if (type) appendPopupText(content, "span", `CDOT report: ${type}`);
     openPopup(coordinates, content, "19rem");
     closurePopup = true;
@@ -1426,8 +1435,10 @@
     const visibleMessage = basemapUnavailable
       ? `${basemap.label} tiles could not load. Reload to retry. · ${message}`
       : message;
+    if (status.textContent === visibleMessage) return false;
     status.textContent = visibleMessage;
     status.title = visibleMessage;
+    return true;
   }
 
   function beginResize() {
