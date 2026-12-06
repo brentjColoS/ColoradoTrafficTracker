@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {execFileSync}=require('node:child_process');
+const {dec5Response} = require('./fixtures/dec5-road-closures.cjs');
 const root = path.resolve(__dirname, '../../api-service/src/main/resources/static');
 const imageryBasemap = { provider: 'USGS_IMAGERY', tileUrl: null, overviewTileUrl: null,
   detailMinZoom: 0, maxZoom: 16, attribution: 'USGS The National Map' };
@@ -81,7 +82,7 @@ function storedObservationFixture(minute, startedAt = now) {
     total: 500_000 + minute * 4, corridors: {I25: 280_000 + minute * 2, I70: 220_000 + minute * 2}};
 }
 const fixtureScenarios = ['live','signs-aged','signs-directional','signs-normal','signs-conflicting','api-rate-limited','api-slow','basemap-offline','data-slow',
-  'empty','flow-zero','health-degraded','health-no-checks','health-outage','health-slow',
+  'empty','flow-zero','health-degraded','health-no-checks','health-outage','health-slow','dec5-closures',
   'hero-geometry-slow','history-coverage-partial','history-rate-limited','history-read-failure',
   'history-read-partial','incident-types','incident-directions','related-work','chain-laws','incident-continuing','incident-days','malformed-geometry','many-incidents','map-config-slow',
   'missing-geometry','mixed-flow','no-webgl','offline','pace-retained','partial','renderer-retry','retained-days',
@@ -230,6 +231,13 @@ async function handleRequest(request, response) {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-RateLimit-Limit', '120');
     response.setHeader('X-RateLimit-Remaining', '0');
+    if (scenario === 'dec5-closures') {
+      const result = dec5Response(applicationPath, corridor, anchor, url.searchParams);
+      if (result !== null) {
+        response.end(JSON.stringify(result));
+        return;
+      }
+    }
     if (scenario === 'api-rate-limited') {
       response.setHeader('Retry-After', '60');
       response.writeHead(429); response.end('{"error":"rate_limited","message":"Per-minute request limit exceeded"}'); return;
@@ -593,7 +601,8 @@ async function handleRequest(request, response) {
           : '')));
     if (target.endsWith('.html')) body = Buffer.from(body.toString()
       .replace(/<button id="themeToggle"[\s\S]*?<\/button>/,button=>
-        '<div class="fixture-controls"><span class="fixture-data-note" title="Local preview: synthetic data, not live traffic">Demo<span class="fixture-data-word"> data</span></span>'+button+'</div>')
+        '<div class="fixture-controls"><span class="fixture-data-note" title="Local preview: not live traffic">' +
+        (scenario === 'dec5-closures' ? 'Dec 5 replay' : 'Demo<span class="fixture-data-word"> data</span>') + '</span>'+button+'</div>')
       .replace('</head>',`<style>
         .fixture-controls { grid-column: -2; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: 8px; }
         .fixture-data-note { flex: 0 0 auto; padding: 4px 6px; border: 1px solid #d5a021; border-radius: 4px;

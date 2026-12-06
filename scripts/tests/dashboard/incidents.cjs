@@ -4,6 +4,30 @@ const { historyHoverClock } = require('../fixtures/history.cjs');
 const { corridorMap, fakeMapRenderer } = require('../fixtures/maps.cjs');
 const {relatedWorkFeatures} = require('../fixtures/related-work.cjs');
 
+test('an active CDOT directional closure replaces the corridor estimate and clears on reopening', () => {
+  const d = dashboard();
+  d.context.features = [{ properties: {
+    corridor: 'I70', incidentProvider: 'cdot', providerEventId: 'OpenTMS-Incident36781867051',
+    sourceType: 'Spun Out / Slide Off', travelDirection: 'E', closestMileMarker: 251,
+    firstSeenAt: '2026-12-06T01:10:47Z', lastSeenAt: '2026-12-06T01:10:47Z',
+    active: true, normalizedStatus: 'active', closedDirections: ['E']
+  } }];
+  d.run(`var closureRoute = {summary:{latest:{avgCurrentSpeed:46}},
+    incidentThreads:incidentModel.aggregateIncidentThreads(features, '2026-12-06T01:22:00Z')};
+    renderCorridorSummary('I70', closureRoute);`);
+  assert.match(d.nodes.get('i70TravelClosure').textContent, /^Eastbound closed at MM 251/);
+  assert.equal(d.nodes.get('i70TravelClosure').hidden, false);
+  assert.equal(d.nodes.get('i70TravelTime').textContent, '—');
+  assert.equal(d.nodes.get('i70TravelTimeLabel').textContent, 'Travel time unavailable');
+  assert.equal(d.run('closureRoute.incidentThreads[0].displayType'), 'Eastbound closed');
+  d.run(`Object.assign(features[0].properties,{active:false,normalizedStatus:'cleared',closedDirections:[]});
+    closureRoute.incidentThreads=incidentModel.aggregateIncidentThreads(features,'2026-12-06T03:19:00Z');
+    renderCorridorSummary('I70', closureRoute);`);
+  assert.equal(d.nodes.get('i70TravelClosure').hidden, true);
+  assert.equal(d.nodes.get('i70TravelTime').textContent, '89');
+  assert.equal(d.nodes.get('i70TravelTimeLabel').textContent, 'Estimated Travel Time');
+});
+
 test('overview incident toggles render both stored lists without fetching',()=>{
   let reads=0;
   const d=dashboard(async()=>{reads++;throw new Error('Unexpected read');});

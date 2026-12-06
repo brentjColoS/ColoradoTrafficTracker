@@ -188,5 +188,19 @@
     return element;
   }
 
-  window.IncidentTypes = Object.freeze({ types, classify, label, chainLaw, sunGlareInference, icon, svg, longTermSpan, nextContinuationStart, continuationLabel });
+  const closedDirectionNames = { E: "Eastbound", W: "Westbound", N: "Northbound", S: "Southbound" };
+
+  function closureLabel(value) {
+    if (typeof value === "string") {
+      try { value = JSON.parse(value); } catch { return ""; }
+    }
+    if (!Array.isArray(value)) return "";
+    const names = Object.keys(closedDirectionNames).filter(code => value.includes(code))
+      .map(code => closedDirectionNames[code]);
+    if (names.length === 2) return "Both directions closed";
+    if (names.length === 1) return `${names[0]} closed`;
+    return value.includes("UNKNOWN") ? "Road closed · direction unconfirmed" : "";
+  }
+
+  window.IncidentTypes = Object.freeze({ types, classify, label, chainLaw, sunGlareInference, icon, svg, longTermSpan, nextContinuationStart, continuationLabel, closureLabel });
 })();

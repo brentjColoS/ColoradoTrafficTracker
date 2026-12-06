@@ -49,6 +49,7 @@
   let variableSpeedSignature = "";
   let variableSpeedPopup = false;
   let mapIncidentFeatures = [];
+  let incidentAsOf = null;
   let activePopup;
   let basemap = usgsBasemap;
   let basemapUnavailable = false;
@@ -103,6 +104,7 @@
     }
 
     const version = ++renderVersion;
+    incidentAsOf = payload.incidentAsOf || null;
     const frequencyView = Number(payload.selectedHours) > 24;
     const zoneModeChanged = zoneMode !== Boolean(payload.zoneMode);
     zoneMode = Boolean(payload.zoneMode);
@@ -111,8 +113,8 @@
     title.textContent = zoneMode ? `${corridorLabel(corridor)} Zone Locator` : `${corridorLabel(corridor)} Corridor Traffic`;
     subtitle.textContent = zoneMode
       ? `${payload.corridorFeature?.properties?.mileMarkerRange || corridorLabel(corridor)} · Posted speed zones`
-      : mapSubtitle(payload.corridorFeature, frequencyView, payload.selectedHours);
-    setLegendMode(frequencyView);
+      : mapSubtitle(payload.corridorFeature, frequencyView, payload.selectedHours, incidentAsOf);
+    setLegendMode(frequencyView, incidentAsOf);
 
     const feature = mapData.usableCorridorFeature(payload.corridorFeature);
     if (!feature) {
@@ -1088,8 +1090,13 @@
       openPopup(coordinates, content, "19rem");
       return;
     }
-    appendPopupText(content, "strong", mapData.incidentType(properties));
+    const reference = incidentAsOf ? new Date(incidentAsOf) : new Date();
+    const scheduled = properties.sourceStartedAt && new Date(properties.sourceStartedAt) > reference;
+    const closure = scheduled ? "" : window.IncidentTypes.closureLabel(properties.closedDirections);
+    const incidentType = mapData.incidentType(properties);
+    appendPopupText(content, "strong", closure || incidentType);
     appendPopupText(content, "span", String(properties.locationLabel || properties.referenceLabel || "Location unavailable"));
+    if (closure && incidentType) appendPopupText(content, "span", `CDOT report: ${incidentType}`);
     const inference = window.IncidentTypes.sunGlareInference(properties);
     if (inference) appendPopupText(content, "span", inference);
     const restriction = window.IncidentTypes.chainLaw(properties);
@@ -1188,7 +1195,7 @@
     const ended = properties.archived === true || properties.archived === "true"
       || ["cleared", "closed", "ended", "inactive", "resolved", "cancel"].some(value => status.includes(value));
     const planned = !ended && (status.includes("planned") || status.includes("scheduled"));
-    const now = new Date();
+    const now = incidentAsOf ? new Date(incidentAsOf) : new Date();
     const nextStart = window.IncidentTypes.nextContinuationStart(properties, now);
     const futureStart = !ended && properties.sourceStartedAt && new Date(properties.sourceStartedAt) > now;
     const active = !ended && !futureStart && (properties.active === true || properties.active === "true");
@@ -1292,15 +1299,15 @@
     return corridor === "I25" ? "I-25" : corridor === "I70" ? "I-70" : corridor;
   }
 
-  function mapSubtitle(feature, frequencyView, selectedHours) {
+  function mapSubtitle(feature, frequencyView, selectedHours, asOf) {
     const range = String(feature?.properties?.mileMarkerRange || "").trim();
     const detail = frequencyView
       ? `Recurring slowdowns over ${Number(selectedHours) === 720 ? "30 days" : "7 days"}`
-      : "Current one-mile traffic";
+      : asOf ? "Last completed hour of traffic" : "Current one-mile traffic";
     return range ? `${range} · ${detail}` : detail;
   }
 
-  function setLegendMode(frequencyView) {
+  function setLegendMode(frequencyView, asOf) {
     for (const item of document.querySelectorAll?.('[data-map-legend="current"]') || []) {
       item.hidden = zoneMode || frequencyView;
     }
@@ -1312,7 +1319,7 @@
         ? "Zone colors match graph badges · bubbles show Z number | posted mph, not traffic speed"
         : frequencyView
         ? "Slow hours below 80% of posted speed · black requires near-stops in at least 10% of sampled hours"
-        : "Current traffic · combined directions · one-mile intervals";
+        : `${asOf ? "Hourly traffic" : "Current traffic"} · combined directions · one-mile intervals`;
       if (!zoneMode) legendNote.textContent += " · limits in mph; ref = configured limit";
     }
   }
