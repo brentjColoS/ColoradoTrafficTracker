@@ -67,7 +67,7 @@ function dec5Response(path, route, anchor, params) {
   if (path.endsWith('/analytics/trends')) {
     return { buckets:route === 'I70' ? means.map((avgCurrentSpeed, h) => ({
       bucketStart:at(`${String(h).padStart(2,'0')}:00:00`), avgCurrentSpeed, sampleCount:56
-    })).filter(bucket => Date.parse(bucket.bucketStart) + 3_600_000 <= anchor.getTime()) : [] };
+    })).filter(bucket => Date.parse(bucket.bucketStart) <= anchor.getTime()) : [] };
   }
   if (path.endsWith('/analytics/baselines')) {
     return {corridor:route, profiles:route === 'I70' ? reference.map((meanSpeed, i) =>
