@@ -168,7 +168,7 @@ class TrafficMapControllerTest {
         when(incident.getFirstSeenAt()).thenReturn(Instant.parse("2026-09-15T20:10:00Z"));
         when(incident.getLastSeenAt()).thenReturn(Instant.parse("2026-09-15T21:55:00Z"));
         when(incidentRepository.findDurableTimelineByCorridorBetween(
-            eq("I70"), any(), any(), any(), eq(1000)
+            eq("I70"), any(), any(), eq(1000)
         )).thenReturn(List.of(incident));
         when(corridorRefRepository.findAllById(any())).thenReturn(List.of());
 
@@ -186,7 +186,6 @@ class TrafficMapControllerTest {
             eq("I70"),
             eq(OffsetDateTime.parse("2026-09-15T20:00:00Z")),
             eq(OffsetDateTime.parse("2026-09-15T22:00:00Z")),
-            eq(OffsetDateTime.parse("2026-09-15T21:40:00Z")),
             eq(1000)
         );
         verify(incidentRepository, never()).findHistoricalTimelineByCorridorBetween(
@@ -197,7 +196,7 @@ class TrafficMapControllerTest {
     @Test
     void historicalTimelineFallsBackForArchivesThatPredateDurableCdotEvents() throws Exception {
         when(incidentRepository.findDurableTimelineByCorridorBetween(
-            eq("I25"), any(), any(), any(), eq(1000)
+            eq("I25"), any(), any(), eq(1000)
         )).thenReturn(List.of());
         when(incidentRepository.findHistoricalTimelineByCorridorBetween(
             eq("I25"), any(), any(), any(), eq(1000)
@@ -223,7 +222,7 @@ class TrafficMapControllerTest {
     @Test
     void emptyCdotWindowDoesNotFallBackToLegacySampleIncidents() throws Exception {
         when(incidentRepository.findDurableTimelineByCorridorBetween(
-            eq("I70"), any(), any(), any(), eq(1000)
+            eq("I70"), any(), any(), eq(1000)
         )).thenReturn(List.of());
         when(incidentRepository.hasDurableEventsAtOrBefore(any())).thenReturn(true);
 

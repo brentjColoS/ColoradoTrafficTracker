@@ -94,8 +94,14 @@
 
       const now = parseDate(referenceTime) || new Date();
       return [...groups.values()]
-        .map((thread) => ({ ...thread, referenceTime: now, ongoing: incidentIsOngoing(thread, now) }))
+        .map((thread) => {
+          const ongoing = incidentIsOngoing(thread, now);
+          const closureLabel = ongoing ? types.closureLabel(thread.closedDirections) : "";
+          return { ...thread, referenceTime: now, ongoing, closureLabel,
+            ...(closureLabel ? { type: "Closure", displayType: closureLabel, rowType: "" } : {}) };
+        })
         .sort((left, right) => {
+          if (!!left.closureLabel !== !!right.closureLabel) return left.closureLabel ? -1 : 1;
           if (left.ongoing !== right.ongoing) return left.ongoing ? -1 : 1;
           if (left.ongoing) {
             const longTermOrder = Number(Boolean(types.longTermSpan(left)))
@@ -114,6 +120,8 @@
         corridor: String(properties.corridor || ""),
         displayType: types.label(properties, fallbackType),
         rowType: restriction?.rowLabel || "",
+        closedDirections: properties.closedDirections,
+        closestMileMarker: finiteNumber(properties.closestMileMarker),
         inferenceDetail: types.sunGlareInference(properties),
         restrictionDetail: restriction?.detail || "",
         impactLabel: String(properties.incidentImpactLabel || "").trim(),

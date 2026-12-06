@@ -1321,8 +1321,13 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
     const asOfParam = dataAnchor ? `&asOf=${encodeURIComponent(dataAnchor)}` : "";
     const detailWindowMinutes = options.preload ? 1_440 : Math.min(selectedHours * 60, 10_080);
     const detailSampleLimit = detailedSpeedSampleLimit(detailWindowMinutes);
-    const currentFlowCellsPromise = dataAnchor
-      ? requestJson(dashboardApi(`/traffic/map/flow-cells/hourly?corridor=${corridor}&asOf=${encodeURIComponent(dataAnchor)}`))
+    // The selected hour is a completed aggregate in storage, including
+    // readings that had not happened yet at a mid-hour replay instant.
+    const mapAnchor = REPLAY_MODE && replayAnchor
+      ? new Date(Math.floor(replayAnchor.getTime() / 3_600_000) * 3_600_000 - 1).toISOString()
+      : dataAnchor;
+    const currentFlowCellsPromise = mapAnchor
+      ? requestJson(dashboardApi(`/traffic/map/flow-cells/hourly?corridor=${corridor}&asOf=${encodeURIComponent(mapAnchor)}`))
       : requestJson(dashboardApi(`/traffic/map/flow-cells/current?corridor=${corridor}`));
     const zoneTrendsPromise = requestJson(dashboardApi(`/traffic/zones/trends?corridor=${corridor}&windowHours=${selectedHours}${asOfParam}`));
     const dailyZoneTrendsPromise = selectedHours === 24
@@ -1510,10 +1515,19 @@ function renderFocusedCorridorMap() {
     window.CorridorMapPanel.hide();
     return;
   }
+  const route = state.routeData.get(state.focusedCorridor);
+  const closure = document.getElementById("corridorMapClosure");
+  if (closure) {
+    const message = routeClosureNotice(route);
+    const source = REPLAY_MODE || HISTORICAL_MODE ? "Archived CDOT report" : "Current CDOT report";
+    setText("corridorMapClosure", message ? `${message} · ${source}` : "");
+    closure.hidden = !message;
+  }
   window.CorridorMapPanel.render({
     corridor: state.focusedCorridor,
     corridorFeature: state.corridorFeatures.get(state.focusedCorridor),
     incidentFeatures: state.routeData.get(state.focusedCorridor)?.incidentFeatures || [],
+    incidentAsOf: route?.dataAnchor,
     flowCells: state.routeData.get(state.focusedCorridor)?.flowCells || null,
     selectedHours: state.selectedHours,
     zoneMode: zoneFinderActive(),
@@ -1568,9 +1582,10 @@ function renderCorridorSummary(corridor, routeData) {
   const summary = routeData?.summary || {};
   const latest = summary.latest || {};
   const periodView = state.selectedHours > 24;
+  const closure = routeClosureNotice(routeData);
   const currentSpeed = finiteNumber(latest.avgCurrentSpeed);
-  const currentTravelMinutes = estimateCorridorTravelMinutes(
-    routeData?.currentFlowCells,
+  const currentTravelMinutes = closure ? NaN : estimateCorridorTravelMinutes(
+    REPLAY_MODE ? null : routeData?.currentFlowCells,
     config.distanceMiles,
     currentSpeed
   );
@@ -1593,13 +1608,39 @@ function renderCorridorSummary(corridor, routeData) {
   const minimumSpeed = finiteNumber(worst?.speedMph ?? worst?.avgCurrentSpeed);
 
   renderCorridorSummaryLabels(config.summaryPrefix, periodView);
+  renderTravelClosure(config.summaryPrefix, closure);
   setText(`${config.summaryPrefix}AverageSpeed`, formatMetricNumber(speed, 0));
-  setText(`${config.summaryPrefix}TravelTime`, formatMetricNumber(travelMinutes, 0));
-  setText(`${config.summaryPrefix}FastestTravelTime`, formatMetricNumber(travelRange.fastest, 0));
-  setText(`${config.summaryPrefix}SlowestTravelTime`, formatMetricNumber(travelRange.slowest, 0));
+  setText(`${config.summaryPrefix}TravelTime`, formatMetricNumber(closure ? NaN : travelMinutes, 0));
+  setText(`${config.summaryPrefix}FastestTravelTime`, formatMetricNumber(closure ? NaN : travelRange.fastest, 0));
+  setText(`${config.summaryPrefix}SlowestTravelTime`, formatMetricNumber(closure ? NaN : travelRange.slowest, 0));
   setText(`${config.summaryPrefix}ActiveIncidents`, routeData?.incidentsAvailable === false || !routeData ? "—" : `${incidentCount}${routeData.incidentsTruncated ? "+" : ""}`);
   setText(`${config.summaryPrefix}WorstMileMarker`, worstMileMarkers || "MM unavailable");
   renderSummaryWorstSpeed(config.summaryPrefix, minimumSpeed);
+}
+
+function routeClosureNotice(route) {
+  const byDirection = new Map();
+  for (const report of route?.incidentThreads || []) {
+    if (!report.closureLabel) continue;
+    const key = [...report.closedDirections].sort().join(",");
+    if (byDirection.has(key)) continue;
+    const marker = report.closestMileMarker;
+    byDirection.set(key, `${report.closureLabel}${Number.isFinite(marker) ? ` at MM ${formatMileMarker(marker)}` : ""}`);
+  }
+  return [...byDirection.values()].join(" · ");
+}
+
+function renderTravelClosure(prefix, message) {
+  const status = document.getElementById(`${prefix}TravelClosure`);
+  if (!status) return;
+  setText(`${prefix}TravelClosure`, message);
+  status.hidden = !message;
+  status.parentElement?.toggleAttribute("data-road-closed", !!message);
+  if (message) {
+    const label = document.getElementById(`${prefix}TravelTimeLabel`);
+    setText(`${prefix}TravelTimeLabel`, "Travel time unavailable");
+    if (label) label.title = "The combined estimate is withheld while CDOT reports a full closure in either direction.";
+  }
 }
 
 function renderSummaryWorstSpeed(prefix, speed) {

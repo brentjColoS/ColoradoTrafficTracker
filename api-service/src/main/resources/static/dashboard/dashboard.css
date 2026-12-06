@@ -559,6 +559,19 @@ body[data-focus="I70"] [data-corridor="I25"] {
   white-space: normal;
 }
 
+.metric-delay[data-road-closed] > .travel-time-current,
+.metric-delay[data-road-closed] > .travel-time-day-range {
+  display: none;
+}
+
+.metric-delay .travel-time-closure {
+  grid-column: 2 / -1;
+  color: var(--rose);
+  font-size: var(--read-body, 0.95rem);
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .travel-time-day-range > span {
   display: grid;
   gap: 1px;
@@ -1838,6 +1851,13 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
   margin-top: 2px;
   color: var(--muted);
   font-size: 9px;
+}
+
+.corridor-map-panel header .corridor-map-closure {
+  margin: 4px 0;
+  color: var(--rose);
+  font-size: var(--read-small, 0.85rem);
+  font-weight: 700;
 }
 
 .corridor-map-stage {

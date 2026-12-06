@@ -77,6 +77,23 @@ New traffic samples keep the current incident count and incident-source timing,
 but leave `incidents_json` empty and do not add rows to `traffic_incident`.
 Historical samples, normalized rows, and archives are not deleted or rewritten.
 
+## Closures and point-in-time replay
+
+The map incident response includes `closedDirections` for active CDOT mainline
+closures. Full travel-lane blockage or an explicit road-closure report can
+establish a closure; a ramp, shoulder, partial blockage, or low speed cannot.
+`UNKNOWN` means the report does not establish which direction is closed.
+The dashboard highlights the affected direction and withholds its combined
+travel-time estimate while a full closure is reported.
+
+The incident timeline selects the most recent event and location transitions
+recorded at or before the requested replay time. A later reopening cannot
+rewrite an earlier closure. In this view the last observation is the latest
+retained state or location change; repeated unchanged polls are not individual
+transition records. The map uses the last completed hour so a mid-hour replay
+does not include later flow readings from the same hour. Legacy incident
+archives still use their existing snapshot fallback.
+
 ## Related planned work in the dashboard table
 
 The table can group planned CDOT work when notices share the corridor, direction,
