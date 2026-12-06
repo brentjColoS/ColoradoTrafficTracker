@@ -69,7 +69,8 @@ test('historical live replay loops a shared virtual clock without calling the li
   d.run('state.replayStartedAt = Date.now()');
   const data = await d.run('loadLiveDashboardData(24)');
   assert.ok(requests.some(url => url.includes('includeIncidents=true') && url.includes('asOf=2026-09-10T20%3A30')));
-  assert.ok(requests.some(url => url.includes('/trends?') && url.includes('asOf=2026-09-10T20%3A30')));
+  assert.ok(requests.some(url => url.includes('/analytics/trends?') && url.includes('asOf=2026-09-10T19%3A59%3A59.999')));
+  assert.ok(requests.some(url => url.includes('/zones/trends?') && url.includes('asOf=2026-09-10T20%3A30')));
   assert.ok(requests.some(url => url.includes('/incidents/timeline?') && url.includes('windowMinutes=1440')));
   assert.ok(requests.some(url => url.includes('/analytics/baselines?') && url.includes('asOf=2026-09-10T20%3A30')));
   assert.ok(requests.some(url => url.includes('/zones/baselines?') && url.includes('asOf=2026-09-10T20%3A30')));
@@ -81,6 +82,33 @@ test('historical live replay loops a shared virtual clock without calling the li
   const start = d.run('state.replayStartedAt');
   assert.equal(d.run(`replayAsOf(${start} + 2000).toISOString()`), '2026-09-10T20:31:00.000Z');
   assert.equal(d.run(`replayAsOf(${start} + 602000).toISOString()`), '2026-09-10T20:31:00.000Z');
+});
+
+test('Dec 5 replay seals hourly inputs without moving exact readings or incident transitions', async () => {
+  const {dec5Response} = require('../fixtures/dec5-road-closures.cjs');
+  const calls = [];
+  const read = async input => {
+    const url = new URL(input, 'http://fixture');
+    calls.push(url);
+    const {pathname, searchParams} = url;
+    const data = dec5Response(pathname, searchParams.get('corridor'), new Date(searchParams.get('asOf')), searchParams);
+    return {ok:true,json:async () => data ?? {}};
+  };
+  for (const [instant,closed] of [['01:10',false],['01:22',true],['03:17',true],['03:19',false]]) {
+    const asOf = `2026-12-06T${instant}:00.000Z`;
+    const d = dashboard(read, `?replay=1&replayStart=${encodeURIComponent(asOf)}&replayRate=1`);
+    const normal = (await d.run('loadLiveDashboardData(24)')).routeData.get('I70');
+    assert.equal(normal.dataAnchor, asOf);
+    assert.equal(normal.incidentThreads.some(item => item.closureLabel), closed);
+    const hourStart = Date.parse(asOf.slice(0,13) + ':00:00.000Z');
+    assert.equal(Date.parse(normal.trend.buckets.at(-1).bucketStart) + 3_600_000, hourStart);
+    assert.ok(normal.history.samples.every(sample => sample.polledAt <= asOf));
+  }
+  const d = dashboard(read, '?replay=1&replayStart=2026-12-06T01%3A22%3A00.000Z&replayRate=1');
+  await d.run('loadLiveDashboardData(168)');
+  assert.ok(calls.filter(url => url.pathname.endsWith('/flow-cells/frequency'))
+    .every(url => url.searchParams.get('asOf') === '2026-12-06T01:00:00.000Z'));
+  assert.equal(calls.filter(url => url.pathname.endsWith('/flow-cells/frequency')).length,2);
 });
 
 test('default replay uses the latest window shared by both corridors', async () => {

@@ -1295,6 +1295,10 @@ function updateDashboardStatus(dashboardData, syncedAt) {
 async function loadLiveDashboardData(selectedHours, options = {}) {
   const requestJson = options.requestJson || fetchJson;
   const replayAnchor = REPLAY_MODE ? replayAsOf() : null;
+  // These endpoints read whole hourly buckets. In replay, the active hour can
+  // contain observations recorded after the clock; exact-time reads keep the clock itself.
+  const replayHourStart = replayAnchor === null ? null : Math.floor(replayAnchor.getTime() / 3_600_000) * 3_600_000;
+  const completedHourAnchor = replayHourStart === null ? null : new Date(replayHourStart - 1).toISOString();
   const trendWindowHours = options.preload ? Math.max(...DASHBOARD_RANGE_HOURS) + 169 : selectedHours + 169;
   const trendLimit = trendWindowHours + 1;
   const incidentWindowMinutes = Math.min(43_200, selectedHours * 60);
@@ -1321,11 +1325,10 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
     const asOfParam = dataAnchor ? `&asOf=${encodeURIComponent(dataAnchor)}` : "";
     const detailWindowMinutes = options.preload ? 1_440 : Math.min(selectedHours * 60, 10_080);
     const detailSampleLimit = detailedSpeedSampleLimit(detailWindowMinutes);
-    // The selected hour is a completed aggregate in storage, including
-    // readings that had not happened yet at a mid-hour replay instant.
-    const mapAnchor = REPLAY_MODE && replayAnchor
-      ? new Date(Math.floor(replayAnchor.getTime() / 3_600_000) * 3_600_000 - 1).toISOString()
-      : dataAnchor;
+    const mapAnchor = completedHourAnchor ?? dataAnchor;
+    const hourlyAsOfParam = completedHourAnchor === null ? asOfParam : `&asOf=${encodeURIComponent(completedHourAnchor)}`;
+    // Frequency excludes its upper bound, unlike the hourly and trend reads.
+    const frequencyAsOfParam = replayHourStart === null ? asOfParam : `&asOf=${encodeURIComponent(new Date(replayHourStart).toISOString())}`;
     const currentFlowCellsPromise = mapAnchor
       ? requestJson(dashboardApi(`/traffic/map/flow-cells/hourly?corridor=${corridor}&asOf=${encodeURIComponent(mapAnchor)}`))
       : requestJson(dashboardApi(`/traffic/map/flow-cells/current?corridor=${corridor}`));
@@ -1334,7 +1337,7 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
       ? zoneTrendsPromise
       : requestJson(dashboardApi(`/traffic/zones/trends?corridor=${corridor}&windowHours=24${asOfParam}`));
     const reads = {
-      "speed history": requestJson(dashboardApi(`/traffic/analytics/trends?corridor=${corridor}&windowHours=${trendWindowHours}&limit=${trendLimit}&preferUsable=true${asOfParam}`)),
+      "speed history": requestJson(dashboardApi(`/traffic/analytics/trends?corridor=${corridor}&windowHours=${trendWindowHours}&limit=${trendLimit}&preferUsable=true${hourlyAsOfParam}`)),
       incidents: HISTORICAL_MODE || REPLAY_MODE
         ? requestJson(dashboardApi(`/traffic/map/incidents/timeline?corridor=${corridor}&windowMinutes=${incidentWindowMinutes}&limit=1000${asOfParam}`))
         : requestJson(dashboardApi(`/traffic/map/incidents/recent?corridor=${corridor}&windowMinutes=${incidentWindowMinutes}&limit=1000`)),
@@ -1346,7 +1349,7 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
       "baseline profile": requestJson(dashboardApi(`/traffic/analytics/baselines?corridor=${corridor}${asOfParam}`)),
       "current flow cells": currentFlowCellsPromise,
       "slowdown frequency": selectedHours > 24
-        ? requestJson(dashboardApi(`/traffic/map/flow-cells/frequency?corridor=${corridor}&windowHours=${selectedHours}${asOfParam}`))
+        ? requestJson(dashboardApi(`/traffic/map/flow-cells/frequency?corridor=${corridor}&windowHours=${selectedHours}${frequencyAsOfParam}`))
         : Promise.resolve(null),
       "daily travel zones": dailyZoneTrendsPromise,
       "variable speed signs": corridor === "I70" && !HISTORICAL_MODE && !REPLAY_MODE

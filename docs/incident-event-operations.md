@@ -90,9 +90,10 @@ The incident timeline selects the most recent event and location transitions
 recorded at or before the requested replay time. A later reopening cannot
 rewrite an earlier closure. In this view the last observation is the latest
 retained state or location change; repeated unchanged polls are not individual
-transition records. The map uses the last completed hour so a mid-hour replay
-does not include later flow readings from the same hour. Legacy incident
-archives still use their existing snapshot fallback.
+transition records. The hourly chart and map aggregates stop at the last
+completed hour. Individual speed readings and incident changes use the exact
+replay time. Ordinary historical windows still use their complete buckets,
+and legacy incident archives still use their existing snapshot fallback.
 
 ## Related planned work in the dashboard table
 
