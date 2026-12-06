@@ -72,6 +72,7 @@
             type: "geojson",
             data: emptyCollection
           },
+          "corridor-closures": { type: "geojson", data: emptyCollection },
           "corridor-zone-highlight": {
             type: "geojson", data: emptyCollection
           },
@@ -172,6 +173,22 @@
               "circle-stroke-color": "#fffdf2",
               "circle-stroke-width": 2
             }
+          },
+          {
+            id: "corridor-closure-line", type: "line", source: "corridor-closures",
+            filter: ["==", ["geometry-type"], "LineString"],
+            layout: {"line-cap":"round","line-join":"round"},
+            paint: {"line-color":"#911d36","line-width":11}
+          },
+          {
+            id: "corridor-closure-stripes", type: "line", source: "corridor-closures",
+            filter: ["==", ["geometry-type"], "LineString"],
+            paint: {"line-color":"#fff5ef","line-width":3,"line-dasharray":[1,1.8]}
+          },
+          {
+            id: "corridor-closure-end", type: "circle", source: "corridor-closures",
+            filter: ["==", ["geometry-type"], "Point"],
+            paint: {"circle-radius":5,"circle-color":"#911d36","circle-stroke-color":"#fff5ef","circle-stroke-width":2}
           }
         ]
       };

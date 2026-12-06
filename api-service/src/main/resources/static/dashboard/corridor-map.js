@@ -50,6 +50,9 @@
   let variableSpeedPopup = false;
   let mapIncidentFeatures = [];
   let incidentAsOf = null;
+  let closureMarkers = [];
+  let closureSignature = "";
+  let closurePopup = false;
   let activePopup;
   let basemap = usgsBasemap;
   let basemapUnavailable = false;
@@ -91,6 +94,7 @@
     clearMileMarkers();
     clearSpeedBoundaryMarkers();
     clearVariableSpeedSigns();
+    setClosures({ markers:[], features:[] });
     clearPopup();
     clearZones();
     panel.hidden = true;
@@ -144,6 +148,8 @@
         : mapData.usableIncidentFeatures(payload.incidentFeatures, corridor);
       mapIncidentFeatures = incidents;
       setSourceData('corridor-incidents',{ type: "FeatureCollection", features: incidents });
+      setClosures(mapData.roadClosures(feature, payload.incidentFeatures, corridor,
+        incidentAsOf ? Date.parse(incidentAsOf) : Date.now()));
       setVariableSpeedSigns(corridor === "I70" ? payload.variableSpeedSigns : null,
         payload.variableSpeedSignsConfirmed !== false, corridor === "I70" ? payload.variableSpeedSummary : undefined);
       setMileMarkers(feature, corridor);
@@ -229,6 +235,12 @@
     collapseAttribution();
     map.on("click", "corridor-incidents", showIncidentPopup);
     map.on("click", "corridor-traffic", showTrafficPopup);
+    map.on("click", "corridor-closure-line", event => {
+      const properties = event.features?.[0]?.properties;
+      if (properties && event.lngLat) showClosurePopup([event.lngLat.lng,event.lngLat.lat], properties);
+    });
+    map.on("mouseenter", "corridor-closure-line", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "corridor-closure-line", () => { map.getCanvas().style.cursor = ""; });
     map.on("mouseenter", "corridor-incidents", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "corridor-incidents", () => { map.getCanvas().style.cursor = ""; });
     map.on("mouseenter", "corridor-traffic", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -346,12 +358,51 @@
   function clearRoute() {
     mapIncidentFeatures = [];
     for(const id of ['corridor-route','corridor-incidents','corridor-traffic'])setSourceData(id,emptyCollection);
+    setClosures({ markers:[], features:[] });
     clearMileMarkers();
     clearSpeedBoundaryMarkers();
     clearVariableSpeedSigns();
     clearPopup();
     clearZones();
     routeFeature = undefined;
+  }
+
+  function setClosures({ markers, features }) {
+    const signature = JSON.stringify([markers, features]);
+    if (signature === closureSignature) return;
+    closureSignature = signature;
+    if (closurePopup) clearPopup();
+    for (const marker of closureMarkers) marker.remove();
+    closureMarkers = [];
+    setSourceData("corridor-closures", {type:"FeatureCollection", features});
+    const legend = document.getElementById("corridorClosureLegend");
+    if (legend) legend.hidden = markers.length === 0;
+    if (!map || !renderer?.Marker) return;
+    for (const {coordinates, label, properties} of markers) {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "corridor-closure-marker";
+      element.textContent = label;
+      element.title = properties.closureMapDetail;
+      element.addEventListener("click", event => {
+        event.stopPropagation();
+        showClosurePopup(coordinates, properties);
+      });
+      closureMarkers.push(new renderer.Marker({element, anchor:"bottom", offset:[0,-4]})
+        .setLngLat(coordinates).addTo(map));
+    }
+  }
+
+  function showClosurePopup(coordinates, properties) {
+    const content = document.createElement("div");
+    content.className = "corridor-map-popup";
+    appendPopupText(content, "strong", properties.closureMapTitle);
+    appendPopupText(content, "span", properties.locationLabel || properties.referenceLabel || "");
+    appendPopupText(content, "span", properties.closureMapDetail);
+    const type = mapData.incidentType(properties);
+    if (type) appendPopupText(content, "span", `CDOT report: ${type}`);
+    openPopup(coordinates, content, "19rem");
+    closurePopup = true;
   }
 
   function clearZones() {
@@ -1112,7 +1163,7 @@
   }
 
   function showTrafficPopup(event) {
-    if (event?.point && map?.queryRenderedFeatures?.(event.point, { layers: ["corridor-incidents"] })?.length) {
+    if (event?.point && map?.queryRenderedFeatures?.(event.point, { layers: ["corridor-incidents","corridor-closure-line"] })?.length) {
       return;
     }
     const feature = event?.features?.[0];
@@ -1155,6 +1206,7 @@
     activePopup?.remove?.();
     activePopup = undefined;
     variableSpeedPopup = false;
+    closurePopup = false;
   }
 
   function appendFrequencyPopup(content, properties) {
