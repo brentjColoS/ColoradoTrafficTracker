@@ -423,13 +423,26 @@
 
   function showClosurePopup(coordinates, properties) {
     const content = document.createElement("div");
-    content.className = "corridor-map-popup";
+    content.className = "corridor-map-popup corridor-closure-popup";
     appendPopupText(content, "strong", incidentUpdatesUnavailable ? `Last reported: ${properties.closureMapTitle}` : properties.closureMapTitle);
     appendPopupText(content, "span", properties.closureMapLocation);
     appendPopupText(content, "span", properties.closureMapDetail);
     const type = properties.closureMapType;
     if (type) appendPopupText(content, "span", `CDOT report: ${type}`);
-    openPopup(coordinates, content, "19rem");
+    if (map.project && container.clientWidth && container.clientHeight) {
+      const point = map.project(coordinates);
+      const width = Math.min(304, container.clientWidth - 16);
+      const center = Math.max(width / 2 + 8, Math.min(container.clientWidth - width / 2 - 8, point.x));
+      const above = point.y >= container.clientHeight / 2;
+      const available = above ? point.y : container.clientHeight - point.y;
+      content.style.maxHeight = `${Math.max(48, available - 43)}px`;
+      openPopup(coordinates, content, `${width}px`, {
+        anchor: above ? "bottom" : "top",
+        offset: [center - point.x, above ? -6 : 6]
+      });
+    } else {
+      openPopup(coordinates, content, "19rem");
+    }
     closurePopup = true;
   }
 
