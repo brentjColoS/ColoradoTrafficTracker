@@ -20,7 +20,7 @@
 
   function render(corridor) {
     const prefix = CORRIDOR_CONFIG[corridor].summaryPrefix;
-    renderTravelClosure(prefix, "");
+    renderTravelClosure(prefix, null);
     const card = document.getElementById(`${prefix}Summary`);
     card?.setAttribute("aria-busy", String(phase === "pending"));
     card?.setAttribute("data-summary-mode", "historical");

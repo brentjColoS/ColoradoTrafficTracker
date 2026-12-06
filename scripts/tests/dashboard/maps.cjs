@@ -892,10 +892,16 @@ test('road closure badges mark the reported point and disappear when that report
   await api.render({...payload,incidentAsOf:'2026-12-06T01:23:00Z'});
   assert.equal(markers.filter(item => item.element.className.includes('corridor-closure-marker')).length,1);
   assert.ok(!badge.removed && !popups[0].removed,'a timestamp refresh must not reset the badge or dismiss its popup');
+  await api.render({...payload,incidentUpdatesUnavailable:true});
+  assert.equal(badge.element.attributes['aria-label'],'Last reported: Eastbound closed · MM 251');
+  assert.equal(popups[0].removed,true);
+  badge.element.events.click({stopPropagation(){}});
+  assert.equal(popups[1].content.children[0].textContent,'Last reported: Eastbound closed');
+  assert.match(d.nodes.get('corridorMapStatus').textContent,/CDOT report status unconfirmed/);
   incident.properties.active = false;
   await api.render(payload);
   assert.equal(badge.removed,true);
-  assert.equal(popups[0].removed,true);
+  assert.equal(popups[1].removed,true);
   assert.equal(d.nodes.get('corridorClosureLegend').hidden,true);
 });
 

@@ -85,6 +85,12 @@ establish a closure; a ramp, shoulder, partial blockage, or low speed cannot.
 `UNKNOWN` means the report does not establish which direction is closed.
 The dashboard highlights the affected direction and withholds its combined
 travel-time estimate while a full closure is reported.
+The live estimate also requires a fresh CDOT snapshot and a usable incident
+read. A failed or stale update does not confirm a reopening: the dashboard
+keeps the last reported closure visible as delayed, or marks closure status
+unavailable when it has no reliable report. Unconfirmed status is distinct
+from a successful empty read. This uses the existing incident freshness check
+and does not add any provider reads.
 
 The incident timeline selects the most recent event and location transitions
 recorded at or before the requested replay time. A later reopening cannot

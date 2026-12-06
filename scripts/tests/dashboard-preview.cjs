@@ -83,6 +83,7 @@ function storedObservationFixture(minute, startedAt = now) {
 }
 const fixtureScenarios = ['live','signs-aged','signs-directional','signs-normal','signs-conflicting','api-rate-limited','api-slow','basemap-offline','data-slow',
   'empty','flow-zero','health-degraded','health-no-checks','health-outage','health-slow','dec5-closures',
+  'dec5-closure-delayed','closure-status-unavailable',
   'hero-geometry-slow','history-coverage-partial','history-rate-limited','history-read-failure',
   'history-read-partial','incident-types','incident-directions','related-work','chain-laws','incident-continuing','incident-days','malformed-geometry','many-incidents','map-config-slow',
   'missing-geometry','mixed-flow','no-webgl','offline','pace-retained','partial','renderer-retry','retained-days',
@@ -235,6 +236,22 @@ async function handleRequest(request, response) {
       const result = dec5Response(applicationPath, corridor, anchor, url.searchParams);
       if (result !== null) {
         response.end(JSON.stringify(result));
+        return;
+      }
+    }
+    if (/\/incidents\/(recent|shared)$/.test(applicationPath)) {
+      if (scenario === 'closure-status-unavailable') {
+        response.writeHead(503);
+        response.end('{"error":"Simulated incident read failure"}');
+        return;
+      }
+      if (scenario === 'dec5-closure-delayed') {
+        const snapshot = dec5Response(applicationPath, corridor, new Date('2026-12-05T18:22:00-07:00'), url.searchParams);
+        for (const feature of snapshot.features) {
+          const properties = feature.properties;
+          properties.eventActive = properties.corridorActive = properties.active;
+        }
+        response.end(JSON.stringify({...snapshot, truncated:false}));
         return;
       }
     }
@@ -489,8 +506,11 @@ async function handleRequest(request, response) {
         startMileMarker: corridor === 'I25' ? 221 : 241, endMileMarker: corridor === 'I25' ? 225 : 248 }] };
     } else if (applicationPath.endsWith('/operational-status')) {
       const outOfService = scenario === 'empty' || scenario === 'health-outage';
-      const degraded = scenario === 'health-degraded';
+      const delayedIncidents = scenario === 'dec5-closure-delayed';
+      const degradedFlow = scenario === 'health-degraded' || outOfService;
+      const degraded = degradedFlow || delayedIncidents;
       const checkedAt = fixtureNow().toISOString();
+      const incidentAgeMinutes = delayedIncidents ? 120 : 9;
       payload = {
         status: outOfService ? 'OUT_OF_SERVICE' : degraded ? 'DEGRADED' : 'HEALTHY',
         checkedAt,
@@ -506,13 +526,14 @@ async function handleRequest(request, response) {
           ageMinutes: outOfService ? 140 : 0, thresholdMinutes: 60,
           suggestedAction: outOfService ? 'Check the ingest scheduler and its most recent collection result.' : null
         })).concat([
-          { component: 'incidents:cdot', status: 'HEALTHY', code: 'CDOT_SNAPSHOT_FRESH',
-            message: 'The latest complete CDOT snapshot is within the expected live window.',
-            observedAt: new Date(Date.parse(checkedAt) - 9 * 60_000).toISOString(),
-            ageMinutes: 9, thresholdMinutes: 60, suggestedAction: null },
-          { component: 'provider:tomtom', status: degraded || outOfService ? 'DEGRADED' : 'HEALTHY',
-            code: degraded || outOfService ? 'TOMTOM_PROVIDER_ATTENTION' : 'TOMTOM_PROVIDER_AVAILABLE',
-            message: degraded || outOfService ? 'The simulated source reports reduced capacity.'
+          { component: 'incidents:cdot', status: delayedIncidents ? 'DEGRADED' : 'HEALTHY',
+            code: delayedIncidents ? 'CDOT_SNAPSHOT_STALE' : 'CDOT_SNAPSHOT_FRESH',
+            message: delayedIncidents ? 'The last complete CDOT snapshot is still in use.' : 'The latest complete CDOT snapshot is within the expected live window.',
+            observedAt: new Date(Date.parse(checkedAt) - incidentAgeMinutes * 60_000).toISOString(),
+            ageMinutes: incidentAgeMinutes, thresholdMinutes: 60, suggestedAction: null },
+          { component: 'provider:tomtom', status: degradedFlow ? 'DEGRADED' : 'HEALTHY',
+            code: degradedFlow ? 'TOMTOM_PROVIDER_ATTENTION' : 'TOMTOM_PROVIDER_AVAILABLE',
+            message: degradedFlow ? 'The simulated source reports reduced capacity.'
               : 'Provider traffic data is returning usable corridor speeds.',
             observedAt: checkedAt, ageMinutes: 0, thresholdMinutes: 60,
             suggestedAction: degraded || outOfService ? 'Review provider capacity and the last successful collection.' : null }
@@ -602,7 +623,8 @@ async function handleRequest(request, response) {
     if (target.endsWith('.html')) body = Buffer.from(body.toString()
       .replace(/<button id="themeToggle"[\s\S]*?<\/button>/,button=>
         '<div class="fixture-controls"><span class="fixture-data-note" title="Local preview: not live traffic">' +
-        (scenario === 'dec5-closures' ? 'Dec 5 replay' : 'Demo<span class="fixture-data-word"> data</span>') + '</span>'+button+'</div>')
+        (scenario === 'dec5-closures' ? 'Dec 5 replay' : scenario === 'dec5-closure-delayed' ? 'Delayed CDOT fixture'
+          : scenario === 'closure-status-unavailable' ? 'Incident outage fixture' : 'Demo<span class="fixture-data-word"> data</span>') + '</span>'+button+'</div>')
       .replace('</head>',`<style>
         .fixture-controls { grid-column: -2; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: 8px; }
         .fixture-data-note { flex: 0 0 auto; padding: 4px 6px; border: 1px solid #d5a021; border-radius: 4px;
