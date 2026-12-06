@@ -867,6 +867,54 @@ test('corridor map fits verified route geometry and preserves a clear no-flow fa
   assert.match(popups[0].content.children[2].textContent, /CDOT report · Active · Southbound · MM 220/);
 });
 
+test('road closure badges mark the reported point and disappear when that report clears', async () => {
+  const instances = [], popups = [], markers = [];
+  const d = corridorMap(async () => fakeMapRenderer(instances, popups, markers));
+  const api = d.context.window.CorridorMapPanel;
+  const route = {type:'Feature', properties:{startMileMarker:246,endMileMarker:254},
+    geometry:{type:'LineString',coordinates:[[-105.4,39.7],[-105.3,39.7]]}};
+  const incident = {type:'Feature',geometry:{type:'Point',coordinates:[-105.34,39.7]},properties:{
+    corridor:'I70',closedDirections:['E'],active:true,closestMileMarker:251,sourceStartMarker:251,sourceEndMarker:251,
+    locationLabel:'El Rancho · MM 251',incidentTypeLabel:'Spun Out / Slide Off'
+  }};
+  const payload = {corridor:'I70',corridorFeature:route,incidentFeatures:[incident],incidentAsOf:'2026-12-06T01:22:00Z'};
+  await api.render(payload);
+  const badge = markers.find(item => item.element.className === 'corridor-closure-marker');
+  assert.equal(badge.element.textContent,'Eastbound closed · MM 251');
+  assert.deepEqual(badge.coordinates,incident.geometry.coordinates);
+  assert.equal(instances[0].sources.get('corridor-closures').data.features.length,0);
+  badge.element.events.click({stopPropagation(){}});
+  assert.match(popups[0].content.children[2].textContent,/not closure endpoints/);
+  await api.render(payload);
+  assert.equal(markers.filter(item => item.element.className === 'corridor-closure-marker').length,1);
+  incident.properties.active = false;
+  await api.render(payload);
+  assert.equal(badge.removed,true);
+  assert.equal(popups[0].removed,true);
+  assert.equal(d.nodes.get('corridorClosureLegend').hidden,true);
+});
+
+test('closure ranges follow the route, start on the reported side, and stay within tracked bounds', async () => {
+  const instances = [], markers = [];
+  const d = corridorMap(async () => fakeMapRenderer(instances, [], markers));
+  const route = {type:'Feature',properties:{startMileMarker:240,endMileMarker:260},
+    geometry:{type:'LineString',coordinates:[[-105.4,39.7],[-105.3,39.71],[-105.2,39.7]]}};
+  const through = {type:'Feature',geometry:{type:'Point',coordinates:[-105.3,39.71]},properties:{
+    corridor:'I70',closedDirections:['W'],active:true,closestMileMarker:249,sourceStartMarker:238,sourceEndMarker:258
+  }};
+  await d.context.window.CorridorMapPanel.render({corridor:'I70',corridorFeature:route,incidentFeatures:[through]});
+  const [line, boundary] = instances[0].sources.get('corridor-closures').data.features;
+  const mark = markers.find(item => item.element.className === 'corridor-closure-marker');
+  assert.equal(mark.element.textContent,'Westbound closed · MM 240–258');
+  assert.match(mark.element.title,/within the tracked corridor/);
+  assert.equal(line.geometry.type,'LineString');
+  assert.equal(line.geometry.coordinates.length,3);
+  assert.deepEqual(mark.coordinates,line.geometry.coordinates[0]);
+  assert.equal(boundary.geometry.type,'Point');
+  assert.deepEqual(boundary.geometry.coordinates,line.geometry.coordinates.at(-1));
+  assert.deepEqual(boundary.geometry.coordinates,route.geometry.coordinates[0]);
+});
+
 test('incident map popups use specific details without repeating the location', async () => {
   const instances = [];
   const popups = [];

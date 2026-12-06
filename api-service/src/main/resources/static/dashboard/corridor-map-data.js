@@ -15,6 +15,38 @@
       });
     }
 
+    function roadClosures(routeFeature, incidents, corridor, referenceTime) {
+      const markers = [], features = [];
+      let route, anchors;
+      for (const incident of usableIncidentFeatures(incidents, corridor)) {
+        const source = incident.properties;
+        const title = types.closureLabel(source.closedDirections);
+        if (source.active !== true || !title || Date.parse(source.sourceStartedAt) > referenceTime) continue;
+        route ??= measuredRoute(lineCoordinates(routeFeature?.geometry));
+        anchors ??= routeMarkerAnchors(routeFeature, route);
+        const min = anchors[0]?.marker, max = anchors.at(-1)?.marker;
+        const start = finiteNumber(source.sourceStartMarker), end = finiteNumber(source.sourceEndMarker);
+        const low = Math.max(min, Math.min(start,end)), high = Math.min(max, Math.max(start,end));
+        const westOrSouth = source.closedDirections.length === 1 && ["W","S"].includes(source.closedDirections[0]);
+        const first = westOrSouth ? high : low, last = westOrSouth ? low : high;
+        const segment = high > low ? routeSlice(route, markerDistance(first,anchors), markerDistance(last,anchors)) : [];
+        const marker = finiteNumber(source.closestMileMarker);
+        const range = segment.length ? `MM ${formatMarker(low)}–${formatMarker(high)}`
+          : Number.isFinite(marker) ? `MM ${formatMarker(marker)}` : "";
+        const detail = segment.length
+          ? `Reported closure ${range}${low > Math.min(start,end) || high < Math.max(start,end) ? " within the tracked corridor" : ""}.`
+          : "CDOT reported one location, not closure endpoints.";
+        const properties = {...source, closureMapTitle:title, closureMapDetail:detail};
+        markers.push({ label:range ? `${title} · ${range}` : title, properties,
+          coordinates:segment[0] || incident.geometry.coordinates });
+        if (segment.length) {
+          features.push({ type:"Feature", geometry:{type:"LineString", coordinates:segment}, properties });
+          features.push({ type:"Feature", geometry:{type:"Point", coordinates:segment.at(-1)}, properties });
+        }
+      }
+      return { markers, features };
+    }
+
     function incidentHotspotFeatures(routeFeature, features, corridor, selectedHours) {
       const coordinates = lineCoordinates(routeFeature?.geometry);
       if (coordinates.length < 2) return [];
@@ -507,7 +539,7 @@
       for (const child of value) visitCoordinates(child, bounds);
     }
 
-    return { usableCorridorFeature, usableIncidentFeatures, incidentHotspotFeatures, oneMileCombinedCells, frequency, trafficFeaturesForRoute, lineCoordinates, measuredRoute, routeMarkerAnchors, markerDistance, routeSlice, pointAtRouteDistance, speedRatio, finiteNumber, validPoint, incidentType, formatMarker, geometryBounds };
+    return { usableCorridorFeature, usableIncidentFeatures, roadClosures, incidentHotspotFeatures, oneMileCombinedCells, frequency, trafficFeaturesForRoute, lineCoordinates, measuredRoute, routeMarkerAnchors, markerDistance, routeSlice, pointAtRouteDistance, speedRatio, finiteNumber, validPoint, incidentType, formatMarker, geometryBounds };
   }
 
   window.CorridorMapData = { create };
