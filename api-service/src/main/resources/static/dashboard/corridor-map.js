@@ -45,7 +45,6 @@
   let speedReferenceMarkers = [];
   let variableSpeedMarkers = [];
   let variableSpeedAreas = [];
-  let variableSpeedAreaSignature = "";
   let variableSpeedSignature = "";
   let variableSpeedPopup = false;
   let mapIncidentFeatures = [];
@@ -646,9 +645,6 @@
       const element = marker.getElement?.();
       if (element) element.hidden = !visible;
     }
-    for (const entry of variableSpeedMarkers) {
-      entry.element.hidden = false;
-    }
     updateSpeedAreas();
     for (const entry of speedReferenceMarkers) {
       entry.element.hidden = false;
@@ -665,7 +661,7 @@
     if (!map?.project) return;
     const viewportWidth=container.clientWidth,viewportHeight=container.clientHeight;
     const overview = map.getZoom() < 11;
-    const clusters = variableSpeedMarkers.filter(entry => !entry.element.hidden).filter(entry => {
+    const clusters = variableSpeedMarkers.filter(entry => {
       const point = map.project(entry.marker.getLngLat());
       return point.x >= 0 && point.y >= 0 && point.x <= viewportWidth && point.y <= viewportHeight;
     }).map(entry => [entry]);
@@ -694,19 +690,23 @@
       first = -1;
     }
     const areas = clusters.filter(entries => overview || entries.length > 1);
-    for (const entry of variableSpeedMarkers) entry.inArea = false;
-    for (const entries of areas) for (const entry of entries) {
-      entry.inArea = true;
-      entry.element.hidden = true;
+    const grouped = new Set(areas.flat());
+    for (const entry of variableSpeedMarkers) {
+      const hidden = grouped.has(entry);
+      if (entry.element.hidden !== hidden) entry.element.hidden = hidden;
     }
-    const signature = JSON.stringify(areas.map(entries => entries.map(entry => entry.group.signs.map(sign => sign.id))));
-    if (signature === variableSpeedAreaSignature) return;
-    for (const entry of variableSpeedAreas) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
-    variableSpeedAreas = [];
-    variableSpeedAreaSignature = signature;
-    if (variableSpeedPopup) clearPopup();
-    for (const entries of areas) {
+    const retained = new Map(variableSpeedAreas.map(entry => [entry.key, entry]));
+    let changed = false;
+    variableSpeedAreas = areas.map(entries => {
       const groups = entries.map(entry => entry.group).sort((a,b) => a.mileMarker-b.mileMarker);
+      const key = JSON.stringify(groups.map(speedGroupKey));
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.groups = groups;
+        return entry;
+      }
+      changed = true;
       const label = groups.some(group => group.reduced) ? "Speed Limit Reduced"
         : groups.some(group => group.changed) ? "Speed Limits Changed" : "Posted Speed Limits";
       const element = document.createElement("button");
@@ -722,6 +722,7 @@
       const first = mapData.formatMarker(groups[0].mileMarker), last = mapData.formatMarker(groups.at(-1).mileMarker);
       element.setAttribute("aria-label", `${label}: ${range} mph ${groups[0].direction.toLowerCase()}bound near I-70 MM ${first === last ? first : `${first}–${last}`}; ${groups.length} sign location${groups.length === 1 ? "" : "s"}. Hover or select for details`);
       const coordinates = center(entries);
+      const entry = {...speedSignMarkers(element, coordinates, [0, side * 23]), key, groups, element, side};
       let suppressFocus = false;
       let hoverOnly = false, closeTimer, hoverLeave;
       const cancelClose = () => { window.clearTimeout(closeTimer); closeTimer = undefined; };
@@ -738,8 +739,7 @@
       const show = (focusAfterOpen = false, hover = false) => {
         cancelClose();
         hoverOnly = hover;
-        const content = showSpeedAreaPopup(groups, coordinates, label,
-          variableSpeedAreas.find(entry => entry.element === element), {focusAfterOpen, onEscape:dismiss});
+        const content = showSpeedAreaPopup(entry.groups, coordinates, label, entry, {focusAfterOpen, onEscape:dismiss});
         const popup = activePopup;
         hoverLeave = event => {
           if (!hoverOnly || element.contains?.(event.relatedTarget) || content.contains?.(event.relatedTarget)) return;
@@ -760,9 +760,10 @@
         event.stopPropagation?.();
         show(true);
       });
-      const markers = speedSignMarkers(element, coordinates, [0, side * 23]);
-      variableSpeedAreas.push({...markers, element, side});
-    }
+      return entry;
+    });
+    for (const entry of retained.values()) removeSpeedSign(entry);
+    if ((changed || retained.size) && variableSpeedPopup) clearPopup();
   }
 
   function showSpeedAreaPopup(groups, coordinates, label, entry, options = {}) {
@@ -988,31 +989,45 @@
   }
 
   function clearVariableSpeedSigns() {
-    for (const entry of variableSpeedMarkers) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
-    for (const entry of variableSpeedAreas) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
+    for (const entry of variableSpeedMarkers) removeSpeedSign(entry);
+    for (const entry of variableSpeedAreas) removeSpeedSign(entry);
     variableSpeedMarkers = [];
     variableSpeedAreas = [];
-    variableSpeedAreaSignature = "";
     variableSpeedSignature = "";
     const legend = document.getElementById("variableLimitLegend");
     if (legend) legend.hidden = true;
   }
 
+  function removeSpeedSign(entry) {
+    entry.marker.remove?.();
+    entry.connectorMarker.remove?.();
+  }
+
+  function speedGroupKey(group) {
+    return [group.direction, group.mileMarker, group.longitude, group.latitude,
+      group.speed, group.reduced, group.error, group.uncertain, group.signs.map(sign => sign.id).sort()];
+  }
+
   function setVariableSpeedSigns(snapshot, confirmed, sharedSummary) {
     if (!renderer?.Marker || !map || !window.VariableSpeedSigns) return;
     const summary = sharedSummary ?? window.VariableSpeedSigns.summary(snapshot, confirmed);
-    const signature = JSON.stringify(summary.locations);
+    const locations = snapshot?.corridor === "I70" ? summary.changed.filter(group => group.speed !== null)
+      .map(group => ({...group, signs:group.signs.filter(sign => sign.differentFromRegular)})) : [];
+    const signature = JSON.stringify(locations);
     if (signature === variableSpeedSignature) return;
     if (variableSpeedPopup) clearPopup();
-    clearVariableSpeedSigns();
     variableSpeedSignature = signature;
-    if (!snapshot || snapshot.corridor !== "I70") return;
     const legend = document.getElementById("variableLimitLegend");
-    const locations = summary.changed
-      .map(group => ({...group, signs:group.signs.filter(sign => sign.differentFromRegular)}));
     if (legend) legend.hidden = locations.length === 0;
-    for (const group of locations) {
-      if (group.speed === null) continue;
+    const retained = new Map(variableSpeedMarkers.map(entry => [entry.key, entry]));
+    variableSpeedMarkers = locations.map(group => {
+      const key = JSON.stringify(speedGroupKey(group));
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.group = group;
+        return entry;
+      }
       const element = document.createElement("button");
       element.type = "button";
       const side = group.direction === "EAST" ? -1 : 1;
@@ -1027,13 +1042,14 @@
         element.appendChild(warning);
       }
       element.setAttribute("aria-label", `I-70 ${group.direction.toLowerCase()}bound MM ${group.mileMarker}: ${group.speed === null ? "limit unavailable" : `${group.speed} mph`}${group.uncertain ? ", some sign reports unconfirmed" : ""}`);
+      const entry = {...speedSignMarkers(element, [group.longitude, group.latitude], [0, side * 23]), key, element, side, group};
       element.addEventListener("click", event => {
         event.stopPropagation?.();
-        showVariableSpeedPopup(group);
+        showVariableSpeedPopup(entry.group);
       });
-      const markers = speedSignMarkers(element, [group.longitude, group.latitude], [0, side * 23]);
-      variableSpeedMarkers.push({...markers, element, side, group, mileMarker:group.mileMarker, confirmed:true});
-    }
+      return entry;
+    });
+    for (const entry of retained.values()) removeSpeedSign(entry);
     updateMapMarkerVisibility();
   }
 
