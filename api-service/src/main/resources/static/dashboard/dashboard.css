@@ -1968,25 +1968,46 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
 
 .corridor-closure-marker {
   z-index: 4;
-  max-width: 15rem;
-  padding: 0.3rem 0.48rem;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 82px;
+  height: 26px;
+  padding: 0;
   border: 2px solid #fff5ef;
-  border-radius: 0.36rem;
-  background: #911d36;
+  border-radius: 5px;
+  background: #8d1630;
   color: #fff5ef;
-  box-shadow: 0 2px 7px #0008;
-  font: 700 0.72rem/1.15 var(--font-sans, sans-serif);
+  box-shadow: 0 0 0 2px #5e0d20, 0 0 0 5px #ff818f, 0 2px 9px #000c;
+  font: 700 12px/1 var(--font-sans, sans-serif);
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .corridor-closure-marker::after {
+  content: "";
   position: absolute;
-  top: 100%;
-  left: calc(50% - 5px);
-  border: 5px solid transparent;
-  border-top-color: #fff5ef;
+  inset: -8px;
+  border: 4px solid #ff818f;
+  border-radius: 11px;
+  pointer-events: none;
+  animation: changed-limit-halo 2.65s ease-out infinite;
+}
+
+.corridor-closure-marker.is-compact {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+
+.corridor-closure-marker.is-compact span { display: none; }
+.corridor-closure-marker.is-compact::before {
+  width: 9px;
+  height: 2px;
+  background: currentColor;
   content: "";
 }
+.corridor-closure-marker.is-compact::after { border-radius: 50%; }
 
 .corridor-closure-marker:focus-visible {
   outline: 3px solid #fff5ef;
@@ -2854,6 +2875,14 @@ body[data-focus="I70"] .route-incidents header [data-incident-toggle] {
 .corridor-speed-connector.is-right::after {
   top: calc(50% - var(--sign-cross-offset)); left: auto; right: calc(100% + var(--sign-stem)); margin-top: -2px;
 }
+.corridor-speed-connector.is-closure-connector { --sign-color: #911d36; }
+.corridor-speed-connector.is-left::before {
+  top: calc(50% - var(--sign-cross-offset)); left: calc(100% + 1px);
+  width: var(--sign-stem); height: 1px; box-shadow: 0 1px #fffdf2;
+}
+.corridor-speed-connector.is-left::after {
+  top: calc(50% - var(--sign-cross-offset)); left: calc(100% + var(--sign-stem)); margin-top: -2px;
+}
 .corridor-speed-reference { width: 40px; min-height: 24px; gap: 2px; }
 .corridor-speed-reference .corridor-speed-sign-value { font-size: 16px; }
 .corridor-speed-reference .corridor-speed-sign-direction { background: none; color: #606b61; padding: 0; font-size: 7px; }
@@ -2901,9 +2930,11 @@ body[data-focus="I70"] .route-incidents header [data-incident-toggle] {
   85%, 100% { opacity: 0; transform: scale(1.55, 1.9); }
 }
 .limit-motion-paused .corridor-speed-area::after,
+.limit-motion-paused .corridor-closure-marker::after,
 .limit-motion-paused .corridor-variable-speed-sign.is-reduced::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .corridor-speed-area::after,
+  html:not([data-motion="full"]) .corridor-closure-marker::after,
   html:not([data-motion="full"]) .corridor-variable-speed-sign.is-reduced::after { animation: none; opacity: 1; transform: none; }
 }
 .corridor-variable-speed-sign:focus-visible,
