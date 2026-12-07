@@ -45,7 +45,10 @@ class TrafficAnalyticsDatabaseTest {
                     ('I25', '2026-11-01 06:00Z', null, 70, null, null, null, null, null, 2, true),
                     ('I25', '2026-11-01 06:59:59.999999Z', 91, 100, 80, 1, 4, 88, 99, 3, false),
                     ('I25', '2026-11-04 00:00Z', null, 70, null, null, null, null, null, 1, true),
-                    ('I25', '2026-11-05 00:00Z', 72, 75, 60, 1, 3, 70, 75, 0, false)
+                    ('I25', '2026-11-05 00:00Z', 72, 75, 60, 1, 3, 70, 75, 0, false),
+                    ('I70', '2026-12-05 17:59:59.999999-07', 50, 70, 20, 1, 3, 45, 60, 1, true),
+                    ('I70', '2026-12-05 18:21:26-07', 42.5, 70, 15, 1, 3, 40, 60, 2, false),
+                    ('I70', '2026-12-05 18:45:00-07', 5, 70, 2, 1, 3, 4, 6, 2, false)
                 """);
             // Reference is the unchanged V11 hourly view, including null-speed rows in sample_count.
             jdbc.execute("""
@@ -69,6 +72,7 @@ class TrafficAnalyticsDatabaseTest {
                 var repository = new JpaRepositoryFactory(manager).getRepository(TrafficAnalyticsRepository.class);
                 for (String timezone : List.of("UTC", "America/Denver")) {
                     jdbc.execute("set time zone '" + timezone + "'");
+                    assertDec5ReplayCutoff(repository);
                     for (String corridor : List.of("I25", "I70", "EMPTY")) {
                         for (String[] bounds : List.of(
                             new String[]{"2026-11-01T06:00:00Z", "2026-11-01T09:00:00Z"},
@@ -95,6 +99,20 @@ class TrafficAnalyticsDatabaseTest {
                 }
             } finally { manager.close(); }
         } finally { factory.destroy(); source.destroy(); }
+    }
+
+    private void assertDec5ReplayCutoff(TrafficAnalyticsRepository repository) {
+        var clock = OffsetDateTime.parse("2026-12-05T18:22:00-07:00");
+        var completedHour = OffsetDateTime.parse("2026-12-05T17:59:59.999-07:00");
+        var replay = repository.findTrendWithSpeedBetween("I70", clock.minusHours(2), completedHour, 4);
+        assertEquals(1, replay.size());
+        assertEquals(50.0, replay.getFirst().getAvgCurrentSpeed());
+        assertEquals(1, replay.getFirst().getSampleCount());
+
+        // Normal historical browsing retains the full bucket, including the later reading.
+        var normal = repository.findTrendWithSpeedBetween("I70", clock.minusHours(2), clock, 4);
+        assertEquals(2, normal.size());
+        assertEquals(23.75, normal.getFirst().getAvgCurrentSpeed());
     }
 
     private void assertParity(JdbcTemplate jdbc, String sql, Map<String, ?> params, List<TrafficCorridorTrendProjection> actual) {

@@ -186,33 +186,55 @@ public interface CurrentIncidentRepository extends Repository<TrafficHistoryInci
         join corridor_ref tracked on tracked.code = c.corridor
         """;
 
-    // Durable incident events became the source of truth when the CDOT adapter
-    // replaced incident arrays copied into traffic samples. Reconstruct active
-    // state relative to the requested replay instant instead of using today's
-    // e.active/c.active flags.
-    String DURABLE_TIMELINE_SELECT = """
+    // Current rows narrow the candidates; only transitions can supply the state
+    // that was known at the requested instant, including the mapped location.
+    String DURABLE_TIMELINE_QUERY = """
         select
             e.id as eventId,
-            (
-                greatest(coalesce(e.source_started_at, e.first_seen_at), c.first_matched_at) <= :until
-                and (
-                    (e.source_ended_at is not null
-                        and least(e.source_ended_at, c.last_matched_at) >= :until)
-                    or (e.source_ended_at is null
-                        and least(e.last_seen_at, c.last_matched_at) >= :activeSince)
-                )
-            ) as active,
-        """ + EVENT_SOURCE_COLUMNS + """
-            greatest(coalesce(e.source_started_at, e.first_seen_at), c.first_matched_at) as firstSeenAt,
-            least(coalesce(e.source_ended_at, e.last_seen_at), c.last_matched_at, :until) as lastSeenAt,
-            e.raw_event_json as rawEventJson,
+            (t.active and c.active and t.normalized_status = 'active') as active,
+            t.active as eventActive,
+            c.active as corridorActive,
+            c.occurred_at as lastMatchedAt,
+            e.provider as provider,
+            e.product as product,
+            e.provider_event_id as providerEventId,
+            t.source_status as sourceStatus,
+            t.normalized_status as normalizedStatus,
+            snapshot.payload #>> '{properties,sourceCategory}' as sourceCategory,
+            snapshot.payload #>> '{properties,normalizedCategory}' as normalizedCategory,
+            snapshot.payload #>> '{properties,description}' as incidentDescription,
+            snapshot.payload #>> '{geometry,type}' as geometryType,
+            cast(snapshot.payload -> 'geometry' as text) as geometryJson,
+            cast(nullif(snapshot.payload #>> '{properties,sourceStartedAt}', '') as timestamptz) as sourceStartedAt,
+            cast(nullif(snapshot.payload #>> '{properties,sourceEndedAt}', '') as timestamptz) as sourceEndedAt,
+            t.source_updated_at as sourceUpdatedAt,
+            greatest(e.first_seen_at, matched.first_matched_at) as firstSeenAt,
+            greatest(t.occurred_at, c.occurred_at) as lastSeenAt,
+            t.raw_event_json as rawEventJson,
         """ + CORRIDOR_LOCATION_COLUMNS + """
-        from traffic_incident_event e
-        join traffic_incident_event_corridor c on c.event_id = e.id
-        join corridor_ref tracked on tracked.code = c.corridor
-        where c.corridor = :corridor
-          and greatest(coalesce(e.source_started_at, e.first_seen_at), c.first_matched_at) <= :until
-          and least(coalesce(e.source_ended_at, e.last_seen_at), c.last_matched_at) >= :since
+        from traffic_incident_event_corridor matched
+        join traffic_incident_event e on e.id = matched.event_id
+        join corridor_ref tracked on tracked.code = matched.corridor
+        join lateral (
+            select revision.*
+            from traffic_incident_event_transition revision
+            where revision.event_id = e.id and revision.occurred_at <= :until
+            order by revision.occurred_at desc, revision.id desc
+            limit 1
+        ) t on true
+        join lateral (
+            select revision.*
+            from traffic_incident_event_corridor_transition revision
+            where revision.event_id = e.id and revision.corridor = matched.corridor
+              and revision.occurred_at <= :until
+            order by revision.occurred_at desc, revision.id desc
+            limit 1
+        ) c on true
+        cross join lateral (select cast(t.raw_event_json as jsonb) as payload) snapshot
+        where matched.corridor = :corridor
+          and matched.first_matched_at <= :until and e.first_seen_at <= :until
+          and matched.last_matched_at >= :since
+          and ((t.active and c.active) or greatest(t.occurred_at, c.occurred_at) >= :since)
         """;
 
     String TRACKED_LOCATION = """
@@ -291,18 +313,19 @@ public interface CurrentIncidentRepository extends Repository<TrafficHistoryInci
         @Param("limit") int limit
     );
 
-    @Query(
-        value = DURABLE_TIMELINE_SELECT + TRACKED_LOCATION + """
-            order by greatest(coalesce(e.source_started_at, e.first_seen_at), c.first_matched_at) asc, e.id asc
+    String DURABLE_TIMELINE_SELECT = DURABLE_TIMELINE_QUERY + TRACKED_LOCATION + """
+            order by greatest(e.first_seen_at, matched.first_matched_at) asc, e.id asc
             limit :limit
-            """,
+            """;
+
+    @Query(
+        value = DURABLE_TIMELINE_SELECT,
         nativeQuery = true
     )
     List<CurrentIncidentProjection> findDurableTimelineByCorridorBetween(
         @Param("corridor") String corridor,
         @Param("since") OffsetDateTime since,
         @Param("until") OffsetDateTime until,
-        @Param("activeSince") OffsetDateTime activeSince,
         @Param("limit") int limit
     );
 

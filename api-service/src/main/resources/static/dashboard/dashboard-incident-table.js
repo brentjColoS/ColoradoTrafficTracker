@@ -9,7 +9,7 @@
       const entries = [], matches = new Map();
       for (const incident of incidents) {
         const markers = [incident.sourceStartMarker, incident.sourceEndMarker];
-        const eligible = directions[incident.travelDirection] && incident.incidentProvider && incident.corridor
+        const eligible = !incident.closureLabel && directions[incident.travelDirection] && incident.incidentProvider && incident.corridor
           && markers.every(Number.isFinite) && Number.isFinite(incident.sourceStartedAt?.getTime())
           && (incident.description || incident.note || incident.impactLabel);
         const signature = eligible ? JSON.stringify([

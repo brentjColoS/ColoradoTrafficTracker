@@ -559,6 +559,19 @@ body[data-focus="I70"] [data-corridor="I25"] {
   white-space: normal;
 }
 
+.metric-delay[data-travel-unavailable] > .travel-time-current,
+.metric-delay[data-travel-unavailable] > .travel-time-day-range {
+  display: none;
+}
+
+.metric-delay .travel-time-closure {
+  grid-column: 2 / -1;
+  color: var(--rose);
+  font-size: var(--read-body, 0.95rem);
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .travel-time-day-range > span {
   display: grid;
   gap: 1px;
@@ -1840,6 +1853,13 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
   font-size: 9px;
 }
 
+.corridor-map-panel header .corridor-map-closure {
+  margin: 4px 0;
+  color: var(--rose);
+  font-size: var(--read-small, 0.85rem);
+  font-weight: 700;
+}
+
 .corridor-map-stage {
   position: relative;
   min-height: clamp(20rem, 32vw, 28rem);
@@ -1938,6 +1958,61 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
   border-top: 4px solid;
 }
 
+.corridor-map-closure-swatch {
+  display: inline-block;
+  width: 19px;
+  height: 5px;
+  background: repeating-linear-gradient(90deg, #911d36 0 5px, #fff5ef 5px 7px);
+  border: 1px solid #911d36;
+}
+
+.corridor-closure-marker {
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 82px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff5ef;
+  border-radius: 5px;
+  background: #8d1630;
+  color: #fff5ef;
+  box-shadow: 0 0 0 2px #5e0d20, 0 0 0 5px #ff818f, 0 2px 9px #000c;
+  font: 700 12px/1 var(--font-sans, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.corridor-closure-marker::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border: 4px solid #ff818f;
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.corridor-closure-marker.is-compact {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+
+.corridor-closure-marker.is-compact span { display: none; }
+.corridor-closure-marker.is-compact::before {
+  width: 9px;
+  height: 2px;
+  background: currentColor;
+  content: "";
+}
+.corridor-closure-marker.is-compact::after { border-radius: 50%; }
+
+.corridor-closure-marker:focus-visible {
+  outline: 3px solid #fff5ef;
+  outline-offset: 2px;
+}
+
 .corridor-map-flow-swatch.is-above {
   border-color: #2675b8;
 }
@@ -1971,12 +2046,16 @@ body[data-focus="I70"] .chart-lane[data-corridor="I70"] {
   box-shadow: 0 0 0 1px var(--rose);
 }
 
+.corridor-map .maplibregl-popup { z-index: 5; }
+
 .corridor-map-popup {
   display: grid;
   gap: 4px;
   color: #10251a;
   font: 11px/1.3 var(--font-sans);
 }
+
+.corridor-closure-popup { overflow-y: auto; }
 
 .corridor-map-popup strong,
 .corridor-map-popup span {
@@ -2799,6 +2878,14 @@ body[data-focus="I70"] .route-incidents header [data-incident-toggle] {
 .corridor-speed-connector.is-right::after {
   top: calc(50% - var(--sign-cross-offset)); left: auto; right: calc(100% + var(--sign-stem)); margin-top: -2px;
 }
+.corridor-speed-connector.is-closure-connector { --sign-color: #911d36; }
+.corridor-speed-connector.is-left::before {
+  top: calc(50% - var(--sign-cross-offset)); left: calc(100% + 1px);
+  width: var(--sign-stem); height: 1px; box-shadow: 0 1px #fffdf2;
+}
+.corridor-speed-connector.is-left::after {
+  top: calc(50% - var(--sign-cross-offset)); left: calc(100% + var(--sign-stem)); margin-top: -2px;
+}
 .corridor-speed-reference { width: 40px; min-height: 24px; gap: 2px; }
 .corridor-speed-reference .corridor-speed-sign-value { font-size: 16px; }
 .corridor-speed-reference .corridor-speed-sign-direction { background: none; color: #606b61; padding: 0; font-size: 7px; }
@@ -2833,23 +2920,33 @@ body[data-focus="I70"] .route-incidents header [data-incident-toggle] {
   box-shadow: 0 0 0 1px #193526, 0 0 0 4px #ffca38, 0 2px 8px #0009;
 }
 .corridor-speed-area::after, .corridor-variable-speed-sign.is-reduced::after {
+  --map-halo-range-x: 1.55;
+  --map-halo-range-y: 1.9;
   content: "";
   position: absolute;
   inset: -6px;
   border: 3px solid #ffca38;
   border-radius: 9px;
   pointer-events: none;
-  animation: changed-limit-halo 3.2s ease-out infinite;
 }
-@keyframes changed-limit-halo {
-  0%, 12% { opacity: 1; transform: scale(1); }
-  85%, 100% { opacity: 0; transform: scale(1.55, 1.9); }
+.corridor-closure-marker::after,
+.corridor-speed-area::after,
+.corridor-variable-speed-sign.is-reduced::after {
+  will-change: opacity, transform;
+  animation: map-alert-halo 2.8s linear infinite;
 }
+@keyframes map-alert-halo {
+  from { opacity: 0; transform: scale(1); animation-timing-function: ease-out; }
+  22% { opacity: 0.92; animation-timing-function: ease-in-out; }
+  to { opacity: 0; transform: scale(var(--map-halo-range-x, 1.4), var(--map-halo-range-y, 1.72)); }
+}
+.limit-motion-paused .corridor-closure-marker::after,
 .limit-motion-paused .corridor-speed-area::after,
-.limit-motion-paused .corridor-variable-speed-sign.is-reduced::after { animation-play-state: paused; }
+.limit-motion-paused .corridor-variable-speed-sign.is-reduced::after { animation-play-state: paused; will-change: auto; }
 @media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .corridor-closure-marker::after,
   html:not([data-motion="full"]) .corridor-speed-area::after,
-  html:not([data-motion="full"]) .corridor-variable-speed-sign.is-reduced::after { animation: none; opacity: 1; transform: none; }
+  html:not([data-motion="full"]) .corridor-variable-speed-sign.is-reduced::after { animation: none; will-change: auto; }
 }
 .corridor-variable-speed-sign:focus-visible,
 .corridor-speed-area:focus-visible { outline: 3px solid #2675b8; outline-offset: 2px; }

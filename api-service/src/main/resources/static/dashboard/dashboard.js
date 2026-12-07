@@ -68,6 +68,7 @@ const state = {
   lastSyncedAt: null,
   health: null,
   refreshing: false,
+  incidentSyncFailed: false,
   refreshPending: false,
   cacheRefreshTimer: null,
   cacheRefreshRetries: 0,
@@ -1215,17 +1216,20 @@ async function refreshDashboard(options = {}) {
   try {
     if (PRELOAD_DASHBOARD_VIEWS) {
       const snapshots = DEMO_MODE ? buildDemoDashboardSnapshots() : await loadLiveDashboardSnapshots();
+      state.incidentSyncFailed = false;
       state.snapshots = mergeDashboardSnapshots(state.snapshots, snapshots);
       if (![...snapshots.values()].some(snapshot => snapshot.refreshing)) state.lastSyncedAt = new Date();
       applyDashboardSnapshot(state.selectedHours);
       window.ContinuousHistory?.prepare();
     } else {
       const dashboardData = DEMO_MODE ? buildDemoDashboardData() : await loadLiveDashboardData(state.selectedHours);
+      state.incidentSyncFailed = false;
       applyDashboardData(dashboardData);
       updateDashboardStatus(dashboardData, new Date());
     }
   } catch (error) {
     if (error?.name === "AbortError") return;
+    state.incidentSyncFailed = true;
     if (state.snapshots.size > 0) {
       applyDashboardSnapshot(state.selectedHours, false);
       const lastSync = state.lastSyncedAt ? ` Showing data synced at ${formatSyncTime(state.lastSyncedAt)}.` : "";
@@ -1295,6 +1299,10 @@ function updateDashboardStatus(dashboardData, syncedAt) {
 async function loadLiveDashboardData(selectedHours, options = {}) {
   const requestJson = options.requestJson || fetchJson;
   const replayAnchor = REPLAY_MODE ? replayAsOf() : null;
+  // These endpoints read whole hourly buckets. In replay, the active hour can
+  // contain observations recorded after the clock; exact-time reads keep the clock itself.
+  const replayHourStart = replayAnchor === null ? null : Math.floor(replayAnchor.getTime() / 3_600_000) * 3_600_000;
+  const completedHourAnchor = replayHourStart === null ? null : new Date(replayHourStart - 1).toISOString();
   const trendWindowHours = options.preload ? Math.max(...DASHBOARD_RANGE_HOURS) + 169 : selectedHours + 169;
   const trendLimit = trendWindowHours + 1;
   const incidentWindowMinutes = Math.min(43_200, selectedHours * 60);
@@ -1321,15 +1329,19 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
     const asOfParam = dataAnchor ? `&asOf=${encodeURIComponent(dataAnchor)}` : "";
     const detailWindowMinutes = options.preload ? 1_440 : Math.min(selectedHours * 60, 10_080);
     const detailSampleLimit = detailedSpeedSampleLimit(detailWindowMinutes);
-    const currentFlowCellsPromise = dataAnchor
-      ? requestJson(dashboardApi(`/traffic/map/flow-cells/hourly?corridor=${corridor}&asOf=${encodeURIComponent(dataAnchor)}`))
+    const mapAnchor = completedHourAnchor ?? dataAnchor;
+    const hourlyAsOfParam = completedHourAnchor === null ? asOfParam : `&asOf=${encodeURIComponent(completedHourAnchor)}`;
+    // Frequency excludes its upper bound, unlike the hourly and trend reads.
+    const frequencyAsOfParam = replayHourStart === null ? asOfParam : `&asOf=${encodeURIComponent(new Date(replayHourStart).toISOString())}`;
+    const currentFlowCellsPromise = mapAnchor
+      ? requestJson(dashboardApi(`/traffic/map/flow-cells/hourly?corridor=${corridor}&asOf=${encodeURIComponent(mapAnchor)}`))
       : requestJson(dashboardApi(`/traffic/map/flow-cells/current?corridor=${corridor}`));
     const zoneTrendsPromise = requestJson(dashboardApi(`/traffic/zones/trends?corridor=${corridor}&windowHours=${selectedHours}${asOfParam}`));
     const dailyZoneTrendsPromise = selectedHours === 24
       ? zoneTrendsPromise
       : requestJson(dashboardApi(`/traffic/zones/trends?corridor=${corridor}&windowHours=24${asOfParam}`));
     const reads = {
-      "speed history": requestJson(dashboardApi(`/traffic/analytics/trends?corridor=${corridor}&windowHours=${trendWindowHours}&limit=${trendLimit}&preferUsable=true${asOfParam}`)),
+      "speed history": requestJson(dashboardApi(`/traffic/analytics/trends?corridor=${corridor}&windowHours=${trendWindowHours}&limit=${trendLimit}&preferUsable=true${hourlyAsOfParam}`)),
       incidents: HISTORICAL_MODE || REPLAY_MODE
         ? requestJson(dashboardApi(`/traffic/map/incidents/timeline?corridor=${corridor}&windowMinutes=${incidentWindowMinutes}&limit=1000${asOfParam}`))
         : requestJson(dashboardApi(`/traffic/map/incidents/recent?corridor=${corridor}&windowMinutes=${incidentWindowMinutes}&limit=1000`)),
@@ -1341,7 +1353,7 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
       "baseline profile": requestJson(dashboardApi(`/traffic/analytics/baselines?corridor=${corridor}${asOfParam}`)),
       "current flow cells": currentFlowCellsPromise,
       "slowdown frequency": selectedHours > 24
-        ? requestJson(dashboardApi(`/traffic/map/flow-cells/frequency?corridor=${corridor}&windowHours=${selectedHours}${asOfParam}`))
+        ? requestJson(dashboardApi(`/traffic/map/flow-cells/frequency?corridor=${corridor}&windowHours=${selectedHours}${frequencyAsOfParam}`))
         : Promise.resolve(null),
       "daily travel zones": dailyZoneTrendsPromise,
       "variable speed signs": corridor === "I70" && !HISTORICAL_MODE && !REPLAY_MODE
@@ -1360,7 +1372,7 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
     const incidents = value("incidents");
     const route = buildRouteData(corridor, summary, value("speed history"), incidents, dataAnchor,
       value("detailed speeds"), value("baseline profile"));
-    route.incidentsAvailable = incidents !== null;
+    route.incidentsAvailable = Array.isArray(incidents?.features);
     route.incidentsTruncated = incidents?.truncated ?? ((incidents?.features?.length || 0) >= 1000);
     route.zones = value("speed zones")?.points || [];
     route.zoneBaseline = value("speed-zone baseline") || { zones: [] };
@@ -1398,6 +1410,12 @@ async function loadLiveDashboardData(selectedHours, options = {}) {
 
   const [healthResult, routesResult, operationalResult] = await healthPromise;
   if (operationalResult.status === "rejected") failures.push("pipeline status");
+  if (!HISTORICAL_MODE && !REPLAY_MODE && !DEMO_MODE) {
+    // A successful database read can still return a cached CDOT snapshot.
+    const checks = operationalResult.status === "fulfilled" ? operationalResult.value?.checks : null;
+    const incidentCheck = Array.isArray(checks) ? checks.find(check => check?.component === "incidents:cdot") : null;
+    for (const route of routeData.values()) route.incidentFeedConfirmed = incidentCheck?.status === "HEALTHY";
+  }
   const corridorFeatures = new Map();
   if (routesResult.status === "fulfilled" && Array.isArray(routesResult.value?.features)) {
     for (const feature of routesResult.value.features) {
@@ -1510,10 +1528,20 @@ function renderFocusedCorridorMap() {
     window.CorridorMapPanel.hide();
     return;
   }
+  const route = state.routeData.get(state.focusedCorridor);
+  const closureStatus = routeClosureStatus(route);
+  const closure = document.getElementById("corridorMapClosure");
+  if (closure) {
+    const source = REPLAY_MODE || HISTORICAL_MODE ? "Archived CDOT report" : "Current CDOT report";
+    setText("corridorMapClosure", closureStatus ? `${closureStatus.label}${closureStatus.confirmed ? ` · ${source}` : ""}` : "");
+    closure.hidden = !closureStatus;
+  }
   window.CorridorMapPanel.render({
     corridor: state.focusedCorridor,
     corridorFeature: state.corridorFeatures.get(state.focusedCorridor),
     incidentFeatures: state.routeData.get(state.focusedCorridor)?.incidentFeatures || [],
+    incidentAsOf: route?.dataAnchor,
+    incidentUpdatesUnavailable: Boolean(closureStatus && !closureStatus.confirmed),
     flowCells: state.routeData.get(state.focusedCorridor)?.flowCells || null,
     selectedHours: state.selectedHours,
     zoneMode: zoneFinderActive(),
@@ -1568,9 +1596,10 @@ function renderCorridorSummary(corridor, routeData) {
   const summary = routeData?.summary || {};
   const latest = summary.latest || {};
   const periodView = state.selectedHours > 24;
+  const closure = routeClosureStatus(routeData);
   const currentSpeed = finiteNumber(latest.avgCurrentSpeed);
-  const currentTravelMinutes = estimateCorridorTravelMinutes(
-    routeData?.currentFlowCells,
+  const currentTravelMinutes = closure ? NaN : estimateCorridorTravelMinutes(
+    REPLAY_MODE ? null : routeData?.currentFlowCells,
     config.distanceMiles,
     currentSpeed
   );
@@ -1593,13 +1622,61 @@ function renderCorridorSummary(corridor, routeData) {
   const minimumSpeed = finiteNumber(worst?.speedMph ?? worst?.avgCurrentSpeed);
 
   renderCorridorSummaryLabels(config.summaryPrefix, periodView);
+  renderTravelClosure(config.summaryPrefix, closure);
   setText(`${config.summaryPrefix}AverageSpeed`, formatMetricNumber(speed, 0));
-  setText(`${config.summaryPrefix}TravelTime`, formatMetricNumber(travelMinutes, 0));
-  setText(`${config.summaryPrefix}FastestTravelTime`, formatMetricNumber(travelRange.fastest, 0));
-  setText(`${config.summaryPrefix}SlowestTravelTime`, formatMetricNumber(travelRange.slowest, 0));
+  setText(`${config.summaryPrefix}TravelTime`, formatMetricNumber(closure ? NaN : travelMinutes, 0));
+  setText(`${config.summaryPrefix}FastestTravelTime`, formatMetricNumber(closure ? NaN : travelRange.fastest, 0));
+  setText(`${config.summaryPrefix}SlowestTravelTime`, formatMetricNumber(closure ? NaN : travelRange.slowest, 0));
   setText(`${config.summaryPrefix}ActiveIncidents`, routeData?.incidentsAvailable === false || !routeData ? "—" : `${incidentCount}${routeData.incidentsTruncated ? "+" : ""}`);
   setText(`${config.summaryPrefix}WorstMileMarker`, worstMileMarkers || "MM unavailable");
   renderSummaryWorstSpeed(config.summaryPrefix, minimumSpeed);
+}
+
+function routeClosureNotice(route) {
+  const byDirection = new Map();
+  for (const report of route?.incidentThreads || []) {
+    if (!report.closureLabel) continue;
+    const key = [...report.closedDirections].sort().join(",");
+    if (byDirection.has(key)) continue;
+    const marker = report.closestMileMarker;
+    byDirection.set(key, `${report.closureLabel}${Number.isFinite(marker) ? ` at MM ${formatMileMarker(marker)}` : ""}`);
+  }
+  return [...byDirection.values()].join(" · ");
+}
+
+function incidentReadUnconfirmed(route) {
+  return !route || route.incidentsAvailable === false || route.syncAvailability?.incidents === false
+    || route.incidentFeedConfirmed === false;
+}
+
+function routeClosureStatus(route) {
+  const report = routeClosureNotice(route);
+  if (state.incidentSyncFailed || incidentReadUnconfirmed(route)) {
+    const last = report || route?.lastKnownClosure;
+    return {
+      label: last ? `Last reported: ${last} · updates delayed` : "Closure status unavailable",
+      detail: last ? "A newer closure update is unavailable. The estimate is withheld until incident reports return."
+        : "The incident feed is unavailable or delayed. The estimate is withheld because through travel cannot be confirmed.",
+      confirmed: false
+    };
+  }
+  if (report) return {label:report, detail:"The combined estimate is withheld while CDOT reports a full closure in either direction.", confirmed:true};
+  if (route.incidentsTruncated) return {label:"Closure status unavailable",
+    detail:"The incident list is incomplete. The estimate is withheld because through travel cannot be confirmed.", confirmed:false};
+  return null;
+}
+
+function renderTravelClosure(prefix, closure) {
+  const status = document.getElementById(`${prefix}TravelClosure`);
+  if (!status) return;
+  setText(`${prefix}TravelClosure`, closure?.label || "");
+  status.hidden = !closure;
+  status.parentElement?.toggleAttribute("data-travel-unavailable", !!closure);
+  if (closure) {
+    const label = document.getElementById(`${prefix}TravelTimeLabel`);
+    setText(`${prefix}TravelTimeLabel`, "Travel time unavailable");
+    if (label) label.title = closure.detail;
+  }
 }
 
 function renderSummaryWorstSpeed(prefix, speed) {

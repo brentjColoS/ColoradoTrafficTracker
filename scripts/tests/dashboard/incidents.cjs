@@ -4,6 +4,93 @@ const { historyHoverClock } = require('../fixtures/history.cjs');
 const { corridorMap, fakeMapRenderer } = require('../fixtures/maps.cjs');
 const {relatedWorkFeatures} = require('../fixtures/related-work.cjs');
 
+test('an active CDOT directional closure replaces the corridor estimate and clears on reopening', () => {
+  const d = dashboard();
+  d.context.features = [{ properties: {
+    corridor: 'I70', incidentProvider: 'cdot', providerEventId: 'OpenTMS-Incident36781867051',
+    sourceType: 'Spun Out / Slide Off', travelDirection: 'E', closestMileMarker: 251,
+    firstSeenAt: '2026-12-06T01:10:47Z', lastSeenAt: '2026-12-06T01:10:47Z',
+    active: true, normalizedStatus: 'active', closedDirections: ['E']
+  } }];
+  d.run(`var closureRoute = {summary:{latest:{avgCurrentSpeed:46}},
+    incidentThreads:incidentModel.aggregateIncidentThreads(features, '2026-12-06T01:22:00Z')};
+    renderCorridorSummary('I70', closureRoute);`);
+  assert.match(d.nodes.get('i70TravelClosure').textContent, /^Eastbound closed at MM 251/);
+  assert.equal(d.nodes.get('i70TravelClosure').hidden, false);
+  assert.equal(d.nodes.get('i70TravelTime').textContent, '—');
+  assert.equal(d.nodes.get('i70TravelTimeLabel').textContent, 'Travel time unavailable');
+  assert.equal(d.run('closureRoute.incidentThreads[0].displayType'), 'Eastbound closed');
+  d.run(`Object.assign(features[0].properties,{active:false,normalizedStatus:'cleared',closedDirections:[]});
+    closureRoute.incidentThreads=incidentModel.aggregateIncidentThreads(features,'2026-12-06T03:19:00Z');
+    renderCorridorSummary('I70', closureRoute);`);
+  assert.equal(d.nodes.get('i70TravelClosure').hidden, true);
+  assert.equal(d.nodes.get('i70TravelTime').textContent, '89');
+  assert.equal(d.nodes.get('i70TravelTimeLabel').textContent, 'Estimated Travel Time');
+});
+
+test('an unavailable or stale incident feed cannot restore the ETA after a known closure', async () => {
+  const {dec5Response} = require('../fixtures/dec5-road-closures.cjs');
+  const liveReportedAt = new Date('2026-12-05T18:22:00-07:00');
+  const reopenedAt = new Date('2026-12-05T20:19:00-07:00');
+  const reports = dec5Response('/traffic/map/incidents/recent', 'I70', liveReportedAt).features;
+  const reopened = dec5Response('/traffic/map/incidents/recent', 'I70', reopenedAt).features;
+  let response = reports, check = 'HEALTHY';
+  const d = dashboard(async path => {
+    if (path.includes('/incidents/recent') && response === null) throw new Error('Incident read failed');
+    const json = path.includes('/incidents/recent') ? {features:response}
+      : path.includes('/traffic/summary') ? {latest:{avgCurrentSpeed:46,polledAt:liveReportedAt.toISOString()}}
+      : path.includes('/operational-status') ? {status:'DEGRADED', checks:[
+        {component:'incidents:cdot',status:check}, {component:'provider:tomtom',status:'DEGRADED'}]} : {};
+    return {ok:true,json:async()=>json};
+  });
+  const next = async () => (await d.run('loadLiveDashboardData(24)')).routeData.get('I70');
+  const paint = route => {
+    d.context.data = route;
+    d.run("renderCorridorSummary('I70', data)");
+    return d.nodes.get('i70TravelClosure').textContent;
+  };
+  const merge = (previous, next) => {
+    d.context.previous = previous; d.context.next = next;
+    return d.run('mergeRouteData(previous, next)');
+  };
+  const confirmed = await next();
+  assert.equal(paint(confirmed),'Eastbound closed at MM 251');
+
+  response = null;
+  const failed = await next();
+  assert.equal(paint(failed),'Closure status unavailable');
+  assert.equal(d.nodes.get('i70TravelTime').textContent,'—');
+  const retained = merge(confirmed,failed);
+  assert.equal(paint(retained),'Last reported: Eastbound closed at MM 251 · updates delayed');
+  assert.equal(d.nodes.get('i70FastestTravelTime').textContent,'—');
+  assert.equal(d.nodes.get('i70SlowestTravelTime').textContent,'—');
+
+  check = 'DEGRADED'; response = reopened;
+  const stale = merge(retained,await next());
+  assert.match(paint(stale),/Last reported: Eastbound closed/,'an unconfirmed snapshot cannot clear the last known closure');
+  assert.match(paint(merge(stale,await next())),/Last reported: Eastbound closed/,'consecutive stale snapshots retain the closure');
+  check = 'HEALTHY';
+  const recovery = merge(stale,await next());
+  assert.equal(paint(recovery),'');
+  assert.equal(d.nodes.get('i70TravelTime').textContent,'89','an unrelated degraded flow component does not block a confirmed reopening');
+  d.context.confirmedRoute = confirmed;
+  const missingRoute = d.run(`mergeDashboardSnapshots(
+    new Map([[24,{routeData:new Map([['I70',confirmedRoute]])}]]),
+    new Map([[24,{routeData:new Map()}]])).get(24).routeData.get('I70')`);
+  assert.match(paint(missingRoute),
+    /Last reported: Eastbound closed/,'a missing corridor in a partial refresh keeps its last known closure');
+  d.run('state.incidentSyncFailed = true');
+  assert.equal(paint(recovery),'Closure status unavailable','an entire failed refresh cannot show cached estimates as confirmed');
+});
+
+test('missing CDOT status and incomplete incident results do not imply an open corridor', async () => {
+  const d = dashboard(async path => ({ok:true,json:async () => path.includes('/incidents/recent')
+    ? {features:[]} : path.includes('/operational-status') ? {status:'HEALTHY',checks:[]} : {}}));
+  d.context.route = (await d.run('loadLiveDashboardData(24)')).routeData.get('I70');
+  assert.equal(d.run('routeClosureStatus(route).label'),'Closure status unavailable');
+  assert.equal(d.run('routeClosureStatus({...route,incidentFeedConfirmed:true,incidentsTruncated:true}).label'),'Closure status unavailable');
+});
+
 test('overview incident toggles render both stored lists without fetching',()=>{
   let reads=0;
   const d=dashboard(async()=>{reads++;throw new Error('Unexpected read');});

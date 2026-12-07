@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="vendor/maplibre-gl/6.10.0/maplibre-gl.css">
-<link rel="stylesheet" href="dashboard.css?v=smooth-map-motion-1">
+<link rel="stylesheet" href="dashboard.css?v=closure-status-1">
   <link rel="stylesheet" href="flow-diagram.css?v=motion-choice-1">
   <link rel="stylesheet" href="health-panel.css?v=motion-choice-1">
   <link rel="stylesheet" href="readability.css?v=sigma-coverage-1">
@@ -186,6 +186,7 @@
             <svg class="metric-icon delay-icon" aria-hidden="true"><use href="#icon-clock"></use></svg>
             <dt id="i25TravelTimeLabel" title="Estimated drive time through the corridor at current traffic speeds.">Estimated Travel Time</dt>
             <dd class="travel-time-current"><span id="i25TravelTime">—</span> <small>min</small></dd>
+            <dd id="i25TravelClosure" class="travel-time-closure" hidden></dd>
             <dd id="i25TravelTimeRange" class="travel-time-day-range" title="Fastest and slowest estimated corridor drive times since midnight in Colorado.">
               <span><small id="i25FastestTravelTimeLabel">Fastest today</small><strong><span id="i25FastestTravelTime">—</span> min</strong></span>
               <span><small id="i25SlowestTravelTimeLabel">Slowest today</small><strong><span id="i25SlowestTravelTime">—</span> min</strong></span>
@@ -221,6 +222,7 @@
             <svg class="metric-icon delay-icon" aria-hidden="true"><use href="#icon-clock"></use></svg>
             <dt id="i70TravelTimeLabel" title="Estimated drive time through the corridor at current traffic speeds.">Estimated Travel Time</dt>
             <dd class="travel-time-current"><span id="i70TravelTime">—</span> <small>min</small></dd>
+            <dd id="i70TravelClosure" class="travel-time-closure" hidden></dd>
             <dd id="i70TravelTimeRange" class="travel-time-day-range" title="Fastest and slowest estimated corridor drive times since midnight in Colorado.">
               <span><small id="i70FastestTravelTimeLabel">Fastest today</small><strong><span id="i70FastestTravelTime">—</span> min</strong></span>
               <span><small id="i70SlowestTravelTimeLabel">Slowest today</small><strong><span id="i70SlowestTravelTime">—</span> min</strong></span>
@@ -397,6 +399,7 @@
             <div>
               <h2 id="corridorMapTitle">Corridor Traffic</h2>
               <p id="corridorMapSubtitle">Current one-mile traffic and tracked CDOT reports</p>
+              <p id="corridorMapClosure" class="corridor-map-closure" hidden></p>
             </div>
             <button id="zoneMapExpand" class="zone-map-expand" type="button" aria-label="Enlarge map" title="Enlarge map" aria-controls="corridorMap" aria-pressed="false" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="zone-expand-icon" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path><path class="zone-restore-icon" d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"></path></svg>
@@ -424,6 +427,7 @@
             <span data-map-legend="frequency" hidden><i class="corridor-map-flow-swatch is-severe" aria-hidden="true"></i>Very high slowdown rate</span>
             <span data-map-legend="frequency" hidden><i class="corridor-map-flow-swatch is-stopped" aria-hidden="true"></i>Frequent near-stops</span>
             <span><i class="corridor-map-incident-swatch" aria-hidden="true"></i>CDOT report</span>
+            <span id="corridorClosureLegend" hidden><i class="corridor-map-closure-swatch" aria-hidden="true"></i>Reported closure</span>
             <span id="variableLimitLegend" hidden>CDOT limit <b class="variable-limit-direction is-east">E→</b> eastbound <b class="variable-limit-direction is-west">←W</b> westbound · select an area for details</span>
             <small id="corridorMapLegendNote">Current traffic · combined directions · one-mile intervals</small>
           </footer>
@@ -498,30 +502,30 @@
     </section>
   </main>
 
-<script src="incident-types.js?v=compact-restriction-1" defer></script>
+<script src="incident-types.js?v=closure-status-1" defer></script>
 <script src="variable-speed-signs.js?v=sign-history-1"></script>
 <script src="variable-speed-history.js?v=sign-history-1" defer></script>
-<script src="corridor-map-data.js?v=map-data-1" defer></script>
-<script src="corridor-map-style.js?v=map-style-1" defer></script>
-<script src="corridor-map.js?v=zone-map-continuity-2" defer></script>
+<script src="corridor-map-data.js?v=closure-status-1" defer></script>
+<script src="corridor-map-style.js?v=closure-status-1" defer></script>
+<script src="corridor-map.js?v=closure-status-1" defer></script>
   <script src="flow-diagram.js?v=under-hood-cross-bar-2" defer></script>
   <script src="health-panel.js?v=plain-tooltips-1" defer></script>
   <script src="stored-observations.js?v=plain-tooltips-1" defer></script>
   <script src="traffic-estimates.js?v=shared-zone-estimates-1" defer></script>
   <script src="dashboard-history.js?v=collapse-gap-1" defer></script>
 <script src="dashboard-continuous.js?v=incident-links-1" defer></script>
-<script src="dashboard-window-summary.js?v=plain-tooltips-1" defer></script>
-<script src="dashboard-snapshots.js?v=deferred-zone-comparisons-1" defer></script>
+<script src="dashboard-window-summary.js?v=closure-status-1" defer></script>
+<script src="dashboard-snapshots.js?v=closure-status-1" defer></script>
 <script src="dashboard-transport.js?v=visible-details-1" defer></script>
 <script src="dashboard-series.js?v=chart-series-1" defer></script>
-<script src="dashboard-incident-model.js?v=compact-restriction-1" defer></script>
+<script src="dashboard-incident-model.js?v=closure-status-1" defer></script>
 <script src="dashboard-chart-axis.js?v=incoming-date-1" defer></script>
 <script src="dashboard-chart-painter.js?v=finder-zone-colors-1" defer></script>
 <script src="dashboard-trace-handoff.js?v=smooth-map-motion-1" defer></script>
 <script src="dashboard-live-transition.js?v=live-arrival-1" defer></script>
-<script src="dashboard-incident-table.js?v=incident-links-1" defer></script>
+<script src="dashboard-incident-table.js?v=closure-status-1" defer></script>
 <script src="browser-motion.js?v=motion-choice-1" defer></script>
 <script src="browser-theme.js?v=shared-theme-1" defer></script>
-<script src="dashboard.js?v=finder-reversal-2" defer></script>
+<script src="dashboard.js?v=closure-status-1" defer></script>
 </body>
 </html>

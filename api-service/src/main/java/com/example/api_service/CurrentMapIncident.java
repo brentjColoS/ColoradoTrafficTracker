@@ -64,6 +64,13 @@ final class CurrentMapIncident {
     public OffsetDateTime getArchivedAt() { return null; }
     public Boolean getIsArchived() { return false; }
 
+    public List<String> getClosedDirections() {
+        if (!isActive() || !"cdot".equalsIgnoreCase(getIncidentProvider())
+            || !"active".equalsIgnoreCase(getNormalizedStatus())) return List.of();
+        return MainlineClosures.directions(getCorridor(), getTravelDirection(), getSourceType(),
+            getIncidentDescription(), properties.path("laneImpacts"));
+    }
+
     private Integer integer(String fieldName) {
         JsonNode value = properties.path(fieldName);
         return value.isIntegralNumber() ? value.intValue() : null;

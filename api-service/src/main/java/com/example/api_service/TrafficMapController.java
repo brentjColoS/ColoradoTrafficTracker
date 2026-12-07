@@ -139,7 +139,7 @@ public class TrafficMapController {
         OffsetDateTime until = asOf == null ? OffsetDateTime.now() : asOf;
         OffsetDateTime since = until.minusMinutes(windowMinutes);
         List<CurrentIncidentProjection> rows = incidentRepository.findDurableTimelineByCorridorBetween(
-            normalized, since, until, until.minusMinutes(20), limit
+            normalized, since, until, limit
         );
         // Pre-CDOT archives have no durable event rows. Keep the sample-array
         // reconstruction solely as an honest compatibility path for those dumps.
@@ -274,6 +274,7 @@ public class TrafficMapController {
         properties.put("incidentTypeLabel", MapIncidentPresentation.incidentTypeLabel(incident));
         properties.put("incidentDescription", MapIncidentPresentation.incidentDescription(incident));
         properties.put("incidentImpactLabel", MapIncidentPresentation.incidentImpactLabel(incident));
+        properties.put("closedDirections", incident.getClosedDirections());
         properties.put("incidentNote", MapIncidentPresentation.incidentNote(incident));
         properties.put("incidentDisplayLabel", MapIncidentPresentation.incidentDisplayLabel(incident));
         properties.put("delaySeconds", incident.getDelaySeconds());
