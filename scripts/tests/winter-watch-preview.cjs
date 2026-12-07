@@ -5,6 +5,7 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { createWinterWatchModel } = require("./winter-watch-model.cjs");
 
 const root = path.resolve(__dirname, "../..");
 const staticRoot = "api-service/src/main/resources/static/dashboard/";
@@ -49,6 +50,10 @@ const pageTemplate = `<!doctype html>
 [data-winter-symbol] { display: inline-flex; align-items: center; color: var(--incident-weather); }
 [data-winter-symbol] svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .shield { width: 20px; height: 19px; vertical-align: middle; }
+.winter-summary[hidden], .winter-direction-detail[hidden], .winter-roster[hidden], .sightings[hidden], .total-box[hidden], .overview-stats[hidden] { display: none; }
+.winter-summary .corridor-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.winter-summary .metric-icon.mini-plow { color: var(--gold-data); fill: currentColor; }
+.winter-summary .metric-note { display: block; color: var(--muted); font: var(--read-small)/1.3 var(--font-mono); margin-top: 3px; white-space: normal; }
 .watch {
   display: grid; grid-template-columns: minmax(285px, 330px) minmax(0, 1fr);
   min-height: 530px; overflow: hidden; margin-bottom: 7px;
@@ -57,6 +62,19 @@ const pageTemplate = `<!doctype html>
 .rail h1, .rail p, .sightings h2, .chart-placement h2 { margin: 0; }
 .rail h1 { font-size: var(--read-heading); letter-spacing: -.025em; display: flex; align-items: center; gap: 8px; }
 .rail p { color: var(--muted); font-size: var(--read-small); }
+.winter-direction-detail { display: grid; gap: 8px; }
+.winter-direction-detail h2 { margin: 0; font-size: var(--read-body); }
+.winter-direction-detail .range-control { width: fit-content; }
+.winter-direction-detail .range-control button { min-height: 30px; font-size: var(--read-small); }
+.direction-list { display: grid; gap: 7px; }
+.direction-card { width: 100%; padding: 9px 10px; text-align: left; border-radius: 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
+.direction-card[aria-pressed="true"] { background: color-mix(in srgb, var(--gold) 9%, var(--panel)); border-color: var(--gold-data); }
+.direction-card .stat-head { font-size: var(--read-small); }
+.direction-card .stat-head > span { display: flex; align-items: center; gap: 7px; }
+.direction-card .bar { margin: 7px 0; }
+.direction-card .details { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; }
+.direction-card .details strong { color: var(--ink); font-weight: 600; }
+.direction-card .incident-direction { font-size: 11px; }
 .eyebrow { font: 600 var(--read-small)/1.4 var(--font-mono); text-transform: uppercase; color: var(--muted); letter-spacing: .035em; }
 .total-box { display: flex; align-items: end; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 .total { font-size: clamp(42px, 4vw, 58px); line-height: 1; font-weight: 800; letter-spacing: -.04em; }
@@ -85,6 +103,8 @@ const pageTemplate = `<!doctype html>
 .map-wrap header p { font-size: var(--read-small); }
 .map-wrap .range-control button { padding-inline: 12px; font-size: var(--read-small); }
 .map-wrap .corridor-map-stage { min-height: 365px; }
+body[data-focus="I25"] .watch, body[data-focus="I70"] .watch { min-height: 540px; }
+body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap { grid-template-rows: auto minmax(410px, 1fr) auto; }
 .map-wrap .corridor-map-status { font-size: 11px; max-width: min(280px,calc(100% - 64px)); }
 .corridor-map-status b { display: block; color: var(--incident-weather); margin-bottom: 3px; }
 .mini-plow { width: 19px; height: 19px; vertical-align: middle; color: var(--gold-data); fill: currentColor; }
@@ -105,10 +125,25 @@ const pageTemplate = `<!doctype html>
 .sighting small { font: 11px var(--font-mono); color: var(--muted); }
 .sighting svg { width: 26px; height: 26px; color: var(--gold-data); fill: currentColor; flex-shrink: 0; }
 .sighting[data-selected=true] { background: var(--panel-muted); }
-.chart-placement { margin-bottom: 7px; padding: 10px 14px; }
-.chart-placement header { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
-.chart-placement h2 { font-size: var(--read-heading); }
-.chart-placement svg { width: 100%; height: 88px; margin-top: 5px; }
+.winter-roster { overflow: hidden; margin-bottom: 7px; }
+.winter-roster .route-incidents { padding-block: 8px; }
+.winter-roster .route-incidents table { min-width: 34rem; }
+.winter-roster .route-incidents th:nth-child(1) { width: 31%; }
+.winter-roster .route-incidents th:nth-child(2) { width: 15%; }
+.winter-roster .route-incidents th:nth-child(3) { width: 18%; }
+.winter-roster .route-incidents th:nth-child(4) { width: 18%; }
+.winter-roster .route-incidents th:nth-child(5) { width: 18%; }
+.winter-roster .report-row[data-selected="true"] { background: color-mix(in srgb, var(--gold-data) 12%, var(--panel)); }
+.report-select { display: inline-flex; align-items: center; gap: 8px; padding: 3px 0; color: var(--control-link, var(--forest)); font: inherit; font-weight: 600; background: none; border: 0; cursor: pointer; text-align: left; }
+.report-select .mini-plow { width: 25px; height: 25px; flex-shrink: 0; }
+.winter-roster .report-select:hover { text-decoration: underline; }
+.chart-placement .comparison-header { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.chart-placement h2 { font-size: var(--read-heading); margin: 0; }
+.chart-placement .chart-lane { --chart-height: 100px; }
+body[data-focus] .chart-placement .chart-lane[data-corridor] { --chart-height: 145px; }
+.chart-placement .chart-canvas-wrap { padding: 6px 12px; display: grid; align-items: center; }
+.chart-placement .chart-canvas-wrap svg { width: 100%; height: 100%; max-height: 150px; }
+body[data-focus="I70"] .chart-placement .chart-lane[data-corridor="I70"] { border-top: 0; }
 .demo-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 7px; font-size: var(--read-small); color: var(--muted); }
 .demo-controls label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .demo-controls select { background: var(--panel); border: 1px solid var(--line-strong); padding: 6px; color: var(--ink); border-radius: 8px; }
@@ -121,6 +156,9 @@ const pageTemplate = `<!doctype html>
   .watch { grid-template-columns: minmax(0, 1fr); }
   .rail { border-right: 0; border-bottom: 1px solid var(--line); }
   .map-wrap { grid-template-rows: auto 400px auto; }
+  body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap { grid-template-rows: auto 390px auto; grid-row: 1; }
+  body[data-focus="I25"] .watch .rail, body[data-focus="I70"] .watch .rail { border-top: 1px solid var(--line); border-bottom: 0; }
+  .winter-summary .corridor-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sightings { grid-template-columns: 1fr; }
   .sighting { border-left: 0; border-top: 1px solid var(--line); }
 }
@@ -131,36 +169,55 @@ __DASHBOARD_ICONS__
 __DASHBOARD_HEADER__
 <main class="dashboard-shell">
   __DASHBOARD_TOOLBAR__
+  <section class="winter-summary corridor-summary-grid" id="winter-summary" aria-label="Focused winter corridor summary" hidden>
+    <article class="corridor-summary" data-corridor="I25">__I25_SIGN__<dl class="corridor-metrics" id="i25-winter-metrics"></dl></article>
+    <article class="corridor-summary" data-corridor="I70">__I70_SIGN__<dl class="corridor-metrics" id="i70-winter-metrics"></dl></article>
+  </section>
   <section class="watch comparison-panel" aria-label="Winter Watch">
     <aside class="rail">
-      <div><h1><span data-winter-symbol></span> Winter Watch</h1><p>Reported plows on tracked corridors · Synthetic observations</p></div>
-      <div class="total-box"><div><div class="eyebrow">Reported snowplows</div><div class="total" id="total">–</div><span class="total-label" id="total-label">Loading demo</span></div><svg class="big-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg></div>
-      <div><div class="eyebrow">By corridor and direction</div><div class="by-corridor" id="corridor-stats"></div></div>
-      <div class="status-strip" id="motion-stats"></div>
+      <div><h1><span data-winter-symbol></span> <span id="watch-title">Winter Watch</span></h1><p id="watch-subtitle">Reported plows on tracked corridors · Synthetic observations</p></div>
+      <div class="total-box" id="total-box"><div><div class="eyebrow">Reported snowplows</div><div class="total" id="total">–</div><span class="total-label" id="total-label">Loading demo</span></div><svg class="big-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg></div>
+      <div class="overview-stats" id="overview-stats"><div class="eyebrow">By corridor and direction</div><div class="by-corridor" id="corridor-stats"></div></div>
+      <div class="status-strip overview-stats" id="motion-stats"></div>
+      <section class="winter-direction-detail" id="direction-detail" aria-label="Direction breakdown" hidden></section>
       <div class="source"><span><i class="source-dot" id="source-dot"></i><span id="source-state">Fixture data</span></span><span id="age">—</span></div>
       <div class="selection" aria-live="polite" id="selection"><div class="eyebrow">Selected report</div><strong>Select a plow</strong><div class="details">Choose an icon on the map or a sighting below.</div></div>
       <p>A reported position does not establish that a lane has been plowed or is safe to travel.</p>
     </aside>
     <div class="map-wrap corridor-map-panel">
-      <header><div><h2 id="map-title">I-25 &amp; I-70 · Winter operations</h2><p>Actual tracked route geometry · Illustrative traffic and snowplows</p></div><div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div></header>
+      <header><div><h2 id="map-title">I-25 &amp; I-70 · Winter operations</h2><p id="map-subtitle">Actual tracked route geometry · Illustrative traffic and snowplows</p></div><div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div></header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><p class="corridor-map-status" id="map-note"><b>FIXTURE DATA</b>Positions and speeds are synthetic. No CDOT or application API requests.</p></div>
       <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span>▴ Heading</span></footer>
     </div>
   </section>
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
-  <section class="chart-placement comparison-panel"><header><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header><svg viewBox="0 0 1000 85" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12H1000M0 40H1000M0 68H1000" stroke="currentColor" stroke-opacity=".12" stroke-dasharray="4 4"/><path d="M0 32L140 27 225 34 360 31 475 28 565 36 710 30 850 34 1000 29" fill="none" stroke="currentColor" stroke-opacity=".42" stroke-dasharray="5 6"/><path d="M0 30L60 33 120 29 180 39 240 24 300 28 360 35 420 29 480 29 540 35 600 30 660 30 720 39 780 28 840 24 900 35 1000 29" fill="none" stroke="var(--gold-data)" stroke-width="2.5"/><path d="M0 52L60 49 120 53 180 61 240 48 300 52 360 45 420 43 480 49 540 63 600 52 660 57 720 50 780 60 840 53 900 55 1000 51" fill="none" stroke="var(--rose)" stroke-width="2.5"/></svg></section>
+  <section class="winter-roster incident-panel" id="winter-roster" aria-labelledby="roster-title" hidden>
+    <article class="route-incidents"><header><h2 id="roster-title">Current reported plows</h2><span class="incident-count" id="roster-count"></span></header>
+      <div class="incident-table-wrap"><table><thead><tr><th scope="col">Report · Select to locate</th><th scope="col">Direction</th><th scope="col">Reported speed</th><th scope="col">Motion</th><th scope="col">Observation</th></tr></thead><tbody id="roster-rows"></tbody></table></div>
+    </article>
+  </section>
+  <section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Local visual experiment · no provider calls or database · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>
 </main>
 <!-- Snow Plow Truck by SVG Repo (CC0), adapted only to use currentColor.
      https://www.svgrepo.com/svg/490222/snow-plow-truck -->
 <svg class="icon-sprite" aria-hidden="true"><symbol id="snowplow" viewBox="0 0 50 50"><path fill="currentColor" d="M23.8125 5C22.863281 5 22.058594 5.664063 21.875 6.59375L21.375 9L14.46875 9C11.996094 9 9.882813 10.835938 9.53125 13.28125L8.125 23.09375C6.34375 23.496094 5 25.097656 5 27L5 30L10 30L10 28C10 27.449219 10.449219 27 11 27L15 27C15.550781 27 16 27.449219 16 28L16 30L34 30L34 28C34 27.449219 34.449219 27 35 27L39 27C39.550781 27 40 27.449219 40 28L40 30L45 30L45 27C45 25.097656 43.65625 23.496094 41.875 23.09375L40.46875 13.28125C40.117188 10.832031 38.003906 9 35.53125 9L28.625 9L28.15625 6.59375C27.96875 5.664063 27.136719 5 26.1875 5 Z M 14.46875 11L35.53125 11C37.011719 11 38.289063 12.09375 38.5 13.5625L39.40625 20L10.59375 20L11.5 13.5625C11.710938 12.09375 12.984375 11 14.46875 11 Z M 7 14C5.898438 14 5 14.898438 5 16L5 20C5 20.773438 5.449219 21.449219 6.09375 21.78125C6.167969 21.742188 6.238281 21.695313 6.3125 21.65625L7.40625 14 Z M 42.59375 14L43.6875 21.65625C43.761719 21.695313 43.832031 21.742188 43.90625 21.78125C44.550781 21.449219 45 20.773438 45 20L45 16C45 14.898438 44.101563 14 43 14 Z M 2 32C1.710938 32 1.441406 32.125 1.25 32.34375C1.058594 32.5625 0.957031 32.871094 1 33.15625C1.953125 39.769531 0.0820313 43.574219 0.0625 43.625C-0.0585938 43.933594 0 44.289063 0.1875 44.5625C0.375 44.835938 0.667969 45 1 45L49 45C49.328125 45 49.625 44.835938 49.8125 44.5625C50 44.289063 50.054688 43.933594 49.9375 43.625C49.917969 43.578125 48.085938 39.746094 49 33.125C49.039063 32.839844 48.941406 32.5625 48.75 32.34375C48.558594 32.125 48.289063 32 48 32Z"/></symbol></svg>
-<script type="module">const app = (${browserApp.toString()}); const module=await import("/maplibre/maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null);</script>
+<script type="module">const createModel = (${createWinterWatchModel.toString()}); const app = (${browserApp.toString()}); const module=await import("/maplibre/maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null,createModel());</script>
 </body></html>`;
 
 function dashboardFragment(source, pattern, label) {
   const fragment = source.match(pattern)?.[0];
   if (!fragment) throw new Error("Winter Watch preview: missing dashboard " + label);
   return fragment;
+}
+
+function illustrativeChart(source, code) {
+  const lane = dashboardFragment(source, new RegExp('<div class="chart-lane" data-corridor="'+code+'">\\s*<div class="lane-label">[\\s\\S]*?<\\/div>'), code+" chart label");
+  const points = code === "I25"
+    ? "M0 30L60 33 120 29 180 39 240 24 300 28 360 35 420 29 480 29 540 35 600 30 660 30 720 39 780 28 840 24 900 35 1000 29"
+    : "M0 52L60 49 120 53 180 61 240 48 300 52 360 45 420 43 480 49 540 63 600 52 660 57 720 50 780 60 840 53 900 55 1000 51";
+  const baseline = code === "I25" ? "M0 32L140 27 225 34 360 31 475 28 565 36 710 30 850 34 1000 29" : "M0 48L140 50 225 46 360 48 475 45 565 49 710 47 850 50 1000 48";
+  return lane+'<div class="chart-canvas-wrap"><svg viewBox="0 0 1000 85" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12H1000M0 40H1000M0 68H1000" stroke="currentColor" stroke-opacity=".12" stroke-dasharray="4 4"/><path d="'+baseline+'" fill="none" stroke="currentColor" stroke-opacity=".42" stroke-dasharray="5 6"/><path d="'+points+'" fill="none" stroke="var('+(code==="I25"?"--gold-data":"--rose")+')" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></div>';
 }
 
 async function createPage() {
@@ -180,12 +237,17 @@ async function createPage() {
   if (!toolbar.includes('class="winter-mode"') || !toolbar.includes('data-corridor-focus="ALL"') || !toolbar.includes('id="refreshButton"')) {
     throw new Error("Winter Watch preview: dashboard toolbar contract changed");
   }
+  const sign = code => dashboardFragment(source, new RegExp('<article id="'+code.toLowerCase()+'Summary"[^>]*>\\s*(<div class="route-sign-card"[\\s\\S]*?<\\/div>)'), code+" summary road sign")
+    .match(/<div class="route-sign-card"[\s\S]*?<\/div>/)[0].replace(/<button[^>]*id="i70VariableLimitBadge"[^>]*><\/button>/, "");
   return pageTemplate.replace("__DASHBOARD_ICONS__", () => icons)
     .replace("__DASHBOARD_HEADER__", () => header)
-    .replace("__DASHBOARD_TOOLBAR__", () => toolbar);
+    .replace("__DASHBOARD_TOOLBAR__", () => toolbar)
+    .replace("__I25_SIGN__", () => sign("I25"))
+    .replace("__I70_SIGN__", () => sign("I70"))
+    .replace("__CHART_LANES__", () => ["I25", "I70"].map(code => illustrativeChart(source, code)).join(""));
 }
 
-async function browserApp(renderer) {
+async function browserApp(renderer, model) {
   const $ = id => document.getElementById(id);
   const fixtures = [
     {id:"demo-1",route:"I25",fraction:.20,direction:"SB",speed:32},
@@ -198,7 +260,7 @@ async function browserApp(renderer) {
     {id:"demo-8",route:"I70",fraction:.83,direction:"Unknown",speed:null}
   ];
   const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
-  let corridor = "both", layer = "both", scenario = "fresh", step = 0, selected = null;
+  let corridor = "both", direction = "all", layer = "both", scenario = "fresh", step = 0, selected = null;
   let map, routes = {}, measuredRoutes = {}, markers = new Map(), animationFrame = 0, mapReady = false;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const empty = {type:"FeatureCollection",features:[]};
@@ -215,44 +277,68 @@ async function browserApp(renderer) {
     return style;
   }
   document.querySelectorAll("[data-winter-symbol]").forEach(el=>el.appendChild(window.IncidentTypes.svg(document,"Snow")));
-  const routeName = code => code === "I25" ? "I-25" : "I-70";
-  const activeRoutes = () => corridor === "both" ? ["I25","I70"] : [corridor];
-  const visible = () => scenario === "fresh" ? fixtures.filter(p => activeRoutes().includes(p.route)) : [];
+  const routeName = code => model.routes[code].name;
+  const currentView = () => model.view(fixtures, { corridor, direction, scenario });
+  const activeRoutes = () => currentView().codes;
+  const visible = () => currentView().shown;
   const displaySpeed = value => value == null ? "Speed unknown" : value + " mph";
+  const value = number => number == null ? "–" : number;
   const fractions = new Map(fixtures.map(p => [p.id,p.fraction]));
   const routePosition = p => {
     const route=measuredRoutes[p.route];
     return route?.length ? mapData.pointAtRouteDistance(route, fractions.get(p.id)*route.length) : null;
   };
   const heading = p => ({NB:0,EB:90,SB:180,WB:270})[p.direction];
-  const stat = (name, value) => '<div><strong>'+value+'</strong><span>'+name+'</span></div>';
+  const stat = (name, count) => '<div><strong>'+value(count)+'</strong><span>'+name+'</span></div>';
+  const bar = (count, total) => '<div class="bar" aria-hidden="true"><i style="width:'+(total?100*count/total:0)+'%"></i></div>';
+  const directionBadge = dir => '<span class="incident-direction" data-direction="'+(dir==="Unknown"?"U":dir[0])+'" title="'+model.directionNames[dir]+'">'+(dir==="Unknown"?"?":'<svg aria-hidden="true"><use href="#icon-arrow"/></svg>'+dir)+'</span>';
+  const metric = (name, count, symbol, note, unit="") => '<div class="corridor-metric"><svg class="metric-icon '+(symbol==="snowplow"?"mini-plow":"")+'" aria-hidden="true"'+(symbol==="snowplow"?' viewBox="0 0 50 50"':'')+'><use href="#'+symbol+'"/></svg><dt>'+name+'</dt><dd><span>'+value(count)+'</span>'+(count!=null&&unit?' <small>'+unit+'</small>':'')+'<small class="metric-note">'+note+'</small></dd></div>';
+  function renderOverview(view) {
+    $("total").textContent=value(view.totals.count);
+    $("total-label").textContent=view.known?"Across both tracked corridors":"No current count";
+    $("corridor-stats").innerHTML=view.byRoute.map(route=>'<div class="corridor-stat"><div class="stat-head"><span><img class="shield" src="/interstate-'+route.code.slice(1)+'.svg" alt=""> '+route.name+'</span><strong>'+value(route.count)+'</strong></div>'+route.directions.map(d=>'<div class="direction"><span>'+(d.direction==="Unknown"?"Unk.":d.direction)+'</span><b>'+value(d.count)+'</b>'+bar(d.count,route.count)+'</div>').join("")+'</div>').join("");
+    $("motion-stats").innerHTML=stat("Moving",view.totals.moving)+stat("Stationary",view.totals.stationary)+stat("Unknown speed",view.totals.unknownSpeed);
+    // Show reports from both corridors before adding a third sample.
+    const sample = view.byRoute.map(route=>view.items.find(p=>p.route===route.code)).filter(Boolean);
+    const sightings = [...sample,...view.items.filter(p=>!sample.includes(p))].slice(0,3);
+    $("sightings").innerHTML='<h2>Recent sightings<br><span class="eyebrow">Illustrative sample</span></h2>'+sightings.map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'">'+icon+'<span><strong>'+routeName(p.route)+' '+p.direction+'</strong><small>'+displaySpeed(p.speed)+' · Demo</small></span></button>').join("")+(sightings.length?"":'<div class="sighting">No recent usable fixture reports</div>');
+  }
+  function renderFocused(view) {
+    const focus=view.focus, titles=model.directionNames;
+    $(focus.code.toLowerCase()+"-winter-metrics").innerHTML=
+      metric("Reported snowplows",focus.count,"snowplow","Tracked extent · Demo")+
+      metric("Mean reported plow speed",focus.meanSpeed,"icon-speed",view.known?focus.speedCount+" known speeds · includes stops":"No usable speeds","mph")+
+      metric("Moving",focus.moving,"icon-arrow","Reported speed > 0")+
+      metric("Stationary",focus.stationary,"icon-clock","Speed unknown: "+value(focus.unknownSpeed));
+    $("direction-detail").innerHTML='<div><div class="eyebrow">Directional breakdown</div><h2>Reports by direction</h2></div><div class="range-control" role="group" aria-label="Reset direction filter"><button type="button" data-direction-filter="all" aria-pressed="'+(view.filter==="all")+'">All directions</button></div><div class="direction-list" role="group" aria-label="Filter reports by direction">'+focus.directions.map(d=>
+      '<button type="button" class="direction-card" data-direction-filter="'+d.direction+'" aria-pressed="'+(view.filter===d.direction)+'"><div class="stat-head"><span>'+directionBadge(d.direction)+d.name+'</span><strong>'+value(d.count)+'</strong></div>'+bar(d.count,focus.count)+'<div class="details"><span><strong>'+value(d.moving)+'</strong> moving · <strong>'+value(d.stationary)+'</strong> stopped</span><span><strong>'+value(d.meanSpeed)+'</strong>'+(d.meanSpeed==null?'':' mph')+' mean</span></div><div class="details"><span>'+value(d.unknownSpeed)+' unknown speed</span></div></button>').join("")+'</div><p>Choose a direction to filter the map and report list. The summary above stays corridor-wide.</p>';
+    $("roster-title").textContent=focus.name+" · Current reported plows";
+    $("roster-count").textContent=view.known?view.shown.length+" of "+focus.count+" reports · "+(view.filter==="all"?"All directions":titles[view.filter]):"Current reports unavailable";
+    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>Report '+(fixtures.indexOf(p)+1)+' · Locate on map</button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td>Demo step '+(step+1)+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports; expired positions are not shown.")+'</td></tr>';
+  }
   function render() {
-    const items=visible(), fresh=scenario==="fresh", known=fresh||scenario==="empty";
-    $("total").textContent=known?items.length:"–";
-    $("total-label").textContent=known?(corridor==="both"?"Across both tracked corridors":routeName(corridor)+" · tracked extent"):"No current count";
-    $("corridor-stats").innerHTML=["I25","I70"].map(code=>{
-      const list=items.filter(p=>p.route===code),enabled=activeRoutes().includes(code);
-      const count=known&&enabled?list.length:"–";
-      const dirs=code==="I25"?["NB","SB"]:["EB","WB"];
-      if(list.some(p=>p.direction==="Unknown"))dirs.push("Unknown");
-      return '<div class="corridor-stat"><div class="stat-head"><span><img class="shield" src="/interstate-'+(code==="I25"?25:70)+'.svg" alt=""> '+routeName(code)+'</span><strong>'+count+'</strong></div>'+dirs.map(d=>{
-        const n=list.filter(p=>p.direction===d).length;
-        return '<div class="direction"><span>'+(d==="Unknown"?"Unk.":d)+'</span><b>'+(known&&enabled?n:"–")+'</b><div class="bar"><i style="width:'+(list.length?100*n/list.length:0)+'%"></i></div></div>';
-      }).join("")+'</div>';
-    }).join("");
-    $("motion-stats").innerHTML=stat("Moving",known?items.filter(p=>p.speed>0).length:"–")+stat("Stationary",known?items.filter(p=>p.speed===0).length:"–")+stat("Unknown",known?items.filter(p=>p.speed==null).length:"–");
+    const active=document.activeElement, priorId=active?.dataset.id, priorDirection=active?.dataset.directionFilter;
+    const view=currentView(), {focus,fresh,known,shown:items}=view;
+    direction=view.filter;
+    if(focus)document.body.dataset.focus=focus.code;else delete document.body.dataset.focus;
+    $("winter-summary").hidden=!focus;
+    $("direction-detail").hidden=!focus;
+    $("winter-roster").hidden=!focus;
+    ["total-box","overview-stats","motion-stats","sightings"].forEach(id=>$(id).hidden=!!focus);
+    $("watch-title").textContent=focus?focus.name+" Winter Watch":"Winter Watch";
+    $("watch-subtitle").textContent=focus?focus.subtitle+" · Synthetic observations":"Reported plows on tracked corridors · Synthetic observations";
+    if(!items.some(p=>p.id===selected))selected=null;
+    if(focus)renderFocused(view);else renderOverview(view);
     $("source-state").textContent=({fresh:"Recent demo",empty:"Complete demo",stale:"Stale demo",unavailable:"Unavailable"})[scenario];
     $("source-dot").classList.toggle("degraded",!known);
     $("age").textContent=known?"Demo step "+(step+1):scenario==="stale"?"Last report expired":"No usable response";
     $("statusText").textContent="Winter Watch · Fixture preview · "+(known?"Demo step "+(step+1):scenario==="stale"?"Last report expired":"No usable response");
     $("map-title").textContent=(corridor==="both"?"I-25 & I-70":routeName(corridor))+" · Winter operations";
+    $("map-subtitle").textContent=focus?(view.filter==="all"?"All directions":model.directionNames[view.filter])+" · "+(known?items.length+" fixture reports":"Reports unavailable")+" · Illustrative traffic":"Actual tracked route geometry · Illustrative traffic and snowplows";
     $("advance").disabled=!fresh;
     $("refreshButton").disabled=!fresh;
-    if(!items.some(p=>p.id===selected))selected=null;
     const picked=items.find(p=>p.id===selected);
-    $("selection").innerHTML=picked?'<div class="eyebrow">Selected report · Fixture only</div><strong>'+routeName(picked.route)+' '+picked.direction+'</strong><div class="details">'+displaySpeed(picked.speed)+' · Synthetic observation '+(step+1)+'</div>':'<div class="eyebrow">Selected report</div><strong>'+(known?(items.length?"Select a plow":"No reported plows"):"Current reports unavailable")+'</strong><div class="details">'+(known?(items.length?"Choose an icon on the map or a sighting below.":"Complete empty fixture."):"No expired or invented positions are shown.")+'</div>';
-    $("sightings").innerHTML='<h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2>'+items.slice(0,3).map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'">'+icon+'<span><strong>'+routeName(p.route)+' '+p.direction+'</strong><small>'+displaySpeed(p.speed)+' · Demo</small></span></button>').join("")+(items.length?"":'<div class="sighting">No recent usable fixture reports</div>');
-    $("sightings").querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",()=>select(b.dataset.id)));
+    $("selection").innerHTML=picked?'<div class="eyebrow">Selected report · Fixture only</div><strong>'+routeName(picked.route)+' · '+model.directionNames[picked.direction]+'</strong><div class="details">'+displaySpeed(picked.speed)+' · '+model.motion(picked)+'<br>Synthetic observation '+(step+1)+'</div>':'<div class="eyebrow">Selected report</div><strong>'+(known?(items.length?"Select a plow":"No reported plows"):"Current reports unavailable")+'</strong><div class="details">'+(known?(items.length?"Choose an icon on the map or a report below.":"No reports in this view."):"No expired or invented positions are shown.")+'</div>';
     document.querySelectorAll("[data-corridor-focus]").forEach(b=>{
       const active=b.dataset.corridorFocus===(corridor==="both"?"ALL":corridor);
       b.setAttribute("aria-pressed",String(active));b.classList.toggle("active",active);
@@ -261,10 +347,26 @@ async function browserApp(renderer) {
       const active=b.dataset.layer===layer;
       b.setAttribute("aria-pressed",String(active));b.classList.toggle("active",active);
     });
+    if(active&&!active.isConnected) {
+      if(priorDirection)$("direction-detail").querySelector('[data-direction-filter="'+priorDirection+'"]')?.focus({preventScroll:true});
+      else if(priorId)(focus?$("winter-roster"):$("sightings")).querySelector('[data-id="'+priorId+'"]')?.focus({preventScroll:true});
+    }
   }
-  function select(id) {
-    selected=id; render();
-    markers.forEach((m,key)=>m.getElement().dataset.selected=String(key===selected));
+  function select(id, locate=false) {
+    selected=id;
+    if(layer==="traffic"){layer="both";render();applyMap();}
+    else {render();markers.forEach((m,key)=>markSelected(m,key));}
+    if(locate&&mapReady&&markers.has(id)) {
+      const marker=markers.get(id), pos=marker.getLngLat();
+      if(!map.getBounds().contains(pos))map.easeTo({center:pos,duration:reduceMotion.matches?0:250});
+      $("map").scrollIntoView({block:"nearest",behavior:reduceMotion.matches?"instant":"auto"});
+      marker.getElement().focus({preventScroll:true});
+    }
+  }
+  function markSelected(marker,id) {
+    const active=String(id===selected), element=marker.getElement();
+    element.dataset.selected=active;
+    element.setAttribute("aria-pressed",active);
   }
   function syncMarkers(animate=false) {
     if (!mapReady) return;
@@ -277,6 +379,8 @@ async function browserApp(renderer) {
       let m=markers.get(p.id);
       if(!m) {
         const el=document.createElement("button");el.className="plow-marker";el.type="button";
+        el.dataset.route=p.route;
+        el.dataset.direction=p.direction;
         el.innerHTML=icon+'<span class="heading" aria-hidden="true">▴</span>';
         el.dataset.heading=String(p.speed>0&&Number.isFinite(heading(p)));
         if(Number.isFinite(heading(p)))el.style.setProperty("--heading",heading(p)+"deg");
@@ -286,7 +390,7 @@ async function browserApp(renderer) {
       } else {
         const from=m.getLngLat().toArray();changes.push({m,from,target});
       }
-      m.getElement().dataset.selected=String(p.id===selected);
+      markSelected(m,p.id);
     }
     if(!animate||reduceMotion.matches||document.hidden){changes.forEach(c=>c.m.setLngLat(c.target));return;}
     const start=performance.now();
@@ -309,7 +413,7 @@ async function browserApp(renderer) {
       }));
     });
     map.getSource("corridor-traffic").setData(layer==="plows"?empty:{type:"FeatureCollection",features:traffic});
-    if(fit){const bounds=new renderer.LngLatBounds();roadFeatures.forEach(f=>mapData.geometryBounds(f.geometry)?.forEach(c=>bounds.extend(c)));map.fitBounds(bounds,{padding:45,maxZoom:11,duration:0});}
+    if(fit){map.resize();const bounds=new renderer.LngLatBounds();roadFeatures.forEach(f=>mapData.geometryBounds(f.geometry)?.forEach(c=>bounds.extend(c)));map.fitBounds(bounds,{padding:45,maxZoom:11,duration:0});}
     syncMarkers();
   }
   function applyTheme(theme) {
@@ -320,9 +424,19 @@ async function browserApp(renderer) {
     }
   }
   window.BrowserTheme.initialize({toggle:$("themeToggle"),icon:$("themeIcon"),onChange:applyTheme});
-  document.querySelectorAll("[data-corridor-focus]").forEach(b=>b.addEventListener("click",()=>{corridor=b.dataset.corridorFocus==="ALL"?"both":b.dataset.corridorFocus;selected=null;render();applyMap(true);}));
+  document.querySelectorAll("[data-corridor-focus]").forEach(b=>b.addEventListener("click",()=>{
+    const next=b.dataset.corridorFocus==="ALL"?"both":b.dataset.corridorFocus;
+    if(next!==corridor){corridor=next;direction="all";selected=null;render();applyMap(true);}
+  }));
+  $("direction-detail").addEventListener("click",event=>{
+    const button=event.target.closest("[data-direction-filter]");if(!button)return;
+    direction=button.dataset.directionFilter;render();applyMap();
+  });
+  for(const id of ["sightings","winter-roster"])$(id).addEventListener("click",event=>{
+    const report=event.target.closest("[data-id]");if(report)select(report.dataset.id,true);
+  });
   document.querySelectorAll("[data-layer]").forEach(b=>b.addEventListener("click",()=>{layer=b.dataset.layer;render();applyMap();}));
-  $("scenario").addEventListener("change",e=>{scenario=e.target.value;selected=null;render();applyMap();});
+  $("scenario").addEventListener("change",e=>{scenario=e.target.value;direction="all";selected=null;render();applyMap();});
   function advanceObservation() {
     step++;fixtures.forEach(p=>{if(p.speed>0&&Number.isFinite(heading(p)))fractions.set(p.id,Math.max(.02,Math.min(.98,fractions.get(p.id)+(p.direction==="NB"||p.direction==="WB"?-.013:.013))));});
     render();syncMarkers(true);
