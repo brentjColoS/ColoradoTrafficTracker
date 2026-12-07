@@ -2,9 +2,11 @@
 
 **Status:** Discovery in progress. Supported feed and existing subscription
 verified on December 7, 2026; public-display terms, full pagination and polling
-budget still require confirmation. No application changes or releases.
+budget still require confirmation. A local fixture preview is drafted and
+awaiting visual validation. No production application changes or releases.
 
 **Tracking:** [Issue #441](https://github.com/brentjColoS/ColoradoTrafficTracker/issues/441).
+**Plan review:** [PR #442](https://github.com/brentjColoS/ColoradoTrafficTracker/pull/442).
 
 This is the master plan and living decision/implementation ledger for Winter
 Watch. Update it when a decision changes, a topic is accepted, a validation
@@ -75,7 +77,7 @@ spacing, segmented controls and basemap attribution; deliver both themes.
 
 The documented resource is `GET https://data.cotrip.org/api/v1/snowPlows`
 with the subscriber's `apiKey` query parameter. Never include a populated
-request URL or credential in browser captures, logs, fixtures or history.
+request URL or credential in screenshots, logs, fixtures or Git history.
 The existing CDOT client configuration uses the same provider origin.
 
 Pagination: the guide specifies a default page size of 100, optional `limit`
@@ -144,7 +146,9 @@ rotating the key. This isn't a provider outage.
   display, attribution/disclaimer, derived public API redistribution and
   retention. Follow the existing
   [production CDOT terms gate](cloud-vps-deployment.md); existing incident
-  use is not proof of identical terms for this resource.
+  use is not proof of identical terms for this resource. The signed-in
+  current-subscription page did not expose a terms link; retrieve the
+  accepted agreement from the operator or request clarification from CDOT.
 - [ ] Verify complete pagination, approximate record/page count, payload size,
   response headers and acceptable refresh/limit via a bounded authorized
   diagnostic. Obtain provider cadence and per-subscriber allowance if not
@@ -276,7 +280,7 @@ experimental integration authorizes production promotion.
 | Stage | Topic / status | Acceptance |
 | --- | --- | --- |
 | 0. Discovery | `docs/winter-watch-plan` · in progress | Verified contract, permission/cadence and pagination; sanitized synthetic fixtures; this ledger. |
-| 1. Visual prototype | `ui/winter-watch-preview` · planned | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; desktop/mobile review; no provider calls. |
+| 1. Visual prototype | `ui/winter-watch-preview` · draft, browser review pending | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; desktop/mobile review; no provider calls. |
 | 2. Collection | `feature/snowplow-collection` · gated | Actual response mapper, typed minimal projection, bounded multi-page fetch, conservative matching, independently scheduled lease and additive current snapshot. |
 | 3. Read model | `feature/snowplow-current-api` · gated | Freshness-aware cached read, complete snapshot and counts agree; authorized public data shape / no secrets; API docs. |
 | 4. UI integration | `ui/winter-watch` · planned | Reviewed fixture design wired to current read, layer controls, selection, failure/accessibility/performance gates; existing dashboard unchanged off mode. |
@@ -318,7 +322,37 @@ Do not claim a successful production or sidecar release based solely on green CI
 | --- | --- | --- |
 | 2026-12-07 | Current dashboard and map inspected; three concepts evaluated. | Winter Watch selected. |
 | 2026-12-07 | Official public guide v1.6, portal entitlement and 100-feature first page verified. | Contract and entitlement confirmed; provider total/cadence/legal use not established. |
-| 2026-12-07 | Issue #441 opened; initial documentation topic. | Documentation-only, no app implementation or deployment. |
+| 2026-12-07 | Issue #441 opened and PR #442 created for this master plan. | Initial exact head `9e24ce8318d8b26a7f0ad44bd42e246bf9d13ab8` passed [CI run 1070](https://github.com/brentjColoS/ColoradoTrafficTracker/actions/runs/47932048863); this later ledger update requires its own checks. |
+| 2026-12-07 | Draft isolated fixture preview at `2880a206a32b91de58ac283b1f56bc61cdebc01f`. | Syntax, whitespace and required-asset/route checks passed. Loopback server bind denied by command-environment permissions; browser review and focused interaction tests remain outstanding. |
+
+### Fixture preview
+
+The draft is [`ui/winter-watch-preview`](https://github.com/brentjColoS/ColoradoTrafficTracker/tree/ui/winter-watch-preview),
+based on accepted experimental revision
+`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with one unique commit and one
+added test/preview script. It has no PR yet. It is not a packaged dashboard
+feature or a production change. A standalone loopback server serves only
+whitelisted preview assets, the existing corridor geometries and pinned
+MapLibre, with public USGS tiles. Eight synthetic plow reports exercise
+directional counts, unknown values, selection, themes, layer filtering,
+fresh/empty/stale/unavailable scenarios and a bounded Next observation
+transition. The baseline graphic is explicitly a placement illustration.
+
+From an isolated checkout of the draft topic:
+
+```sh
+node --check scripts/tests/winter-watch-preview.cjs
+node scripts/tests/winter-watch-preview.cjs --check
+node scripts/tests/winter-watch-preview.cjs
+```
+
+Open `http://127.0.0.1:8876/` in a local browser. If needed, choose a different
+loopback port with `WINTER_WATCH_PREVIEW_PORT`. The command must be run from an
+environment permitted to listen on loopback. No app API or CDOT request is made.
+Validate desktop and mobile appearance, counts, filter/selection behavior,
+unknown heading, fresh versus stale/empty rendering, visibility, reduced
+motion, no-WebGL and basemap failures before opening the experimental-topic PR.
+Refine the design with the operator; this draft is not accepted UI behavior.
 
 Initial inspection: local checkout `ui/incident-label-icons` at `c8c93db2`
 was unrelated to this work; no tracked changes there were made. Its cached
@@ -330,9 +364,9 @@ integration branch. Use the PR linked to issue #441 for the exact docs head
 and check state, and record its accepted revision here after review. No
 production revision was checked or changed because this is discovery only.
 
-**Next action:** Review subscription terms and obtain a safe pagination/cadence
-probe; meanwhile an explicitly fixture-only Winter Watch prototype can be
-reviewed on an isolated, current experimental base. Before changes, recheck
+**Next action:** Review the fixture preview in an allowed local browser,
+review subscription terms and obtain a safe pagination/cadence probe. Before
+changes, recheck
 actual remote tips, local checkout, open PRs and the intended integration
 destination. Record the topic branch, scope, head, check results, owner,
 accepted revision and any authorized release in this ledger at each stage.
