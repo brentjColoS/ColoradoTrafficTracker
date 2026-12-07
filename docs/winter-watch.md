@@ -2,8 +2,10 @@
 
 **Status:** Discovery in progress. Supported feed and existing subscription
 verified on December 7, 2026; public-display terms, full pagination and polling
-budget still require confirmation. A local fixture preview is drafted and
-awaiting visual validation. No production application changes or releases.
+budget still require confirmation. The local fixture preview runs and has
+passed an initial desktop interaction and theme review; operator design
+review and remaining acceptance checks are pending. No production
+application changes or releases.
 
 **Tracking:** [Issue #441](https://github.com/brentjColoS/ColoradoTrafficTracker/issues/441).
 **Plan review:** [PR #442](https://github.com/brentjColoS/ColoradoTrafficTracker/pull/442).
@@ -280,7 +282,7 @@ experimental integration authorizes production promotion.
 | Stage | Topic / status | Acceptance |
 | --- | --- | --- |
 | 0. Discovery | `docs/winter-watch-plan` · in progress | Verified contract, permission/cadence and pagination; sanitized synthetic fixtures; this ledger. |
-| 1. Visual prototype | `ui/winter-watch-preview` · draft, browser review pending | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; desktop/mobile review; no provider calls. |
+| 1. Visual prototype | `ui/winter-watch-preview` · draft, initial desktop browser checks passed | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; operator design review and remaining mobile/accessibility checks; no provider calls. |
 | 2. Collection | `feature/snowplow-collection` · gated | Actual response mapper, typed minimal projection, bounded multi-page fetch, conservative matching, independently scheduled lease and additive current snapshot. |
 | 3. Read model | `feature/snowplow-current-api` · gated | Freshness-aware cached read, complete snapshot and counts agree; authorized public data shape / no secrets; API docs. |
 | 4. UI integration | `ui/winter-watch` · planned | Reviewed fixture design wired to current read, layer controls, selection, failure/accessibility/performance gates; existing dashboard unchanged off mode. |
@@ -315,6 +317,7 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Filter to verified snowplow type and use source collection time. | Live page contained 81 non-plow equipment records and old observations. |
 | 2026-12-07 | Unknown bearing remains unknown; no inferred road treatment. | Null heading and active-but-stopped readings observed; semantics matter. |
 | 2026-12-07 | Initial implementation current-only, default off; no separate service. | Reduce storage, privacy, provider and release scope. |
+| 2026-12-07 | Reuse the real dashboard chrome, selector, styles, theme and map modules. | Winter Watch must look and behave like another mode of the current site, not a separately styled dashboard. Use the existing Lucide snow icon and a sourced, CC0 snowplow truck symbol. |
 
 ## Progress and handoff ledger
 
@@ -324,16 +327,23 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Official public guide v1.6, portal entitlement and 100-feature first page verified. | Contract and entitlement confirmed; provider total/cadence/legal use not established. |
 | 2026-12-07 | Issue #441 opened and PR #442 created for this master plan. | Initial exact head `9e24ce8318d8b26a7f0ad44bd42e246bf9d13ab8` passed [CI run 1070](https://github.com/brentjColoS/ColoradoTrafficTracker/actions/runs/47932048863); this later ledger update requires its own checks. |
 | 2026-12-07 | Draft isolated fixture preview at `2880a206a32b91de58ac283b1f56bc61cdebc01f`. | Syntax, whitespace and required-asset/route checks passed. Loopback server bind denied by command-environment permissions; browser review and focused interaction tests remain outstanding. |
+| 2026-12-07 | Network and loopback access restored. Shared-component revision `10ee49cd10121c98f1662c69caaea7fa99375471`. | Verified exact local/remote script match, syntax, whitespace, shared assets, both desktop themes, 8/8 markers inside map, I-70 filter (5), selection, Traffic/Both switching, fixture Sync now, empty (0), stale (unknown/no markers). Operator review and broader acceptance still pending; no PR or deployment. |
 
 ### Fixture preview
 
 The draft is [`ui/winter-watch-preview`](https://github.com/brentjColoS/ColoradoTrafficTracker/tree/ui/winter-watch-preview),
 based on accepted experimental revision
-`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with one unique commit and one
+`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with two unique commits and one
 added test/preview script. It has no PR yet. It is not a packaged dashboard
 feature or a production change. A standalone loopback server serves only
 whitelisted preview assets, the existing corridor geometries and pinned
-MapLibre, with public USGS tiles. Eight synthetic plow reports exercise
+MapLibre, with public USGS tiles and the dashboard's existing public fonts.
+The fixture assembles the real dashboard header, corridor selector, icon
+sprite and toolbar from the canonical HTML, uses the existing dashboard and
+readability styles, and reuses BrowserTheme, IncidentTypes, CorridorMapData
+and CorridorMapStyle. Snowplow-specific surfaces use the shared design tokens;
+the truck icon is [Snow Plow Truck from SVG Repo (CC0)](https://www.svgrepo.com/svg/490222/snow-plow-truck),
+adapted for theme color only. Eight synthetic plow reports exercise
 directional counts, unknown values, selection, themes, layer filtering,
 fresh/empty/stale/unavailable scenarios and a bounded Next observation
 transition. The baseline graphic is explicitly a placement illustration.
@@ -364,8 +374,8 @@ integration branch. Use the PR linked to issue #441 for the exact docs head
 and check state, and record its accepted revision here after review. No
 production revision was checked or changed because this is discovery only.
 
-**Next action:** Review the fixture preview in an allowed local browser,
-review subscription terms and obtain a safe pagination/cadence probe. Before
+**Next action:** Refine the fixture with the operator, complete remaining UI
+acceptance checks, review subscription terms and obtain a safe pagination/cadence probe. Before
 changes, recheck
 actual remote tips, local checkout, open PRs and the intended integration
 destination. Record the topic branch, scope, head, check results, owner,
