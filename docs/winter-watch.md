@@ -2,10 +2,11 @@
 
 **Status:** Discovery in progress. Supported feed and existing subscription
 verified on December 7, 2026; public-display terms, full pagination and polling
-budget still require confirmation. The local fixture preview runs and has
-passed an initial desktop interaction and theme review; operator design
-review and remaining acceptance checks are pending. No production
-application changes or releases.
+budget still require confirmation. The local fixture preview includes a
+compact Both Corridors view and expanded single-corridor views, checked in
+the browser on desktop and at a narrow breakpoint. Operator design review
+and remaining acceptance checks are pending. No production application
+changes or releases.
 
 **Tracking:** [Issue #441](https://github.com/brentjColoS/ColoradoTrafficTracker/issues/441).
 **Plan review:** [PR #442](https://github.com/brentjColoS/ColoradoTrafficTracker/pull/442).
@@ -36,8 +37,10 @@ spacing, segmented controls and basemap attribution; deliver both themes.
 ### First-release experience
 
 - Winter Watch is a separate view/mode, not a fourth corridor. The existing
-  Both Corridors / I-25 / I-70 choice filters the watch; Both is the natural
-  starting view. Keep the existing default dashboard unchanged when closed.
+  Both Corridors / I-25 / I-70 choice controls the watch layout; Both is the
+  compact starting view. Selecting one route expands its native route sign
+  and metric strip, all current reports, directional activity and focused
+  map. Keep the existing default dashboard unchanged when closed.
 - A full-width desktop composition uses a compact left statistics rail and a
   large MapLibre map. On narrow screens, bring the map and headline count above
   the detailed breakdown; avoid nested scrolling and unreadable overlays.
@@ -49,6 +52,10 @@ spacing, segmented controls and basemap attribution; deliver both themes.
   unknown direction when needed, moving/stationary/unknown reported speeds,
   source and freshness. Counts represent deduplicated, sufficiently recent,
   confidently assigned reports, not a fleet inventory or verified clearance.
+- Direction selection narrows the map markers and full report list, not the
+  corridor headline totals. Any mean speed is for reported plows, not traffic;
+  include known zero speeds and exclude unknown speeds. Keep unknown direction
+  separate from direction-specific counts.
 - On selection show reported speed, direction or unknown, approximate mile
   marker only if calibrated, and observation age. Do not display raw vehicle
   IDs, secondary IDs, odometer, free-text operational metadata, or non-plow
@@ -282,7 +289,7 @@ experimental integration authorizes production promotion.
 | Stage | Topic / status | Acceptance |
 | --- | --- | --- |
 | 0. Discovery | `docs/winter-watch-plan` · in progress | Verified contract, permission/cadence and pagination; sanitized synthetic fixtures; this ledger. |
-| 1. Visual prototype | `ui/winter-watch-preview` · draft, initial desktop browser checks passed | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; operator design review and remaining mobile/accessibility checks; no provider calls. |
+| 1. Visual prototype | `ui/winter-watch-preview` · draft, compact and focused layouts checked | Fixture-only map-first layout in both themes, actual catalog geometry, states and bounded animations; operator design review and remaining accessibility/failure checks; no provider calls. |
 | 2. Collection | `feature/snowplow-collection` · gated | Actual response mapper, typed minimal projection, bounded multi-page fetch, conservative matching, independently scheduled lease and additive current snapshot. |
 | 3. Read model | `feature/snowplow-current-api` · gated | Freshness-aware cached read, complete snapshot and counts agree; authorized public data shape / no secrets; API docs. |
 | 4. UI integration | `ui/winter-watch` · planned | Reviewed fixture design wired to current read, layer controls, selection, failure/accessibility/performance gates; existing dashboard unchanged off mode. |
@@ -318,6 +325,7 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Unknown bearing remains unknown; no inferred road treatment. | Null heading and active-but-stopped readings observed; semantics matter. |
 | 2026-12-07 | Initial implementation current-only, default off; no separate service. | Reduce storage, privacy, provider and release scope. |
 | 2026-12-07 | Reuse the real dashboard chrome, selector, styles, theme and map modules. | Winter Watch must look and behave like another mode of the current site, not a separately styled dashboard. Use the existing Lucide snow icon and a sourced, CC0 snowplow truck symbol. |
+| 2026-12-07 | Both is the overview; I-25 and I-70 are expanded drill-downs. | Reuse the dashboard's `data-focus` contract, route signs, metrics, direction badges, chart lane labels and table styles. One fixture view model drives counts, map and roster; do not fork per-corridor implementations. |
 
 ## Progress and handoff ledger
 
@@ -328,13 +336,15 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Issue #441 opened and PR #442 created for this master plan. | Initial exact head `9e24ce8318d8b26a7f0ad44bd42e246bf9d13ab8` passed [CI run 1070](https://github.com/brentjColoS/ColoradoTrafficTracker/actions/runs/47932048863); this later ledger update requires its own checks. |
 | 2026-12-07 | Draft isolated fixture preview at `2880a206a32b91de58ac283b1f56bc61cdebc01f`. | Syntax, whitespace and required-asset/route checks passed. Loopback server bind denied by command-environment permissions; browser review and focused interaction tests remain outstanding. |
 | 2026-12-07 | Network and loopback access restored. Shared-component revision `10ee49cd10121c98f1662c69caaea7fa99375471`. | Verified exact local/remote script match, syntax, whitespace, shared assets, both desktop themes, 8/8 markers inside map, I-70 filter (5), selection, Traffic/Both switching, fixture Sync now, empty (0), stale (unknown/no markers). Operator review and broader acceptance still pending; no PR or deployment. |
+| 2026-12-07 | Expanded corridor prototype `dab6638ec5294bd27d09274a1a9abba0b918c539`. | Three fixture model tests passed. Browser verified I-25 (3) and I-70 (5) with the correct sign, metrics and chart lane; direction filtering, keyboard activation/focus, report-to-marker selection, refresh, stale/empty and restoring Both (8). At 390 px in light theme, the focused map sits above the direction details, markers fit within it, and the table scrolls without page overflow. No preview PR or deployment. |
 
 ### Fixture preview
 
 The draft is [`ui/winter-watch-preview`](https://github.com/brentjColoS/ColoradoTrafficTracker/tree/ui/winter-watch-preview),
 based on accepted experimental revision
-`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with two unique commits and one
-added test/preview script. It has no PR yet. It is not a packaged dashboard
+`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with three unique commits and
+three added fixture-only scripts (preview, view model, and its tests). It has
+no PR yet. It is not a packaged dashboard
 feature or a production change. A standalone loopback server serves only
 whitelisted preview assets, the existing corridor geometries and pinned
 MapLibre, with public USGS tiles and the dashboard's existing public fonts.
@@ -347,11 +357,18 @@ adapted for theme color only. Eight synthetic plow reports exercise
 directional counts, unknown values, selection, themes, layer filtering,
 fresh/empty/stale/unavailable scenarios and a bounded Next observation
 transition. The baseline graphic is explicitly a placement illustration.
+Both Corridors preserves the compact statistics and sample sightings. A
+single corridor uses the real route-sign and lane-label markup with native
+summary and table styles, filters to the matching graph placement lane, and
+expands the direction breakdown and full current report list. The view model
+is independent of the DOM and renderer so the same report scope drives
+markers, selection and list rows without separate I-25 and I-70 code paths.
 
 From an isolated checkout of the draft topic:
 
 ```sh
 node --check scripts/tests/winter-watch-preview.cjs
+node --test scripts/tests/winter-watch-model.test.cjs
 node scripts/tests/winter-watch-preview.cjs --check
 node scripts/tests/winter-watch-preview.cjs
 ```
@@ -374,8 +391,15 @@ integration branch. Use the PR linked to issue #441 for the exact docs head
 and check state, and record its accepted revision here after review. No
 production revision was checked or changed because this is discovery only.
 
-**Next action:** Refine the fixture with the operator, complete remaining UI
-acceptance checks, review subscription terms and obtain a safe pagination/cadence probe. Before
+**Next action:** Once the expanded layout is reviewed, mount Winter Watch as a
+fixture-only mode in the existing dashboard test harness on the accepted
+experimental base. Reuse the real chart painter, corridor focus controller and
+map lifecycle rather than adding more standalone lookalikes. Verify entering
+and leaving the watch preserves selected corridor, chart range/history and
+theme; historical windows must never present current plows as historical data.
+Complete remaining UI checks (reduced motion, keyboard map/list and no-WebGL
+fallback). Review subscription terms and obtain a safe pagination/cadence
+probe before any live-data development. Before
 changes, recheck
 actual remote tips, local checkout, open PRs and the intended integration
 destination. Record the topic branch, scope, head, check results, owner,
