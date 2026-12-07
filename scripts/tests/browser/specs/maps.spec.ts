@@ -5,6 +5,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({width,height:960});
     await dashboard.scenario('dec5-closures');
     await page.goto(dashboard.url+'/dashboard/?corridor=I70&replay=1&replayStart=2026-12-05T18%3A22%3A00-07%3A00&replayRate=1');
+    await expect(page.locator('.fixture-data-note')).toHaveAttribute('title', /retained observations, not live traffic/);
     await expect(page.locator('#i70TravelClosure')).toHaveText('Eastbound closed at MM 251');
     await expect(page.locator('#i70TravelTime')).toBeHidden();
     await expect(page.locator('#corridorMapStatus')).toContainText('5:59 PM MST');

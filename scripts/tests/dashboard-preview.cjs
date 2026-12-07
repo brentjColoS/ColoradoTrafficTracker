@@ -620,11 +620,17 @@ async function handleRequest(request, response) {
         : scenario === 'basemap-offline'
           ? '<script>window.CORRIDOR_MAP_RENDERER_LOADER = async () => { const module = await import("./vendor/maplibre-gl/6.10.0/maplibre-gl.mjs"); const renderer = module.default || module; return { ...renderer, Map: class extends renderer.Map { constructor(options) { options.style.sources["base-map"].tiles = ["http://127.0.0.1:8091/fixture-missing-tile/{z}/{y}/{x}"]; super(options); } } }; };</script>'
           : '')));
+    const fixtureLabel = {
+      'dec5-closures': 'Dec 5 replay',
+      'dec5-closure-delayed': 'Delayed CDOT fixture',
+      'closure-status-unavailable': 'Incident outage fixture'
+    }[scenario] || 'Demo<span class="fixture-data-word"> data</span>';
+    const fixtureTitle = scenario === 'dec5-closures'
+      ? 'Local replay: retained observations, not live traffic'
+      : 'Local preview: synthetic data, not live traffic';
     if (target.endsWith('.html')) body = Buffer.from(body.toString()
       .replace(/<button id="themeToggle"[\s\S]*?<\/button>/,button=>
-        '<div class="fixture-controls"><span class="fixture-data-note" title="Local preview: not live traffic">' +
-        (scenario === 'dec5-closures' ? 'Dec 5 replay' : scenario === 'dec5-closure-delayed' ? 'Delayed CDOT fixture'
-          : scenario === 'closure-status-unavailable' ? 'Incident outage fixture' : 'Demo<span class="fixture-data-word"> data</span>') + '</span>'+button+'</div>')
+        `<div class="fixture-controls"><span class="fixture-data-note" title="${fixtureTitle}">${fixtureLabel}</span>${button}</div>`)
       .replace('</head>',`<style>
         .fixture-controls { grid-column: -2; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: 8px; }
         .fixture-data-note { flex: 0 0 auto; padding: 4px 6px; border: 1px solid #d5a021; border-radius: 4px;
