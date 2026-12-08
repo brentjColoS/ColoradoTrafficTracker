@@ -62,12 +62,21 @@ test("Replay reports advance in the signed corridor direction and stop at the ex
     { route: "I70", direction: "WB", speed: 0, distance: 30 },
     { route: "I70", direction: "Unknown", speed: null, distance: 20 }
   ];
-  const next = model.nextObservation(initial, routes);
+  const next = model.nextObservation(initial, routes, 240);
   assert.equal(next[0].distance, 8);
   assert.equal(next[1].distance, 60 * .98);
   assert.equal(next[1].speed, 0);
   assert.deepEqual(next.slice(2), initial.slice(2));
-  assert.deepEqual(model.nextObservation(next, routes).slice(1), next.slice(1));
+  assert.deepEqual(model.nextObservation(next, routes, 240).slice(1), next.slice(1));
+});
+
+test("Playback distance scales with elapsed time at the reported speed", () => {
+  const report = { route: "I70", direction: "EB", speed: 36, distance: 10 };
+  const routes = { I70: { length: 60 } };
+  const distance = seconds => model.nextObservation([report], routes, seconds)[0].distance;
+  assert.ok(Math.abs(distance(5.2) - 10.052) < 1e-9);
+  assert.ok(Math.abs(distance(5.2 * 4) - 10.208) < 1e-9);
+  assert.ok(Math.abs(distance(5.2 * 16) - 10.832) < 1e-9);
 });
 
 test("A marker follows a bend, derives its arrow from the local road and stays within the observation pair", () => {

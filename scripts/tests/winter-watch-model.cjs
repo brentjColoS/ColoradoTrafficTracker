@@ -12,12 +12,12 @@ function createWinterWatchModel() {
   // I-25 is stored north to south and I-70 west to east in the route catalog.
   const routeSign = { NB: -1, SB: 1, EB: 1, WB: -1 };
 
-  function nextObservation(reports, routes) {
+  function nextObservation(reports, routes, simulatedSeconds) {
     return reports.map(report => {
       const sign = routeSign[report.direction];
       if (!(report.speed > 0) || !sign) return report;
       const length = routes[report.route].length;
-      const next = report.distance + sign * report.speed * (4 / 60);
+      const next = report.distance + sign * report.speed * simulatedSeconds / 3600;
       const min = length * .02, max = length * .98;
       const distance = Math.max(min, Math.min(max, next));
       return { ...report, distance, speed: next > min && next < max ? report.speed : 0 };

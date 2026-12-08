@@ -117,8 +117,23 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 }
 .plow-marker svg { width: 25px; height: 25px; pointer-events: none; fill: currentColor; }
 .plow-marker[data-selected=true] { border-color: var(--incident-weather); box-shadow: 0 0 0 3px color-mix(in srgb, var(--incident-weather) 35%, transparent), 0 2px 8px rgb(0 0 0 / 40%); }
-.heading { position: absolute; width: 9px; height: 9px; left: 12px; top: -5px; transform: rotate(var(--heading)); transform-origin: 5px 21px; color: var(--incident-weather); font-size: 12px; line-height: 9px; pointer-events: none; }
-.plow-marker:not([data-heading=true]) .heading { display: none; }
+.travel-pulse {
+  position: absolute; inset: -3px; padding: 3px; border-radius: 9px; pointer-events: none;
+  --travel-accent: #176d9d;
+  background: conic-gradient(from calc(var(--heading) - 48deg), transparent 0deg, var(--travel-accent) 24deg 72deg, transparent 96deg);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+:root[data-theme="dark"] .travel-pulse { --travel-accent: #8de6ff; }
+.plow-marker:not([data-heading=true]) .travel-pulse { display: none; }
+.watch[data-replay-playing=true] .travel-pulse { animation: travel-edge 1.6s ease-in-out infinite; }
+@keyframes travel-edge {
+  0%, 100% { opacity: .8; scale: 1; }
+  50% { opacity: 1; scale: 1.08; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .watch[data-replay-playing=true] .travel-pulse { animation: none; }
+}
 .sightings { display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)); align-items: center; overflow: hidden; margin-bottom: 7px; }
 .sightings h2 { padding: 10px 14px; font-size: var(--read-heading); }
 .sightings .eyebrow { font-size: 11px; }
@@ -191,11 +206,16 @@ __DASHBOARD_HEADER__
         <div><h2 id="map-title">I-25 &amp; I-70 · Winter operations</h2><p id="map-subtitle">Actual tracked route geometry · Illustrative traffic and snowplows</p></div>
         <div class="map-controls">
           <button type="button" class="refresh-button" id="replay-toggle" aria-describedby="map-note" disabled>Play replay</button>
+          <div class="range-control" role="group" aria-label="Replay speed">
+            <button type="button" data-replay-rate="1" aria-label="Real pace, one times" aria-pressed="false" title="Distance based on reported speed">1×</button>
+            <button type="button" data-replay-rate="4" aria-label="Four times pace" aria-pressed="false" title="Slightly faster replay">4×</button>
+            <button type="button" data-replay-rate="16" aria-label="Review pace, sixteen times" aria-pressed="true" class="active" title="Faster visual review">16×</button>
+          </div>
           <div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div>
         </div>
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
-      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span>▴ Heading</span></footer>
+      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span>Blue edge shows travel direction</span></footer>
     </div>
   </section>
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
@@ -269,11 +289,11 @@ async function browserApp(renderer, model) {
   ];
   const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const reportInterval = 5200, replayTravelTime = 4500, manualTravelTime = 1300;
+  const reportInterval = 5200, manualTravelTime = 1300;
   let reports = initialReports;
   let corridor = "both", direction = "all", layer = "both", scenario = "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
-  let replayEnabled = !reduceMotion.matches, replayFinished = false, reportTimer = 0;
+  let replayEnabled = !reduceMotion.matches, replayFinished = false, reportTimer = 0, replayRate = 16;
   let transition = null, animationFrame = 0, resumeOnVisible = false;
   const routes = {}, measuredRoutes = {}, markers = new Map();
   const empty = {type:"FeatureCollection",features:[]};
@@ -339,10 +359,16 @@ async function browserApp(renderer, model) {
     const button = $("replay-toggle");
     button.disabled = !mapReady || !fresh;
     button.textContent = replayFinished ? "Restart replay" : replayEnabled ? "Pause replay" : "Play replay";
+    document.querySelector(".watch").dataset.replayPlaying = String(mapReady && fresh && replayEnabled && !replayFinished);
+    document.querySelectorAll("[data-replay-rate]").forEach(control => {
+      const active = Number(control.dataset.replayRate) === replayRate;
+      control.classList.toggle("active", active);
+      control.setAttribute("aria-pressed", String(active));
+    });
     $("advance").disabled = $("refreshButton").disabled = !mapReady || !fresh || replayFinished;
     $("map-note-title").textContent = mapFailed ? "Map unavailable" : "Demo replay";
     $("map-note-detail").textContent = mapFailed ? "The fixture statistics and sightings remain usable." :
-      !fresh ? age : "Simulated positions · " + (mapReady ? age : "Loading map");
+      !fresh ? age : "Simulated positions · " + (mapReady ? age + " · " + replayRate + "×" : "Loading map");
   }
   function render() {
     const active=document.activeElement, priorId=active?.dataset.id, priorDirection=active?.dataset.directionFilter;
@@ -434,7 +460,7 @@ async function browserApp(renderer, model) {
         element.type = "button";
         element.dataset.route = report.route;
         element.dataset.direction = report.direction;
-        element.innerHTML = icon + '<span class="heading" aria-hidden="true">▴</span>';
+        element.innerHTML = icon + '<span class="travel-pulse" aria-hidden="true"></span>';
         element.addEventListener("click", () => select(report.id));
         marker = new renderer.Marker({ element, anchor: "center" });
         placeMarker(marker, report, progress);
@@ -505,7 +531,7 @@ async function browserApp(renderer, model) {
   function scheduleReplay(delay = reportInterval) {
     clearTimeout(reportTimer);
     if (mapReady && replayEnabled && !replayFinished && scenario === "fresh" && !document.hidden) {
-      reportTimer = setTimeout(() => advanceObservation(replayTravelTime), delay);
+      reportTimer = setTimeout(() => advanceObservation(reportInterval), delay);
     }
   }
   function advanceObservation(duration) {
@@ -513,7 +539,8 @@ async function browserApp(renderer, model) {
     freezeAnimation();
     const progress = progressAt(performance.now());
     const from = new Map(reports.map(report => [report.id, displayedDistance(report, progress)]));
-    const next = model.nextObservation(reports, measuredRoutes);
+    const simulatedSeconds = reportInterval / 1000 * replayRate;
+    const next = model.nextObservation(reports, measuredRoutes, simulatedSeconds);
     const speedsChanged = next.some((report, index) => report.speed !== reports[index].speed);
     reports = next;
     step++;
@@ -559,6 +586,12 @@ async function browserApp(renderer, model) {
   for (const id of ["advance", "refreshButton"]) {
     $(id).addEventListener("click", () => advanceObservation(manualTravelTime));
   }
+  document.querySelectorAll("[data-replay-rate]").forEach(button => {
+    button.addEventListener("click", () => {
+      replayRate = Number(button.dataset.replayRate);
+      renderReplayState();
+    });
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       resumeOnVisible = animationFrame !== 0;
