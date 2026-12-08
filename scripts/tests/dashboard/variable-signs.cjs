@@ -537,6 +537,29 @@ test('failed or historical sign data removes area markers and successful recover
   await f.render([sign]);f.d.context.window.CorridorMapPanel.hide();assert.equal(f.areas().length,0);
 });
 
+test('routine refreshed readings and separate sign changes do not recreate speed alert halos',async()=>{
+  const f=speedAreaFixture(),now=new Date().getTime();
+  const original=vslSign({fetchedAt:new Date(now-60_000).toISOString()});
+  await f.render([original]);
+  const [area]=f.areas(),[sign]=f.signs();
+  const refreshed={...original,fetchedAt:new Date(now).toISOString(),location:'Updated sign location'};
+  const west=vslSign({id:'west',direction:'WEST',reportedLimitMph:55,fetchedAt:refreshed.fetchedAt});
+  await f.render([refreshed,west]);
+  assert.equal(f.areas().length,2);
+  assert.ok(f.areas().includes(area) && f.signs().includes(sign),'unchanged alert elements stay mounted');
+  area.element.events.click({stopPropagation(){}});
+  assert.match(popupText(f.popups.at(-1).content),/Updated sign location/);
+
+  const map=f.instances[0]; map.zoom=12; map.listeners.get('zoom')();
+  assert.ok(!sign.element.hidden);
+  await f.render([refreshed,{...west,reportedLimitMph:50}]);
+  assert.ok(f.signs().includes(sign) && !sign.element.hidden);
+  sign.element.events.click({stopPropagation(){}});
+  assert.match(popupText(f.popups.at(-1).content),/Updated sign location/);
+  await f.render([{...refreshed,reportedLimitMph:65},west]);
+  assert.ok(sign.removed,'return to the normal limit removes the alert');
+});
+
 test('an increase is labeled changed instead of reduced and regular reports do not create overview alerts',async()=>{
   const f=speedAreaFixture(),instant=new Date().toISOString();
   await f.render([vslSign({reportedLimitMph:70,fetchedAt:instant})]);

@@ -45,10 +45,14 @@
   let speedReferenceMarkers = [];
   let variableSpeedMarkers = [];
   let variableSpeedAreas = [];
-  let variableSpeedAreaSignature = "";
   let variableSpeedSignature = "";
   let variableSpeedPopup = false;
   let mapIncidentFeatures = [];
+  let incidentAsOf = null;
+  let incidentUpdatesUnavailable = false;
+  let closureMarkers = [];
+  let closureSignature = "";
+  let closurePopup = false;
   let activePopup;
   let basemap = usgsBasemap;
   let basemapUnavailable = false;
@@ -90,6 +94,7 @@
     clearMileMarkers();
     clearSpeedBoundaryMarkers();
     clearVariableSpeedSigns();
+    setClosures({ markers:[], features:[] });
     clearPopup();
     clearZones();
     panel.hidden = true;
@@ -103,6 +108,13 @@
     }
 
     const version = ++renderVersion;
+    incidentAsOf = payload.incidentAsOf || null;
+    const updatesUnavailable = Boolean(payload.incidentUpdatesUnavailable);
+    if (incidentUpdatesUnavailable !== updatesUnavailable) {
+      incidentUpdatesUnavailable = updatesUnavailable;
+      if (closurePopup) clearPopup();
+      for (const entry of closureMarkers) labelClosureBadge(entry.element, entry.label);
+    }
     const frequencyView = Number(payload.selectedHours) > 24;
     const zoneModeChanged = zoneMode !== Boolean(payload.zoneMode);
     zoneMode = Boolean(payload.zoneMode);
@@ -111,8 +123,8 @@
     title.textContent = zoneMode ? `${corridorLabel(corridor)} Zone Locator` : `${corridorLabel(corridor)} Corridor Traffic`;
     subtitle.textContent = zoneMode
       ? `${payload.corridorFeature?.properties?.mileMarkerRange || corridorLabel(corridor)} · Posted speed zones`
-      : mapSubtitle(payload.corridorFeature, frequencyView, payload.selectedHours);
-    setLegendMode(frequencyView);
+      : mapSubtitle(payload.corridorFeature, frequencyView, payload.selectedHours, incidentAsOf);
+    setLegendMode(frequencyView, incidentAsOf);
 
     const feature = mapData.usableCorridorFeature(payload.corridorFeature);
     if (!feature) {
@@ -121,7 +133,7 @@
       return;
     }
 
-    setStatus("Loading map context and the tracked route…");
+    if (!map || !focusedCorridor) setStatus("Loading map context and the tracked route…");
     try {
       await ensureMap();
       if (version !== renderVersion) return;
@@ -140,8 +152,11 @@
       const incidents = frequencyView
         ? mapData.incidentHotspotFeatures(feature, payload.incidentFeatures, corridor, payload.selectedHours)
         : mapData.usableIncidentFeatures(payload.incidentFeatures, corridor);
-      mapIncidentFeatures = incidents;
-      setSourceData('corridor-incidents',{ type: "FeatureCollection", features: incidents });
+      const closures = mapData.roadClosures(feature, payload.incidentFeatures, corridor,
+        incidentAsOf ? Date.parse(incidentAsOf) : Date.now());
+      mapIncidentFeatures = incidents.filter(incident => !closures.reports.has(incident));
+      setSourceData('corridor-incidents',{ type: "FeatureCollection", features: mapIncidentFeatures });
+      setClosures(closures);
       setVariableSpeedSigns(corridor === "I70" ? payload.variableSpeedSigns : null,
         payload.variableSpeedSignsConfirmed !== false, corridor === "I70" ? payload.variableSpeedSummary : undefined);
       setMileMarkers(feature, corridor);
@@ -159,13 +174,14 @@
         setZones(zoneDefinitions, selectedZoneKey, onZoneSelect);
         arrangeSpeedSigns();
       }
-      const incidentStatus = frequencyView
+      const incidentStatus = incidentUpdatesUnavailable ? "CDOT report status unconfirmed" : frequencyView
         ? incidents.length === 1 ? "1 incident hotspot"
           : incidents.length > 1 ? `${incidents.length} incident hotspots` : "No incident hotspots in this window"
         : incidents.length === 1 ? "1 mapped CDOT report"
           : incidents.length > 1 ? `${incidents.length} mapped CDOT reports` : "No mapped CDOT reports in this window";
-      setStatus(zoneMode ? `Colors identify posted speed zones · ${incidentStatus}`
+      const statusChanged = setStatus(zoneMode ? `Colors identify posted speed zones · ${incidentStatus}`
         : mapStatus(traffic, payload.flowCells, incidentStatus, frequencyView));
+      if (statusChanged && closureMarkers.length) arrangeSpeedSigns();
       if (payload.openLimitDetails && corridor === "I70" && !zoneMode) {
         const limits = payload.variableSpeedSummary || window.VariableSpeedSigns?.summary(
           payload.variableSpeedSigns, payload.variableSpeedSignsConfirmed !== false);
@@ -227,6 +243,12 @@
     collapseAttribution();
     map.on("click", "corridor-incidents", showIncidentPopup);
     map.on("click", "corridor-traffic", showTrafficPopup);
+    map.on("click", "corridor-closure-line", event => {
+      const properties = event.features?.[0]?.properties;
+      if (properties && event.lngLat) showClosurePopup([event.lngLat.lng,event.lngLat.lat], properties);
+    });
+    map.on("mouseenter", "corridor-closure-line", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "corridor-closure-line", () => { map.getCanvas().style.cursor = ""; });
     map.on("mouseenter", "corridor-incidents", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "corridor-incidents", () => { map.getCanvas().style.cursor = ""; });
     map.on("mouseenter", "corridor-traffic", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -344,12 +366,84 @@
   function clearRoute() {
     mapIncidentFeatures = [];
     for(const id of ['corridor-route','corridor-incidents','corridor-traffic'])setSourceData(id,emptyCollection);
+    setClosures({ markers:[], features:[] });
     clearMileMarkers();
     clearSpeedBoundaryMarkers();
     clearVariableSpeedSigns();
     clearPopup();
     clearZones();
     routeFeature = undefined;
+  }
+
+  function setClosures({ markers, features }) {
+    const signature = JSON.stringify([markers, features]);
+    if (signature === closureSignature) return;
+    closureSignature = signature;
+    if (closurePopup) clearPopup();
+    setSourceData("corridor-closures", {type:"FeatureCollection", features});
+    const legend = document.getElementById("corridorClosureLegend");
+    if (legend) legend.hidden = markers.length === 0;
+    if (!map || !renderer?.Marker) return;
+    const retained = new Map(closureMarkers.map(entry => [entry.key, entry]));
+    closureMarkers = markers.map(report => {
+      const {coordinates, label, direction} = report;
+      const key = JSON.stringify([report.identity, coordinates, label]);
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.properties = report.properties;
+        return entry;
+      }
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "corridor-closure-marker is-above";
+      labelClosureBadge(element, label);
+      const arrow = {E:"E→", W:"←W", N:"N↑", S:"S↓"}[direction] || "↔";
+      const face = document.createElement("span");
+      face.textContent = `${arrow} Closed`;
+      face.setAttribute("aria-hidden", "true");
+      element.appendChild(face);
+      const entry = {...speedSignMarkers(element, coordinates, [0,-36]), key, element, label,
+        properties:report.properties, closure:true, side:-1};
+      entry.connector.classList.add("is-closure-connector");
+      element.addEventListener("click", event => {
+        event.stopPropagation();
+        showClosurePopup(coordinates, entry.properties);
+      });
+      return entry;
+    });
+    for (const entry of retained.values()) { entry.marker.remove(); entry.connectorMarker.remove(); }
+  }
+
+  function labelClosureBadge(element, label) {
+    const text = incidentUpdatesUnavailable ? `Last reported: ${label}` : label;
+    element.setAttribute("aria-label", text);
+    element.title = text;
+  }
+
+  function showClosurePopup(coordinates, properties) {
+    const content = document.createElement("div");
+    content.className = "corridor-map-popup corridor-closure-popup";
+    appendPopupText(content, "strong", incidentUpdatesUnavailable ? `Last reported: ${properties.closureMapTitle}` : properties.closureMapTitle);
+    appendPopupText(content, "span", properties.closureMapLocation);
+    appendPopupText(content, "span", properties.closureMapDetail);
+    const type = properties.closureMapType;
+    if (type) appendPopupText(content, "span", `CDOT report: ${type}`);
+    if (map.project && container.clientWidth && container.clientHeight) {
+      const point = map.project(coordinates);
+      const width = Math.min(304, container.clientWidth - 16);
+      const center = Math.max(width / 2 + 8, Math.min(container.clientWidth - width / 2 - 8, point.x));
+      const above = point.y >= container.clientHeight / 2;
+      const available = above ? point.y : container.clientHeight - point.y;
+      content.style.maxHeight = `${Math.max(48, available - 43)}px`;
+      openPopup(coordinates, content, `${width}px`, {
+        anchor: above ? "bottom" : "top",
+        offset: [center - point.x, above ? -6 : 6]
+      });
+    } else {
+      openPopup(coordinates, content, "19rem");
+    }
+    closurePopup = true;
   }
 
   function clearZones() {
@@ -576,9 +670,6 @@
       const element = marker.getElement?.();
       if (element) element.hidden = !visible;
     }
-    for (const entry of variableSpeedMarkers) {
-      entry.element.hidden = false;
-    }
     updateSpeedAreas();
     for (const entry of speedReferenceMarkers) {
       entry.element.hidden = false;
@@ -595,7 +686,7 @@
     if (!map?.project) return;
     const viewportWidth=container.clientWidth,viewportHeight=container.clientHeight;
     const overview = map.getZoom() < 11;
-    const clusters = variableSpeedMarkers.filter(entry => !entry.element.hidden).filter(entry => {
+    const clusters = variableSpeedMarkers.filter(entry => {
       const point = map.project(entry.marker.getLngLat());
       return point.x >= 0 && point.y >= 0 && point.x <= viewportWidth && point.y <= viewportHeight;
     }).map(entry => [entry]);
@@ -624,19 +715,23 @@
       first = -1;
     }
     const areas = clusters.filter(entries => overview || entries.length > 1);
-    for (const entry of variableSpeedMarkers) entry.inArea = false;
-    for (const entries of areas) for (const entry of entries) {
-      entry.inArea = true;
-      entry.element.hidden = true;
+    const grouped = new Set(areas.flat());
+    for (const entry of variableSpeedMarkers) {
+      const hidden = grouped.has(entry);
+      if (entry.element.hidden !== hidden) entry.element.hidden = hidden;
     }
-    const signature = JSON.stringify(areas.map(entries => entries.map(entry => entry.group.signs.map(sign => sign.id))));
-    if (signature === variableSpeedAreaSignature) return;
-    for (const entry of variableSpeedAreas) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
-    variableSpeedAreas = [];
-    variableSpeedAreaSignature = signature;
-    if (variableSpeedPopup) clearPopup();
-    for (const entries of areas) {
+    const retained = new Map(variableSpeedAreas.map(entry => [entry.key, entry]));
+    let changed = false;
+    variableSpeedAreas = areas.map(entries => {
       const groups = entries.map(entry => entry.group).sort((a,b) => a.mileMarker-b.mileMarker);
+      const key = JSON.stringify(groups.map(speedGroupKey));
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.groups = groups;
+        return entry;
+      }
+      changed = true;
       const label = groups.some(group => group.reduced) ? "Speed Limit Reduced"
         : groups.some(group => group.changed) ? "Speed Limits Changed" : "Posted Speed Limits";
       const element = document.createElement("button");
@@ -652,6 +747,7 @@
       const first = mapData.formatMarker(groups[0].mileMarker), last = mapData.formatMarker(groups.at(-1).mileMarker);
       element.setAttribute("aria-label", `${label}: ${range} mph ${groups[0].direction.toLowerCase()}bound near I-70 MM ${first === last ? first : `${first}–${last}`}; ${groups.length} sign location${groups.length === 1 ? "" : "s"}. Hover or select for details`);
       const coordinates = center(entries);
+      const entry = {...speedSignMarkers(element, coordinates, [0, side * 23]), key, groups, element, side};
       let suppressFocus = false;
       let hoverOnly = false, closeTimer, hoverLeave;
       const cancelClose = () => { window.clearTimeout(closeTimer); closeTimer = undefined; };
@@ -668,8 +764,7 @@
       const show = (focusAfterOpen = false, hover = false) => {
         cancelClose();
         hoverOnly = hover;
-        const content = showSpeedAreaPopup(groups, coordinates, label,
-          variableSpeedAreas.find(entry => entry.element === element), {focusAfterOpen, onEscape:dismiss});
+        const content = showSpeedAreaPopup(entry.groups, coordinates, label, entry, {focusAfterOpen, onEscape:dismiss});
         const popup = activePopup;
         hoverLeave = event => {
           if (!hoverOnly || element.contains?.(event.relatedTarget) || content.contains?.(event.relatedTarget)) return;
@@ -690,9 +785,10 @@
         event.stopPropagation?.();
         show(true);
       });
-      const markers = speedSignMarkers(element, coordinates, [0, side * 23]);
-      variableSpeedAreas.push({...markers, element, side});
-    }
+      return entry;
+    });
+    for (const entry of retained.values()) removeSpeedSign(entry);
+    if ((changed || retained.size) && variableSpeedPopup) clearPopup();
   }
 
   function showSpeedAreaPopup(groups, coordinates, label, entry, options = {}) {
@@ -752,7 +848,7 @@
   function speedSignMarkers(element, coordinates, offset) {
     const connector = document.createElement("span");
     connector.className = "corridor-speed-connector " + element.className.split(" ")
-      .filter(name => ["is-above", "is-below", "is-right"].includes(name)).join(" ")
+      .filter(name => ["is-above", "is-below", "is-right", "is-left"].includes(name)).join(" ")
       + (element.className.includes("corridor-speed-reference") ? " is-reference" : "")
       + (element.className.includes("corridor-speed-area") ? " is-area" : "");
     connector.setAttribute("aria-hidden", "true");
@@ -790,9 +886,9 @@
     if (!map?.project || resizePreview) return;
     const containerWidth=container.clientWidth,containerHeight=container.clientHeight;
     if (!containerWidth || !containerHeight) return;
-    const allEntries = [...speedReferenceMarkers, ...variableSpeedMarkers, ...variableSpeedAreas];
+    const allEntries = [...speedReferenceMarkers, ...variableSpeedMarkers, ...variableSpeedAreas, ...closureMarkers];
     const entries = allEntries.filter(entry => !entry.element.hidden);
-    const horizontal = entries.some(entry => entry.horizontal);
+    const horizontal = entries.some(entry => entry.horizontal) || (focusedCorridor === "I25" && closureMarkers.length > 0);
     const viewportWidth = horizontal ? containerHeight : containerWidth;
     const viewportHeight = horizontal ? containerWidth : containerHeight;
     const road = mapData.lineCoordinates(routeFeature?.geometry).map(coordinate => {
@@ -800,9 +896,10 @@
       return horizontal ? {x:point.y, y:point.x} : point;
     });
     const occupied = speedSignObstacles(horizontal);
+    const controls = closureMarkers.length ? closureControlBoxes(horizontal) : [];
     const measurements=entries.map(entry=>({entry,
-      faceWidth:entry.element.offsetWidth || (entry.element.className.includes('corridor-speed-reference') ? 40 : 54),
-      faceHeight:entry.element.offsetHeight || (entry.element.className.includes('corridor-speed-reference') ? 24 : 26)}));
+      faceWidth:entry.closure ? 82 : entry.element.offsetWidth || (entry.element.className.includes('corridor-speed-reference') ? 40 : 54),
+      faceHeight:entry.closure ? 26 : entry.element.offsetHeight || (entry.element.className.includes('corridor-speed-reference') ? 24 : 26)}));
     for (const entry of allEntries) entry.connector.hidden = entry.element.hidden;
     for (const {entry,faceWidth,faceHeight} of measurements) {
       const {marker, element, side, connector, connectorMarker} = entry;
@@ -814,11 +911,16 @@
         continue;
       }
       const area = element.className.includes("corridor-speed-area");
+      const {closure} = entry;
+      const bothSides = area || closure;
+      const obstacles = closure ? [...occupied, ...controls] : occupied;
       const width = horizontal ? faceHeight : faceWidth, height = horizontal ? faceWidth : faceHeight;
-      const center = Math.max(width / 2 + 8, Math.min(viewportWidth - width / 2 - 8, point.x));
+      const inset = closure ? 13 : 8;
+      const center = Math.max(width / 2 + inset, Math.min(viewportWidth - width / 2 - inset, point.x));
       const crossOffset = center - point.x;
       const roadSegments = [];
-      const left = center - width / 2 - 7, right = center + width / 2 + 7;
+      const clearancePadding = closure ? 13 : 7;
+      const left = center - width / 2 - clearancePadding, right = center + width / 2 + clearancePadding;
       for (let index = 1; index < road.length; index++) {
         const start = road[index - 1], end = road[index];
         if (Math.max(start.x, end.x) < left || Math.min(start.x, end.x) > right) continue;
@@ -831,17 +933,18 @@
         roadSegments.push([{x: start.x + first * (end.x - start.x), y:start.y + first * (end.y - start.y)},
           {x:start.x + last * (end.x - start.x), y:start.y + last * (end.y - start.y)}]);
       }
-      const minimum = height / 2 + (area ? 24 : 2);
-      const candidates = (area ? (point.y < viewportHeight / 2 ? [1, -1] : [-1, 1]) : [side]).flatMap(candidateSide => {
-        const preferred = candidateSide * (height / 2 + (area ? 24 : 8));
-        const edgeOffset = Math.max(height / 2 + 8,
-          Math.min(viewportHeight - height / 2 - 8, point.y + preferred)) - point.y;
+      const minimum = height / 2 + (area ? 24 : closure ? 16 : 2);
+      const spacing = closure ? 14 : 8;
+      const candidates = (bothSides ? (point.y < viewportHeight / 2 ? [1, -1] : [-1, 1]) : [side]).flatMap(candidateSide => {
+        const preferred = candidateSide * (height / 2 + (area ? 24 : closure ? 20 : 8));
+        const edgeOffset = Math.max(height / 2 + inset,
+          Math.min(viewportHeight - height / 2 - inset, point.y + preferred)) - point.y;
         return [preferred, edgeOffset, ...roadSegments.map(([start,end]) => candidateSide < 0
-          ? Math.min(start.y,end.y) - 8 - height / 2 - point.y
-          : Math.max(start.y,end.y) + 8 + height / 2 - point.y), ...occupied.filter(other =>
-          center - width / 2 < other.right + 8 && center + width / 2 > other.left - 8)
-          .map(other => candidateSide < 0 ? other.top - 8 - height / 2 - point.y
-            : other.bottom + 8 + height / 2 - point.y)]
+          ? Math.min(start.y,end.y) - spacing - height / 2 - point.y
+          : Math.max(start.y,end.y) + spacing + height / 2 - point.y), ...obstacles.filter(other =>
+          center - width / 2 < other.right + spacing && center + width / 2 > other.left - spacing)
+          .map(other => candidateSide < 0 ? other.top - spacing - height / 2 - point.y
+            : other.bottom + spacing + height / 2 - point.y)]
           .filter(offset => candidateSide * offset >= minimum);
       }).sort((a,b) => {
         const cramped = offset => (offset < 0 ? point.y + offset : viewportHeight - point.y - offset) < 140;
@@ -851,16 +954,23 @@
       for (const offset of candidates) {
         const bounds = {left:center - width / 2, right:center + width / 2,
           top:point.y + offset - height / 2, bottom:point.y + offset + height / 2};
-        if (bounds.top < 8 || bounds.bottom > viewportHeight - 8) continue;
-        if (occupied.some(other => bounds.left < other.right + 6 && bounds.right > other.left - 6
-          && bounds.top < other.bottom + 6 && bounds.bottom > other.top - 6)) continue;
-        const clearance = {left:bounds.left - 7, right:bounds.right + 7,
-          top:bounds.top - 7, bottom:bounds.bottom + 7};
+        if (bounds.top < inset || bounds.bottom > viewportHeight - inset) continue;
+        const margin = closure ? 13 : 6;
+        if (obstacles.some(other => overlapsBox(bounds, other, margin))) continue;
+        const clearance = {left:bounds.left - clearancePadding, right:bounds.right + clearancePadding,
+          top:bounds.top - clearancePadding, bottom:bounds.bottom + clearancePadding};
         if (roadSegments.some(([start,end]) => segmentCrossesBox(start,end,clearance))) continue;
         chosen = offset;
         break;
       }
       if (chosen === null) {
+        if (closure) {
+          element.classList.add("is-compact");
+          connector.style.visibility = "hidden";
+          marker.setOffset([0,0]);
+          occupied.push({left:point.x-9,right:point.x+9,top:point.y-9,bottom:point.y+9});
+          continue;
+        }
         element.style.visibility = connector.style.visibility = "hidden";
         continue;
       }
@@ -868,6 +978,11 @@
         for (const node of [element, connector]) {
           node.className = node.className.replace(/is-above|is-below/g, chosen < 0 ? "is-above" : "is-below");
         }
+      }
+      if (closure) {
+        element.classList.remove("is-compact");
+        connector.classList.remove("is-above", "is-below", "is-left", "is-right");
+        connector.classList.add(horizontal ? (chosen < 0 ? "is-left" : "is-right") : (chosen < 0 ? "is-above" : "is-below"));
       }
       marker.setOffset(horizontal ? [chosen, crossOffset] : [crossOffset, chosen]);
       connectorMarker.setOffset(horizontal ? [chosen, crossOffset] : [crossOffset, chosen]);
@@ -880,32 +995,64 @@
     }
   }
 
+  function overlapsBox(a, b, margin) {
+    return a.left < b.right + margin && a.right > b.left - margin
+      && a.top < b.bottom + margin && a.bottom > b.top - margin;
+  }
+
+  function closureControlBoxes(horizontal) {
+    const mapBounds = container.getBoundingClientRect?.();
+    if (!mapBounds) return [];
+    return [status, ...Array.from(container.querySelectorAll?.(".maplibregl-ctrl-group, .maplibregl-ctrl-attrib") || [])]
+      .flatMap(node => {
+        const rect = node?.getBoundingClientRect?.();
+        if (!rect?.width || !rect.height) return [];
+        const left = rect.left - mapBounds.left, right = rect.right - mapBounds.left;
+        const top = rect.top - mapBounds.top, bottom = rect.bottom - mapBounds.top;
+        return [horizontal ? {left:top, right:bottom, top:left, bottom:right} : {left, right, top, bottom}];
+      });
+  }
+
   function clearVariableSpeedSigns() {
-    for (const entry of variableSpeedMarkers) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
-    for (const entry of variableSpeedAreas) { entry.marker.remove?.(); entry.connectorMarker.remove?.(); }
+    for (const entry of variableSpeedMarkers) removeSpeedSign(entry);
+    for (const entry of variableSpeedAreas) removeSpeedSign(entry);
     variableSpeedMarkers = [];
     variableSpeedAreas = [];
-    variableSpeedAreaSignature = "";
     variableSpeedSignature = "";
     const legend = document.getElementById("variableLimitLegend");
     if (legend) legend.hidden = true;
   }
 
+  function removeSpeedSign(entry) {
+    entry.marker.remove?.();
+    entry.connectorMarker.remove?.();
+  }
+
+  function speedGroupKey(group) {
+    return [group.direction, group.mileMarker, group.longitude, group.latitude,
+      group.speed, group.reduced, group.error, group.uncertain, group.signs.map(sign => sign.id).sort()];
+  }
+
   function setVariableSpeedSigns(snapshot, confirmed, sharedSummary) {
     if (!renderer?.Marker || !map || !window.VariableSpeedSigns) return;
     const summary = sharedSummary ?? window.VariableSpeedSigns.summary(snapshot, confirmed);
-    const signature = JSON.stringify(summary.locations);
+    const locations = snapshot?.corridor === "I70" ? summary.changed.filter(group => group.speed !== null)
+      .map(group => ({...group, signs:group.signs.filter(sign => sign.differentFromRegular)})) : [];
+    const signature = JSON.stringify(locations);
     if (signature === variableSpeedSignature) return;
     if (variableSpeedPopup) clearPopup();
-    clearVariableSpeedSigns();
     variableSpeedSignature = signature;
-    if (!snapshot || snapshot.corridor !== "I70") return;
     const legend = document.getElementById("variableLimitLegend");
-    const locations = summary.changed
-      .map(group => ({...group, signs:group.signs.filter(sign => sign.differentFromRegular)}));
     if (legend) legend.hidden = locations.length === 0;
-    for (const group of locations) {
-      if (group.speed === null) continue;
+    const retained = new Map(variableSpeedMarkers.map(entry => [entry.key, entry]));
+    variableSpeedMarkers = locations.map(group => {
+      const key = JSON.stringify(speedGroupKey(group));
+      if (retained.has(key)) {
+        const entry = retained.get(key);
+        retained.delete(key);
+        entry.group = group;
+        return entry;
+      }
       const element = document.createElement("button");
       element.type = "button";
       const side = group.direction === "EAST" ? -1 : 1;
@@ -920,13 +1067,14 @@
         element.appendChild(warning);
       }
       element.setAttribute("aria-label", `I-70 ${group.direction.toLowerCase()}bound MM ${group.mileMarker}: ${group.speed === null ? "limit unavailable" : `${group.speed} mph`}${group.uncertain ? ", some sign reports unconfirmed" : ""}`);
+      const entry = {...speedSignMarkers(element, [group.longitude, group.latitude], [0, side * 23]), key, element, side, group};
       element.addEventListener("click", event => {
         event.stopPropagation?.();
-        showVariableSpeedPopup(group);
+        showVariableSpeedPopup(entry.group);
       });
-      const markers = speedSignMarkers(element, [group.longitude, group.latitude], [0, side * 23]);
-      variableSpeedMarkers.push({...markers, element, side, group, mileMarker:group.mileMarker, confirmed:true});
-    }
+      return entry;
+    });
+    for (const entry of retained.values()) removeSpeedSign(entry);
     updateMapMarkerVisibility();
   }
 
@@ -1088,8 +1236,13 @@
       openPopup(coordinates, content, "19rem");
       return;
     }
-    appendPopupText(content, "strong", mapData.incidentType(properties));
+    const reference = incidentAsOf ? new Date(incidentAsOf) : new Date();
+    const scheduled = properties.sourceStartedAt && new Date(properties.sourceStartedAt) > reference;
+    const closure = scheduled ? "" : window.IncidentTypes.closureLabel(properties.closedDirections);
+    const incidentType = mapData.incidentType(properties);
+    appendPopupText(content, "strong", closure || incidentType);
     appendPopupText(content, "span", String(properties.locationLabel || properties.referenceLabel || "Location unavailable"));
+    if (closure && incidentType) appendPopupText(content, "span", `CDOT report: ${incidentType}`);
     const inference = window.IncidentTypes.sunGlareInference(properties);
     if (inference) appendPopupText(content, "span", inference);
     const restriction = window.IncidentTypes.chainLaw(properties);
@@ -1105,7 +1258,7 @@
   }
 
   function showTrafficPopup(event) {
-    if (event?.point && map?.queryRenderedFeatures?.(event.point, { layers: ["corridor-incidents"] })?.length) {
+    if (event?.point && map?.queryRenderedFeatures?.(event.point, { layers: ["corridor-incidents","corridor-closure-line"] })?.length) {
       return;
     }
     const feature = event?.features?.[0];
@@ -1148,6 +1301,7 @@
     activePopup?.remove?.();
     activePopup = undefined;
     variableSpeedPopup = false;
+    closurePopup = false;
   }
 
   function appendFrequencyPopup(content, properties) {
@@ -1188,7 +1342,7 @@
     const ended = properties.archived === true || properties.archived === "true"
       || ["cleared", "closed", "ended", "inactive", "resolved", "cancel"].some(value => status.includes(value));
     const planned = !ended && (status.includes("planned") || status.includes("scheduled"));
-    const now = new Date();
+    const now = incidentAsOf ? new Date(incidentAsOf) : new Date();
     const nextStart = window.IncidentTypes.nextContinuationStart(properties, now);
     const futureStart = !ended && properties.sourceStartedAt && new Date(properties.sourceStartedAt) > now;
     const active = !ended && !futureStart && (properties.active === true || properties.active === "true");
@@ -1292,15 +1446,15 @@
     return corridor === "I25" ? "I-25" : corridor === "I70" ? "I-70" : corridor;
   }
 
-  function mapSubtitle(feature, frequencyView, selectedHours) {
+  function mapSubtitle(feature, frequencyView, selectedHours, asOf) {
     const range = String(feature?.properties?.mileMarkerRange || "").trim();
     const detail = frequencyView
       ? `Recurring slowdowns over ${Number(selectedHours) === 720 ? "30 days" : "7 days"}`
-      : "Current one-mile traffic";
+      : asOf ? "Last completed hour of traffic" : "Current one-mile traffic";
     return range ? `${range} · ${detail}` : detail;
   }
 
-  function setLegendMode(frequencyView) {
+  function setLegendMode(frequencyView, asOf) {
     for (const item of document.querySelectorAll?.('[data-map-legend="current"]') || []) {
       item.hidden = zoneMode || frequencyView;
     }
@@ -1312,7 +1466,7 @@
         ? "Zone colors match graph badges · bubbles show Z number | posted mph, not traffic speed"
         : frequencyView
         ? "Slow hours below 80% of posted speed · black requires near-stops in at least 10% of sampled hours"
-        : "Current traffic · combined directions · one-mile intervals";
+        : `${asOf ? "Hourly traffic" : "Current traffic"} · combined directions · one-mile intervals`;
       if (!zoneMode) legendNote.textContent += " · limits in mph; ref = configured limit";
     }
   }
@@ -1322,8 +1476,10 @@
     const visibleMessage = basemapUnavailable
       ? `${basemap.label} tiles could not load. Reload to retry. · ${message}`
       : message;
+    if (status.textContent === visibleMessage) return false;
     status.textContent = visibleMessage;
     status.title = visibleMessage;
+    return true;
   }
 
   function beginResize() {

@@ -77,6 +77,12 @@ function corridorMap(rendererLoader, windowOverrides = {}) {
         ? [get('frequencyLegend')]
         : selector.includes('current') ? [get('currentLegend')] : [],
       createElement: tagName => ({ tagName, textContent: '', className: '', hidden: false, style: {setProperty(key,value){this[key]=value;}}, attributes: {}, children: [], dataset: {}, events: {},
+        get classList() {
+          const entries = new Set(this.className.split(/\s+/).filter(Boolean));
+          const set = () => { this.className = [...entries].join(' '); };
+          return { add: (...names) => { names.forEach(name => entries.add(name)); set(); },
+            remove: (...names) => { names.forEach(name => entries.delete(name)); set(); } };
+        },
         appendChild(child) { this.children.push(child); },
         setAttribute(key, value) { this.attributes[key] = value; },
         addEventListener(name, callback) { this.events[name] = callback; } }),
