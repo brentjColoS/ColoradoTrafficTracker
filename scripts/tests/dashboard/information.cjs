@@ -578,7 +578,7 @@ test('all dashboard pages use fresh consistent release keys for existing applica
     'dashboard-window-summary.js': 'closure-status-1',
     'dashboard.css': 'closure-status-1',
     'dashboard.js': 'closure-status-1',
-    'dashboard-holidays-loader.js': 'holiday-effects-1',
+    'dashboard-holidays-loader.js': 'holiday-toggle-1',
     'dashboard-incident-table.js': 'closure-status-1',
     'data-hero-map.js': 'plain-tooltips-1',
     'flow-diagram.css': 'motion-choice-1',
