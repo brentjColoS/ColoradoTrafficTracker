@@ -125,6 +125,13 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-api(?=\/|$)/, '/dashboard-api')
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
+  if (applicationPath === '/dashboard/winter-watch.html') {
+    const {createPage} = require('./winter-watch-preview.cjs');
+    const page = await createPage({dashboardHref: './'});
+    response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
+    response.end(page);
+    return;
+  }
   const requestedScenario = url.searchParams.get('fixture')
     || new URL(request.headers.referer || url, url).searchParams.get('fixture');
   const scenario = fixtureScenarios.find(name => name === requestedScenario) || 'live';
