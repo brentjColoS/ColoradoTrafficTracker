@@ -95,8 +95,11 @@ const pageTemplate = `<!doctype html>
 .source-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--forest-soft); }
 .source-dot.degraded { background: var(--gold-data); }
 .selection { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-muted); min-height: 83px; }
+.selection[data-selected="true"] { border-color: var(--incident-weather); }
 .selection strong { display: block; font-size: 16px; margin: 4px 0; }
 .selection .eyebrow { color: var(--incident-weather); }
+.selection .plow-report-name, .sighting[data-selected="true"] .plow-report-name,
+.report-row[data-selected="true"] .plow-report-name { color: var(--incident-weather); }
 .details { font: 12px/1.6 var(--font-mono); color: var(--muted); }
 .map-wrap { display: grid; min-width: 0; grid-template-rows: auto minmax(365px, 1fr) auto; }
 .map-wrap header { flex-wrap: wrap; gap: 6px 12px; min-height: 42px; }
@@ -126,6 +129,34 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .travel-arrow-face { fill: var(--travel-accent); stroke: var(--travel-keyline); stroke-width: 1.8; stroke-linejoin: round; }
 .plow-marker:not([data-heading=true]) .travel-bearing { display: none; }
 .travel-arrow-swatch { display: inline-block; width: 17px; height: 17px; vertical-align: middle; }
+.plow-name-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.plow-name-tag {
+  position: absolute; inset: 0 auto auto 0; z-index: 1; overflow: hidden; width: max-content;
+  visibility: hidden; border-radius: 5px; --tag-in-x: 0%; --tag-in-y: 0%;
+}
+.plow-name-leader {
+  position: absolute; top: -.75px; left: 0; height: 1.5px; transform-origin: left center;
+  background: var(--gold-data); box-shadow: 0 0 0 1px var(--panel);
+  opacity: 0; transition: opacity .18s ease;
+}
+.plow-name-tag[data-placed="true"][data-open="true"] + .plow-name-leader { opacity: 1; }
+.plow-name-tag[data-placed="true"] { visibility: visible; }
+.plow-name-tag[data-side="above"] { --tag-in-y: 100%; }
+.plow-name-tag[data-side="below"] { --tag-in-y: -100%; }
+.plow-name-tag[data-side="left"] { --tag-in-x: 100%; }
+.plow-name-tag[data-side="right"] { --tag-in-x: -100%; }
+.plow-name-label {
+  display: block; padding: 4px 8px; border: 1px solid var(--gold-data); border-radius: 5px;
+  background: var(--panel); color: var(--ink); white-space: nowrap; font: 700 11px/1.25 var(--font-mono);
+  transform: translate(var(--tag-in-x), var(--tag-in-y)); opacity: 0;
+}
+.plow-name-tag[data-placed="true"] .plow-name-label {
+  transition: transform .24s cubic-bezier(.22,.7,.26,1), opacity .18s ease;
+}
+.plow-name-tag[data-open="true"] .plow-name-label { transform: translate(0, 0); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .plow-name-tag[data-placed="true"] .plow-name-label, .plow-name-leader { transition: none; }
+}
 .sightings { display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)); align-items: center; overflow: hidden; margin-bottom: 7px; }
 .sightings h2 { padding: 10px 14px; font-size: var(--read-heading); }
 .sightings .eyebrow { font-size: 11px; }
@@ -206,7 +237,7 @@ __DASHBOARD_HEADER__
           <div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div>
         </div>
       </header>
-      <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
+      <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
       <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span><svg class="travel-arrow-swatch" viewBox="0 0 20 20" aria-hidden="true"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg> Direction of travel</span></footer>
     </div>
   </section>
@@ -271,12 +302,12 @@ async function createPage() {
 async function browserApp(renderer, model) {
   const $ = id => document.getElementById(id);
   const initialReports = [
-    {id:"demo-1",route:"I25",fraction:.20,direction:"SB",speed:32},
+    {id:"demo-1",route:"I25",fraction:.20,direction:"SB",speed:32,name:"Fresh Plowder"},
     {id:"demo-2",route:"I25",fraction:.46,direction:"NB",speed:25},
     {id:"demo-3",route:"I25",fraction:.78,direction:"NB",speed:0},
-    {id:"demo-4",route:"I70",fraction:.12,direction:"EB",speed:31},
-    {id:"demo-5",route:"I70",fraction:.27,direction:"WB",speed:22},
-    {id:"demo-6",route:"I70",fraction:.45,direction:"EB",speed:27},
+    {id:"demo-4",route:"I70",fraction:.12,direction:"EB",speed:31,name:"Darth Blader"},
+    {id:"demo-5",route:"I70",fraction:.27,direction:"WB",speed:22,name:"Eisenplower"},
+    {id:"demo-6",route:"I70",fraction:.45,direction:"EB",speed:27,name:"Snowtorious B.I.G."},
     {id:"demo-7",route:"I70",fraction:.68,direction:"WB",speed:19},
     {id:"demo-8",route:"I70",fraction:.83,direction:"Unknown",speed:null}
   ];
@@ -290,6 +321,8 @@ async function browserApp(renderer, model) {
   let transition = null, animationFrame = 0, resumeOnVisible = false;
   const routes = {}, measuredRoutes = {}, markers = new Map();
   const markerPoses = new WeakMap();
+  const nameTags = new Map();
+  let namesUntil = 0, nameMapLayout;
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const sharedMapStyle = window.CorridorMapStyle.create({emptyCollection:empty, usgsBasemap:{
@@ -309,6 +342,11 @@ async function browserApp(renderer, model) {
   const activeRoutes = () => currentView().codes;
   const visible = () => currentView().shown;
   const displaySpeed = value => value == null ? "Speed unknown" : value + " mph";
+  function reportTitle(report, fallback) {
+    if (!report.name) return fallback;
+    const name = report.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return '<span class="plow-report-name">' + name + '</span>';
+  }
   const value = number => number == null ? "–" : number;
   const observationLabel = () => "Demo report " + (step + 1);
   const stat = (name, count) => '<div><strong>'+value(count)+'</strong><span>'+name+'</span></div>';
@@ -323,7 +361,7 @@ async function browserApp(renderer, model) {
     // Show reports from both corridors before adding a third sample.
     const sample = view.byRoute.map(route=>view.items.find(p=>p.route===route.code)).filter(Boolean);
     const sightings = [...sample,...view.items.filter(p=>!sample.includes(p))].slice(0,3);
-    $("sightings").innerHTML='<h2>Recent sightings<br><span class="eyebrow">Illustrative sample</span></h2>'+sightings.map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'">'+icon+'<span><strong>'+routeName(p.route)+' '+p.direction+'</strong><small>'+displaySpeed(p.speed)+' · Demo</small></span></button>').join("")+(sightings.length?"":'<div class="sighting">No recent usable fixture reports</div>');
+    $("sightings").innerHTML='<h2>Recent sightings<br><span class="eyebrow">Illustrative sample</span></h2>'+sightings.map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'" aria-pressed="'+(p.id===selected)+'">'+icon+'<span><strong>'+reportTitle(p, routeName(p.route)+' '+p.direction)+'</strong><small>'+displaySpeed(p.speed)+' · Demo</small></span></button>').join("")+(sightings.length?"":'<div class="sighting">No recent usable fixture reports</div>');
   }
   function renderFocused(view) {
     const focus=view.focus, titles=model.directionNames;
@@ -336,7 +374,7 @@ async function browserApp(renderer, model) {
       '<button type="button" class="direction-card" data-direction-filter="'+d.direction+'" aria-pressed="'+(view.filter===d.direction)+'"><div class="stat-head"><span>'+directionBadge(d.direction)+d.name+'</span><strong>'+value(d.count)+'</strong></div>'+bar(d.count,focus.count)+'<div class="details"><span><strong>'+value(d.moving)+'</strong> moving · <strong>'+value(d.stationary)+'</strong> stopped</span><span><strong>'+value(d.meanSpeed)+'</strong>'+(d.meanSpeed==null?'':' mph')+' mean</span></div><div class="details"><span>'+value(d.unknownSpeed)+' unknown speed</span></div></button>').join("")+'</div><p>Choose a direction to filter the map and report list. The summary above stays corridor-wide.</p>';
     $("roster-title").textContent=focus.name+" · Current reported plows";
     $("roster-count").textContent=view.known?view.shown.length+" of "+focus.count+" reports · "+(view.filter==="all"?"All directions":titles[view.filter]):"Current reports unavailable";
-    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>Report '+(reports.indexOf(p)+1)+' · Locate on map</button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel()+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports; expired positions are not shown.")+'</td></tr>';
+    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><span>'+reportTitle(p, 'Report '+(reports.indexOf(p)+1))+' · Locate on map</span></button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel()+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports; expired positions are not shown.")+'</td></tr>';
   }
   function renderReplayState() {
     const fresh = scenario === "fresh";
@@ -361,7 +399,7 @@ async function browserApp(renderer, model) {
     $("advance").disabled = $("refreshButton").disabled = !mapReady || !fresh || replayFinished;
     $("map-note-title").textContent = mapFailed ? "Map unavailable" : "Demo replay";
     $("map-note-detail").textContent = mapFailed ? "The fixture statistics and sightings remain usable." :
-      !fresh ? age : "Simulated positions · " + (mapReady ? age + " · " + replayRate + "×" : "Loading map");
+      !fresh ? age : "Demo positions and names · " + (mapReady ? age + " · " + replayRate + "×" : "Loading map");
   }
   function render() {
     const active=document.activeElement, priorId=active?.dataset.id, priorDirection=active?.dataset.directionFilter;
@@ -380,7 +418,16 @@ async function browserApp(renderer, model) {
     $("map-title").textContent=(corridor==="both"?"I-25 & I-70":routeName(corridor))+" · Winter operations";
     $("map-subtitle").textContent=focus?(view.filter==="all"?"All directions":model.directionNames[view.filter])+" · "+(known?items.length+" fixture reports":"Reports unavailable")+" · Illustrative traffic":"Actual tracked route geometry · Illustrative traffic and snowplows";
     const picked=items.find(p=>p.id===selected);
-    $("selection").innerHTML=picked?'<div class="eyebrow">Selected report · Fixture only</div><strong>'+routeName(picked.route)+' · '+model.directionNames[picked.direction]+'</strong><div class="details">'+displaySpeed(picked.speed)+(picked.speed==null?'':' · '+model.motion(picked))+'</div>':'<div class="eyebrow">Selected report</div><strong>'+(known?(items.length?"Select a plow":"No reported plows"):"Current reports unavailable")+'</strong><div class="details">'+(known?(items.length?"Choose an icon on the map or a report below.":"No reports in this view."):"No expired or invented positions are shown.")+'</div>';
+    const selection = $("selection");
+    selection.dataset.selected = String(Boolean(picked));
+    if (picked) {
+      const route = routeName(picked.route) + " · " + model.directionNames[picked.direction];
+      const details = [picked.name && route, displaySpeed(picked.speed), picked.speed != null && model.motion(picked)];
+      selection.innerHTML = '<div class="eyebrow">Selected report · Fixture only</div><strong>' + reportTitle(picked, route) +
+        '</strong><div class="details">' + details.filter(Boolean).join(" · ") + '</div>';
+    } else {
+      selection.innerHTML='<div class="eyebrow">Selected report</div><strong>'+(known?(items.length?"Select a plow":"No reported plows"):"Current reports unavailable")+'</strong><div class="details">'+(known?(items.length?"Choose an icon on the map or a report below.":"No reports in this view."):"No expired or invented positions are shown.")+'</div>';
+    }
     document.querySelectorAll("[data-corridor-focus]").forEach(b=>{
       const active=b.dataset.corridorFocus===(corridor==="both"?"ALL":corridor);
       b.setAttribute("aria-pressed",String(active));b.classList.toggle("active",active);
@@ -436,12 +483,116 @@ async function browserApp(renderer, model) {
     }
     markerPoses.set(marker, { distance, bearing, screenHeading, time: now });
   }
+  function createNameTag(report, markerElement) {
+    const element = document.createElement("div");
+    element.className = "plow-name-tag";
+    element.dataset.plowId = report.id;
+    const label = document.createElement("span");
+    label.className = "plow-name-label";
+    label.textContent = report.name;
+    element.append(label);
+    const leader = document.createElement("div");
+    leader.className = "plow-name-leader";
+    $("plow-names").append(element, leader);
+    const tag = {
+      element, leader, markerHalfWidth: markerElement.offsetWidth / 2,
+      size: { width: element.offsetWidth, height: element.offsetHeight }, closingUntil: 0
+    };
+    const listen = (event, state, value) => markerElement.addEventListener(event, () => {
+      tag[state] = value;
+      layoutNameTags();
+    });
+    listen("pointerenter", "hovered", true);
+    listen("pointerleave", "hovered", false);
+    listen("focus", "focused", true);
+    listen("blur", "focused", false);
+    label.addEventListener("transitionend", event => {
+      if (event.propertyName !== "transform" || tag.wanted) return;
+      tag.closingUntil = 0;
+      layoutNameTags();
+    });
+    nameTags.set(report.id, tag);
+  }
+  function measureNameMap() {
+    const layer = $("plow-names");
+    const viewport = { width: layer.clientWidth, height: layer.clientHeight };
+    const origin = layer.getBoundingClientRect();
+    const controls = [$('map-note'), ...$("map").querySelectorAll(".maplibregl-ctrl")];
+    const obstacles = controls.filter(control => control.getClientRects().length).map(control => {
+      const rect = control.getBoundingClientRect();
+      return { left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top };
+    });
+    const roads = activeRoutes().map(code => measuredRoutes[code].coordinates.map(point => map.project(point)));
+    return { viewport, obstacles, crossesRoad: model.roadCollision(roads, viewport) };
+  }
+  function hideNameTag(tag) {
+    if (!tag.placement) return;
+    tag.element.dataset.placed = "false";
+    tag.element.dataset.open = "false";
+    tag.placement = null;
+  }
+  function positionNameLeader(tag, center, { left, right, top, bottom, side }) {
+    const edgeX = side === "left" ? right : side === "right" ? left : Math.max(left + 6, Math.min(center.x, right - 6));
+    const edgeY = side === "above" ? bottom : side === "below" ? top : Math.max(top + 6, Math.min(center.y, bottom - 6));
+    const dx = edgeX - center.x, dy = edgeY - center.y;
+    const markerEdge = tag.markerHalfWidth / Math.max(Math.abs(dx), Math.abs(dy));
+    const x = center.x + dx * markerEdge, y = center.y + dy * markerEdge;
+    tag.leader.style.width = Math.hypot(dx, dy) * (1 - markerEdge) + "px";
+    tag.leader.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dy, dx)}rad)`;
+  }
+  function layoutNameTags(now = performance.now()) {
+    if (!mapReady) return;
+    const active = [];
+    for (const [id, tag] of nameTags) {
+      const wanted = now < namesUntil || tag.hovered || tag.focused;
+      if (!wanted && tag.wanted && tag.placement && !reduceMotion.matches) tag.closingUntil = now + 260;
+      if (wanted) tag.closingUntil = 0;
+      tag.wanted = Boolean(wanted);
+      if (wanted || now < tag.closingUntil) active.push([id, tag]);
+      else hideNameTag(tag);
+    }
+    if (!active.length) return;
+    nameMapLayout ??= measureNameMap();
+    const { viewport, obstacles, crossesRoad } = nameMapLayout;
+    const blocked = [...obstacles];
+    const centers = new Map();
+    for (const [id, marker] of markers) {
+      const { x, y } = map.project(marker.getLngLat());
+      centers.set(id, { x, y });
+      blocked.push({ left: x - 26, right: x + 26, top: y - 26, bottom: y + 26 });
+    }
+    active.sort(([, a], [, b]) => Number(Boolean(b.hovered || b.focused)) - Number(Boolean(a.hovered || a.focused)));
+    for (const [id, tag] of active) {
+      const center = centers.get(id);
+      const next = model.placeNameTag(center, tag.size, viewport, blocked, crossesRoad, tag.placement);
+      if (!next) {
+        hideNameTag(tag);
+        continue;
+      }
+      blocked.push(next);
+      const previous = tag.placement;
+      if (previous?.left !== next.left || previous?.top !== next.top) {
+        tag.element.style.transform = `translate3d(${next.left}px, ${next.top}px, 0)`;
+      }
+      positionNameLeader(tag, center, next);
+      if (previous?.side !== next.side) tag.element.dataset.side = next.side;
+      if (!previous) {
+        // Resolve the new side's clipped position before enabling the transition.
+        void tag.element.offsetWidth;
+        tag.element.dataset.placed = "true";
+      }
+      tag.placement = next;
+      const open = String(tag.wanted);
+      if (tag.element.dataset.open !== open) tag.element.dataset.open = open;
+    }
+  }
   function paintPositions(now = performance.now()) {
     const progress = progressAt(now);
     for (const report of reports) {
       const marker = markers.get(report.id);
       if (marker) placeMarker(marker, report, progress, now);
     }
+    layoutNameTags(now);
   }
   function syncMarkers() {
     if (!mapReady) return;
@@ -451,6 +602,10 @@ async function browserApp(renderer, model) {
       if (shown.has(id)) continue;
       marker.remove();
       markers.delete(id);
+      const tag = nameTags.get(id);
+      tag?.element.remove();
+      tag?.leader.remove();
+      nameTags.delete(id);
     }
     const now = performance.now();
     const progress = progressAt(now);
@@ -468,12 +623,16 @@ async function browserApp(renderer, model) {
         placeMarker(marker, report, progress, now);
         marker.addTo(map);
         markers.set(report.id, marker);
+        if (report.name) createNameTag(report, element);
       } else {
         placeMarker(marker, report, progress, now);
       }
-      marker.getElement().setAttribute("aria-label", routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) + " simulated plow");
+      const name = report.name ? report.name + ", " : "";
+      marker.getElement().setAttribute("aria-label", name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) + " simulated plow");
       markSelected(marker, report.id);
     }
+    nameMapLayout = undefined;
+    layoutNameTags(now);
   }
   function frame(now) {
     animationFrame = 0;
@@ -626,11 +785,25 @@ async function browserApp(renderer, model) {
     map.addControl(new renderer.NavigationControl({showCompass:false}),"top-right");
     map.once("load", () => {
       mapReady = true;
+      namesUntil = performance.now() + 30000;
       resetReports();
       applyTheme(document.documentElement.dataset.theme);
-      applyMap(true);
       renderReplayState();
+      applyMap(true);
       scheduleReplay(1200);
+      setTimeout(() => {
+        namesUntil = 0;
+        layoutNameTags();
+      }, 30000);
+      document.fonts.ready.then(() => {
+        for (const tag of nameTags.values()) tag.size = { width: tag.element.offsetWidth, height: tag.element.offsetHeight };
+        nameMapLayout = undefined;
+        layoutNameTags();
+      });
+    });
+    for (const event of ["move", "resize"]) map.on(event, () => {
+      nameMapLayout = undefined;
+      layoutNameTags();
     });
     map.on("rotate", () => paintPositions());
   } catch {

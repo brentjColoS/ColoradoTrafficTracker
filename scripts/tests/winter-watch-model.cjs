@@ -46,6 +46,78 @@ function createWinterWatchModel() {
     return previous + delta * mix;
   }
 
+  function segmentIntersects(rect, { a, b }) {
+    let first = 0, last = 1;
+    for (const [origin, delta, min, max] of [
+      [a.x, b.x - a.x, rect.left, rect.right], [a.y, b.y - a.y, rect.top, rect.bottom]
+    ]) {
+      if (delta === 0) {
+        if (origin < min || origin > max) return false;
+        continue;
+      }
+      const near = (min - origin) / delta, far = (max - origin) / delta;
+      first = Math.max(first, Math.min(near, far));
+      last = Math.min(last, Math.max(near, far));
+      if (first > last) return false;
+    }
+    return true;
+  }
+
+  function roadCollision(lines, { width, height }, clearance = 9) {
+    const cellSize = 64, cells = new Map();
+    const columns = Math.ceil(width / cellSize), rows = Math.ceil(height / cellSize);
+    function* cellsFor(rect) {
+      const [left, top, right, bottom] = [rect.left, rect.top, rect.right, rect.bottom].map(n => Math.floor(n / cellSize));
+      for (let y = Math.max(0, top); y <= Math.min(rows - 1, bottom); y++) {
+        for (let x = Math.max(0, left); x <= Math.min(columns - 1, right); x++) yield y * columns + x;
+      }
+    }
+    for (const line of lines) {
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i];
+        if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) continue;
+        const segment = { a, b };
+        const rect = { left: Math.min(a.x, b.x) - clearance, right: Math.max(a.x, b.x) + clearance,
+          top: Math.min(a.y, b.y) - clearance, bottom: Math.max(a.y, b.y) + clearance };
+        for (const cell of cellsFor(rect)) {
+          if (!cells.has(cell)) cells.set(cell, []);
+          cells.get(cell).push(segment);
+        }
+      }
+    }
+    return rect => {
+      const expanded = { left: rect.left - clearance, right: rect.right + clearance, top: rect.top - clearance, bottom: rect.bottom + clearance };
+      for (const cell of cellsFor(expanded)) {
+        if (cells.get(cell)?.some(segment => segmentIntersects(expanded, segment))) return true;
+      }
+      return false;
+    };
+  }
+
+  function placeNameTag(anchor, size, viewport, obstacles, crossesRoad, previous) {
+    const { x, y } = anchor, { width, height } = size;
+    if (x < 0 || y < 0 || x > viewport.width || y > viewport.height) return null;
+    const candidates = [];
+    if (previous) candidates.push(previous);
+    for (const gap of [31, 48, 66]) {
+      for (const shift of [0, -22, 22, -42, 42]) {
+        for (const side of ["above", "below", "right", "left"]) candidates.push({ side, gap, shift });
+      }
+    }
+    for (const { side, gap, shift } of candidates) {
+      const horizontal = side === "left" || side === "right";
+      const left = horizontal ? x + (side === "right" ? gap : -gap - width) : x - width / 2 + shift;
+      const top = horizontal ? y - height / 2 + shift : y + (side === "below" ? gap : -gap - height);
+      const rect = { left, top, right: left + width, bottom: top + height };
+      const pad = 5;
+      if (left < pad || top < pad || rect.right > viewport.width - pad || rect.bottom > viewport.height - pad) continue;
+      if (obstacles.some(obstacle => left < obstacle.right + pad && rect.right > obstacle.left - pad &&
+          top < obstacle.bottom + pad && rect.bottom > obstacle.top - pad)) continue;
+      if (!crossesRoad(rect)) return { ...rect, side, gap, shift };
+    }
+    return null;
+  }
+
   function summarize(reports, known) {
     const speeds = reports.filter(report => report.speed != null).map(report => report.speed);
     return {
@@ -79,7 +151,7 @@ function createWinterWatchModel() {
     };
   }
 
-  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, smoothBearing };
+  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, smoothBearing, roadCollision, placeNameTag };
 }
 
 module.exports = { createWinterWatchModel };

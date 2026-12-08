@@ -107,3 +107,26 @@ test("The heading eases through north without turning the long way around", () =
   assert.ok(Math.abs(settled - 181) < .001);
   assert.equal(model.smoothBearing(90, null, 16), null);
 });
+
+test("Name tags find space off the road and outside nearby markers and labels", () => {
+  const viewport = { width: 400, height: 240 };
+  const crossesRoad = model.roadCollision([[{ x: 0, y: 120 }, { x: 400, y: 120 }]], viewport);
+  const blocked = [
+    { left: 174, top: 94, right: 226, bottom: 146 },
+    { left: 120, top: 57, right: 280, bottom: 89 }
+  ];
+  const anchor = { x: 200, y: 120 }, size = { width: 110, height: 24 };
+  const previous = { side: "right", gap: 31, shift: 0 };
+  const tag = model.placeNameTag(anchor, size, viewport, blocked, crossesRoad, previous);
+  assert.equal(tag.side, "below");
+  assert.equal(crossesRoad(tag), false);
+  assert.ok(tag.top >= blocked[0].bottom + 5);
+  assert.equal(model.placeNameTag(anchor, size, viewport, [{ left: 0, top: 0, right: 400, bottom: 240 }], crossesRoad), null);
+});
+
+test("Road collision uses the segment rather than its diagonal bounding box", () => {
+  const viewport = { width: 140, height: 140 };
+  const crossesRoad = model.roadCollision([[{ x: 0, y: 0 }, { x: 140, y: 140 }]], viewport);
+  assert.equal(crossesRoad({ left: 61, top: 59, right: 80, bottom: 88 }), true);
+  assert.equal(crossesRoad({ left: 11, top: 100, right: 40, bottom: 130 }), false);
+});
