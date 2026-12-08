@@ -17,6 +17,8 @@ set -eu
 printf '%s\n' "$*" >> "$TEST_ROOT/git.log"
 if [[ "$*" == *" archive "* ]]; then
   tar -c -C "$TEST_ROOT/source" .
+elif [[ "$*" == *" cat-file "* ]]; then
+  [[ -f "$TEST_ROOT/source/scripts/prepare-winter-watch-sidecar.cjs" ]]
 else
   printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
 fi
@@ -43,7 +45,13 @@ case "${1:-} ${2:-}" in
       grep -Fq '/dashboard-old-api/' "$context/api-service/src/main/resources/static/dashboard/dashboard.js"
       variant=old
     else variant=experimental; fi
-    sha="${image##*:}";sha="${sha%-sidecar1}"
+    preview="$context/api-service/src/main/resources/static/dashboard/winter-watch/index.html"
+    if [[ "$image" == *-sidecar2 ]]; then
+      grep -Fq 'winter-watch-geometry' "$preview"
+    else
+      [[ ! -e "$preview" ]]
+    fi
+    sha="${image##*:}";sha="${sha%-sidecar*}"
     printf '%s|%s\n' "$sha" "$variant" > "$TEST_ROOT/image"
     printf '%s\n' "$context" > "$TEST_ROOT/build-context"
     ;;
@@ -60,7 +68,11 @@ cat > "$test_root/bin/curl" <<'EOF'
 set -eu
 printf '%s\n' "$*" >> "$TEST_ROOT/curl.log"
 if [[ "$*" == --version ]]; then exit 0; fi
-[[ "${TEST_CURL_FAILURE:-false}" != true ]]
+[[ "${TEST_CURL_FAILURE:-false}" != true ]] || exit 1
+if [[ "$*" == *'/dashboard/winter-watch/' ]]; then
+  [[ "${TEST_WINTER_FAILURE:-false}" != true ]] || exit 1
+  printf '<script id="winter-watch-geometry"></script>\n'
+fi
 EOF
 chmod +x "$test_root/bin/"*
 cat > "$test_root/bin/python" <<'EOF'
@@ -181,4 +193,23 @@ for variant in old experimental; do
   if grep -Eq 'TOMTOM_|CDOT_|ingest-service:|^  db:|^  routes-service:' "$file"; then exit 1; fi
 done
 if grep -Fq 'must-not-be-rendered' "$test_root/docker.log"; then exit 1; fi
+
+mkdir -p "$test_root/source/scripts"
+cat > "$test_root/source/scripts/prepare-winter-watch-sidecar.cjs" <<'EOF'
+const fs = require('node:fs');
+const path = require('node:path');
+fs.mkdirSync(path.dirname(process.argv[2]), {recursive: true});
+fs.writeFileSync(process.argv[2], '<script id="winter-watch-geometry"></script>');
+EOF
+rm -f "$test_root/image"
+"$script" old build
+rm -f "$test_root/image"
+"$script" experimental build
+"$script" experimental verify "$test_root/sidecar.env"
+grep -Fq '/dashboard/winter-watch/' "$test_root/curl.log"
+before="$(wc -l < "$test_root/docker.log")"
+TEST_RUNNING_ID=previous-container TEST_PREVIOUS_IMAGE=preserved-previous-image TEST_WINTER_FAILURE=true \
+  expect_failure "$script" experimental start "$test_root/sidecar.env"
+grep -Fq 'restoring its previous image' "$test_root/failure.log"
+[[ "$(tail -n +"$((before+1))" "$test_root/docker.log" | grep -Fc ' up -d ')" == 2 ]]
 printf '[test-dashboard-sidecar] ok\n'

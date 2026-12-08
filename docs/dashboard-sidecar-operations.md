@@ -37,9 +37,16 @@ original HTML/script asset prefixes and API request prefix. Road-sign image byte
 CSS, backend source and retained data remain unchanged. The resulting public API
 prefix is `/dashboard-old-api/`; Caddy forwards it to `/dashboard-api/` internally.
 
-The `sidecar1` tag suffix identifies this adaptation recipe. Bump that suffix
-deliberately if the build recipe changes. Build preserves an already matching
-image instead of replacing its tag. Keep previous images available for rollback.
+The `sidecar1` tag suffix identifies the original adaptation recipe. Experimental
+revisions containing `scripts/prepare-winter-watch-sidecar.cjs` use `sidecar2`.
+The build runs this script from the selected Git archive using the repository's
+Node version on the build machine. It writes the synthetic fixture into the
+experimental image at `/dashboard/winter-watch/index.html`. Spring forwards the
+directory URL when this asset is packaged, so the existing proxy exposes
+`/dashboard-experimental/winter-watch/`. The page uses the shared static assets
+and makes no traffic API requests. Activation verifies the fixture route and
+uses the existing image rollback on failure. Previous revisions retain their
+original image names, and activation only needs the built image.
 
 ## Database access and private configuration
 
@@ -85,8 +92,8 @@ can roll back. Both settings are specific to the preview: use
 
 ## Build and lifecycle
 
-From the primary checkout, build does not require private environment files and
-does not start anything:
+Building the preserved revisions requires no private environment file and does
+not start a container:
 
 ```bash
 ./scripts/dashboard-sidecar.sh old build
@@ -134,14 +141,19 @@ not wrap it in another automatic `start previous-SHA` recovery loop. The command
 returns failure even when its one restoration succeeds; inspect that result
 before making another activation attempt.
 
-For development, supply the same explicit ref to build and start:
+For a reviewed development release, use the helper from a separate checkout
+of that experimental revision. The helper in the production checkout may use
+an earlier build recipe. Keep the primary checkout on `main` and pass the
+existing private environment file by absolute path. Use the same full source
+SHA for build, preflight, and start.
 
 ```bash
-./scripts/dashboard-sidecar.sh experimental build .env.experimental origin/experiment/dashboard-reconstruction
-./scripts/dashboard-sidecar.sh experimental start .env.experimental origin/experiment/dashboard-reconstruction
+./scripts/dashboard-sidecar.sh experimental build /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
+./scripts/dashboard-sidecar.sh experimental preflight /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
+./scripts/dashboard-sidecar.sh experimental start /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
 ```
 
-Resolve and record a full SHA before using a moving branch for a review release.
+Set `reviewed_sha` to the recorded full SHA of the reviewed candidate.
 When there are no preview-only topics, reconcile the experimental branch to
 accepted `main` through a PR and verify the trees differ only by the experimental
 delivery marker. Keep deployment differences in this reader's configuration;

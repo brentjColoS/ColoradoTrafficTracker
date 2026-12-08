@@ -7,8 +7,10 @@ test('Winter Watch connects names to plows and highlights the selected report', 
       applicationReads.push(request.url());
     }
   });
-  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch.html`);
+  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch/`);
   await expect(page.getByRole('heading', {name: 'Winter Watch', exact: true})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Colorado Traffic Tracker dashboard', exact: true}))
+    .toHaveAttribute('href', '../');
   await expect(page.locator('.plow-marker')).toHaveCount(8);
   await page.getByRole('button', {name: 'Pause replay', exact: true}).click();
 
