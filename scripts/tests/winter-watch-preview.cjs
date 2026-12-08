@@ -22,7 +22,7 @@ const assets = new Map([
     ["/" + renderer + name, [staticRoot + renderer + name, name.endsWith(".css") ? "text/css" : "text/javascript"]])
 ]);
 
-const pageTemplate = `<!doctype html>
+const pageTemplate = assetHref => `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,13 +32,13 @@ const pageTemplate = `<!doctype html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${renderer}maplibre-gl.css">
-<link rel="stylesheet" href="dashboard.css">
-<link rel="stylesheet" href="readability.css">
-<script src="browser-theme.js" defer></script>
-<script src="incident-types.js" defer></script>
-<script src="corridor-map-data.js" defer></script>
-<script src="corridor-map-style.js" defer></script>
+<link rel="stylesheet" href="${assetHref}${renderer}maplibre-gl.css">
+<link rel="stylesheet" href="${assetHref}dashboard.css">
+<link rel="stylesheet" href="${assetHref}readability.css">
+<script src="${assetHref}browser-theme.js" defer></script>
+<script src="${assetHref}incident-types.js" defer></script>
+<script src="${assetHref}corridor-map-data.js" defer></script>
+<script src="${assetHref}corridor-map-style.js" defer></script>
 <style>
 .winter-mode {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
@@ -247,14 +247,14 @@ __DASHBOARD_HEADER__
     </article>
   </section>
   <section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
-  <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Local visual experiment · no provider calls or database · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>
+  <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M3.5 12.5 10 5.5l6.5 7-6.5-2.4Z"/></symbol></svg>
 <!-- Snow Plow Truck by SVG Repo (CC0), adapted only to use currentColor.
      https://www.svgrepo.com/svg/490222/snow-plow-truck -->
 <svg class="icon-sprite" aria-hidden="true"><symbol id="snowplow" viewBox="0 0 50 50"><path fill="currentColor" d="M23.8125 5C22.863281 5 22.058594 5.664063 21.875 6.59375L21.375 9L14.46875 9C11.996094 9 9.882813 10.835938 9.53125 13.28125L8.125 23.09375C6.34375 23.496094 5 25.097656 5 27L5 30L10 30L10 28C10 27.449219 10.449219 27 11 27L15 27C15.550781 27 16 27.449219 16 28L16 30L34 30L34 28C34 27.449219 34.449219 27 35 27L39 27C39.550781 27 40 27.449219 40 28L40 30L45 30L45 27C45 25.097656 43.65625 23.496094 41.875 23.09375L40.46875 13.28125C40.117188 10.832031 38.003906 9 35.53125 9L28.625 9L28.15625 6.59375C27.96875 5.664063 27.136719 5 26.1875 5 Z M 14.46875 11L35.53125 11C37.011719 11 38.289063 12.09375 38.5 13.5625L39.40625 20L10.59375 20L11.5 13.5625C11.710938 12.09375 12.984375 11 14.46875 11 Z M 7 14C5.898438 14 5 14.898438 5 16L5 20C5 20.773438 5.449219 21.449219 6.09375 21.78125C6.167969 21.742188 6.238281 21.695313 6.3125 21.65625L7.40625 14 Z M 42.59375 14L43.6875 21.65625C43.761719 21.695313 43.832031 21.742188 43.90625 21.78125C44.550781 21.449219 45 20.773438 45 20L45 16C45 14.898438 44.101563 14 43 14 Z M 2 32C1.710938 32 1.441406 32.125 1.25 32.34375C1.058594 32.5625 0.957031 32.871094 1 33.15625C1.953125 39.769531 0.0820313 43.574219 0.0625 43.625C-0.0585938 43.933594 0 44.289063 0.1875 44.5625C0.375 44.835938 0.667969 45 1 45L49 45C49.328125 45 49.625 44.835938 49.8125 44.5625C50 44.289063 50.054688 43.933594 49.9375 43.625C49.917969 43.578125 48.085938 39.746094 49 33.125C49.039063 32.839844 48.941406 32.5625 48.75 32.34375C48.558594 32.125 48.289063 32 48 32Z"/></symbol></svg>
 <script id="winter-watch-geometry" type="application/json">__ROUTE_GEOMETRY__</script>
-<script type="module">const createModel = (${createWinterWatchModel.toString()}); const app = (${browserApp.toString()}); const module=await import("./${renderer}maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null,createModel());</script>
+<script type="module">const createModel = (${createWinterWatchModel.toString()}); const app = (${browserApp.toString()}); const module=await import("${assetHref}${renderer}maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null,createModel());</script>
 </body></html>`;
 
 function dashboardFragment(source, pattern, label) {
@@ -279,7 +279,7 @@ async function readRoute(code) {
   return [code, geometry];
 }
 
-async function createPage({ dashboardHref = "https://coloradotraffictracker.net/dashboard/" } = {}) {
+async function createPage({ dashboardHref = "https://coloradotraffictracker.net/dashboard/", assetHref = "./" } = {}) {
   // Re-use the actual chrome, controls and icon sprite instead of maintaining
   // lookalike copies. The fixture does not execute dashboard ingestion or reads.
   const [source, routes] = await Promise.all([
@@ -302,13 +302,18 @@ async function createPage({ dashboardHref = "https://coloradotraffictracker.net/
   const sign = code => dashboardFragment(source, new RegExp('<article id="'+code.toLowerCase()+'Summary"[^>]*>\\s*(<div class="route-sign-card"[\\s\\S]*?<\\/div>)'), code+" summary road sign")
     .match(/<div class="route-sign-card"[\s\S]*?<\/div>/)[0].replace(/<button[^>]*id="i70VariableLimitBadge"[^>]*><\/button>/, "");
   const geometry = JSON.stringify(Object.fromEntries(routes)).replaceAll("<", "\\u003c");
-  return pageTemplate.replace("__ROUTE_GEOMETRY__", () => geometry)
+  return pageTemplate(assetHref).replace("__ROUTE_GEOMETRY__", () => geometry)
     .replace("__DASHBOARD_ICONS__", () => icons)
     .replace("__DASHBOARD_HEADER__", () => header)
     .replace("__DASHBOARD_TOOLBAR__", () => toolbar)
     .replace("__I25_SIGN__", () => sign("I25"))
     .replace("__I70_SIGN__", () => sign("I70"))
-    .replace("__CHART_LANES__", () => ["I25", "I70"].map(code => illustrativeChart(source, code)).join(""));
+    .replace("__CHART_LANES__", () => ["I25", "I70"].map(code => illustrativeChart(source, code)).join(""))
+    .replace(/src="(interstate-(?:25|70)\.svg)"/g, (_, file) => 'src="' + assetHref + file + '"');
+}
+
+function createSidecarPage() {
+  return createPage({ dashboardHref: "../", assetHref: "../" });
 }
 
 async function browserApp(renderer, model) {
@@ -851,5 +856,5 @@ async function main() {
   server.listen(port,"127.0.0.1",()=>console.log("Fixture-only Winter Watch preview: http://127.0.0.1:"+port));
 }
 
-module.exports = { createPage };
+module.exports = { createPage, createSidecarPage, checkAssets };
 if (require.main === module) main().catch(error=>{console.error(error.message);process.exitCode=1;});

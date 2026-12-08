@@ -125,9 +125,10 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-api(?=\/|$)/, '/dashboard-api')
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
-  if (applicationPath === '/dashboard/winter-watch.html') {
-    const {createPage} = require('./winter-watch-preview.cjs');
-    const page = await createPage({dashboardHref: './'});
+  const winterWatchSidecarPath = applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
+  if (winterWatchSidecarPath || applicationPath === '/dashboard/winter-watch.html') {
+    const {createPage, createSidecarPage} = require('./winter-watch-preview.cjs');
+    const page = winterWatchSidecarPath ? await createSidecarPage() : await createPage({dashboardHref: './'});
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
     response.end(page);
     return;

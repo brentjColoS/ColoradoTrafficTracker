@@ -37,9 +37,16 @@ original HTML/script asset prefixes and API request prefix. Road-sign image byte
 CSS, backend source and retained data remain unchanged. The resulting public API
 prefix is `/dashboard-old-api/`; Caddy forwards it to `/dashboard-api/` internally.
 
-The `sidecar1` tag suffix identifies this adaptation recipe. Bump that suffix
-deliberately if the build recipe changes. Build preserves an already matching
-image instead of replacing its tag. Keep previous images available for rollback.
+The `sidecar1` tag suffix identifies the original adaptation recipe. Experimental
+revisions containing `scripts/prepare-winter-watch-sidecar.cjs` use `sidecar2`.
+The build runs this script from the selected Git archive using the repository's
+Node version on the build machine. It writes the synthetic fixture into the
+experimental image at `/dashboard/winter-watch/index.html`. Spring forwards the
+directory URL when this asset is packaged, so the existing proxy exposes
+`/dashboard-experimental/winter-watch/`. The page uses the shared static assets
+and makes no traffic API requests. Activation verifies the fixture route and
+uses the existing image rollback on failure. Previous revisions retain their
+original image names, and activation only needs the built image.
 
 ## Database access and private configuration
 

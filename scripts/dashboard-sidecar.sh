@@ -6,6 +6,7 @@ DOCKER_BIN="${DOCKER_BIN:-docker}"
 GIT_BIN="${GIT_BIN:-git}"
 CURL_BIN="${CURL_BIN:-curl}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
+NODE_BIN="${NODE_BIN:-node}"
 build_dir=""
 
 usage() {
@@ -53,9 +54,15 @@ revision() {
 }
 
 image_name() {
-  local sha
+  local sha recipe=sidecar1
   sha="$(revision)" || return 1
-  printf 'coloradotraffictracker-api-%s:%s-sidecar1\n' "$variant" "$sha"
+  if has_winter_watch "$sha"; then recipe=sidecar2; fi
+  printf 'coloradotraffictracker-api-%s:%s-%s\n' "$variant" "$sha" "$recipe"
+}
+
+has_winter_watch() {
+  [[ "$variant" == "experimental" ]] && "$GIT_BIN" -C "$ROOT_DIR" cat-file -e \
+    "$1:scripts/prepare-winter-watch-sidecar.cjs" 2>/dev/null
 }
 
 compose_image() {
@@ -103,6 +110,14 @@ build_image() {
   if [[ "$variant" == "old" ]]; then
     "$PYTHON_BIN" "$ROOT_DIR/scripts/prepare-old-dashboard.py" "$build_dir"
   fi
+  if [[ "$image" == *-sidecar2 ]]; then
+    if ! "$NODE_BIN" --version >/dev/null 2>&1; then
+      printf 'Building the Winter Watch sidecar requires Node on the build machine.\n' >&2
+      return 1
+    fi
+    "$NODE_BIN" "$build_dir/scripts/prepare-winter-watch-sidecar.cjs" \
+      "$build_dir/api-service/src/main/resources/static/dashboard/winter-watch/index.html"
+  fi
   "$DOCKER_BIN" build --file "$build_dir/api-service/Dockerfile" --tag "$image" \
     --label "org.opencontainers.image.revision=$sha" \
     --label "io.coloradotraffictracker.dashboard.variant=$variant" "$build_dir"
@@ -112,7 +127,7 @@ build_image() {
 }
 
 verify_upstream() {
-  local published origin image="${1:-$(image_name)}"
+  local published origin winter_page image="${1:-$(image_name)}"
   published="$(compose_image "$image" port "$service_name" 8080)"
   [[ "$published" =~ ^127\.0\.0\.1:[0-9]+$ ]] || {
     printf 'Sidecar must publish exactly one loopback upstream.\n' >&2
@@ -129,6 +144,13 @@ verify_upstream() {
   if [[ "$variant" == "experimental" ]]; then
     "$PYTHON_BIN" "$ROOT_DIR/scripts/verify-dashboard-assets.py" --docker "$DOCKER_BIN" \
       --image "$image" --origin "$origin/dashboard/" || return 1
+    if [[ "$image" == *-sidecar2 ]]; then
+      winter_page="$("$CURL_BIN" -fsS --max-time 15 "$origin/dashboard/winter-watch/")" || return 1
+      if [[ "$winter_page" != *'id="winter-watch-geometry"'* ]]; then
+        printf 'Winter Watch did not serve its fixture page.\n' >&2
+        return 1
+      fi
+    fi
   fi
   printf '%s dashboard upstream verified at %s\n' "$variant" "$origin"
 }
