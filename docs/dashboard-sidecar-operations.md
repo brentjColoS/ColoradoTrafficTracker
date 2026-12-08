@@ -92,8 +92,8 @@ can roll back. Both settings are specific to the preview: use
 
 ## Build and lifecycle
 
-From the primary checkout, build does not require private environment files and
-does not start anything:
+Building the preserved revisions requires no private environment file and does
+not start a container:
 
 ```bash
 ./scripts/dashboard-sidecar.sh old build
@@ -141,14 +141,19 @@ not wrap it in another automatic `start previous-SHA` recovery loop. The command
 returns failure even when its one restoration succeeds; inspect that result
 before making another activation attempt.
 
-For development, supply the same explicit ref to build and start:
+For a reviewed development release, use the helper from a separate checkout
+of that experimental revision. The helper in the production checkout may use
+an earlier build recipe. Keep the primary checkout on `main` and pass the
+existing private environment file by absolute path. Use the same full source
+SHA for build, preflight, and start.
 
 ```bash
-./scripts/dashboard-sidecar.sh experimental build .env.experimental origin/experiment/dashboard-reconstruction
-./scripts/dashboard-sidecar.sh experimental start .env.experimental origin/experiment/dashboard-reconstruction
+./scripts/dashboard-sidecar.sh experimental build /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
+./scripts/dashboard-sidecar.sh experimental preflight /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
+./scripts/dashboard-sidecar.sh experimental start /opt/colorado-traffic-tracker/.env.experimental "$reviewed_sha"
 ```
 
-Resolve and record a full SHA before using a moving branch for a review release.
+Set `reviewed_sha` to the recorded full SHA of the reviewed candidate.
 When there are no preview-only topics, reconcile the experimental branch to
 accepted `main` through a PR and verify the trees differ only by the experimental
 delivery marker. Keep deployment differences in this reader's configuration;
