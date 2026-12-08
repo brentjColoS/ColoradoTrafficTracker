@@ -164,6 +164,12 @@ reader or primary rollback images as part of this lifecycle.
 
 ## Verification
 
+The experimental dashboard has an opt-in holiday preview at
+`/dashboard-experimental/?holidays=1`. It adds a snow globe, header lights,
+postcard trim, and local snow and ice effects. The normal dashboard URL keeps
+its standard appearance. The preview uses the existing browser motion setting
+and draws the decoration entirely in the browser.
+
 After activation, verify readiness, the public HTML/assets and the corresponding
 public API prefix. Compare I25/I70 observation times and CDOT metadata with
 primary; polls can finish between reads. Inspect resource use and actual reader

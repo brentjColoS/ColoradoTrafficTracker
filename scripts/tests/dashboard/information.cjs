@@ -578,6 +578,7 @@ test('all dashboard pages use fresh consistent release keys for existing applica
     'dashboard-window-summary.js': 'closure-status-1',
     'dashboard.css': 'closure-status-1',
     'dashboard.js': 'closure-status-1',
+    'dashboard-holidays-loader.js': 'holiday-effects-1',
     'dashboard-incident-table.js': 'closure-status-1',
     'data-hero-map.js': 'plain-tooltips-1',
     'flow-diagram.css': 'motion-choice-1',
@@ -626,6 +627,7 @@ test('all dashboard pages use fresh consistent release keys for existing applica
   }
   assert.ok(scriptOrder.indexOf('incident-types.js') < scriptOrder.indexOf('dashboard-incident-table.js'));
   assert.ok(scriptOrder.indexOf('dashboard-incident-table.js') < scriptOrder.indexOf('dashboard.js'));
+  assert.ok(scriptOrder.indexOf('browser-motion.js') < scriptOrder.indexOf('dashboard-holidays-loader.js'));
   assert.match(indexSource, /vendor\/maplibre-gl\/6\.10\.0\/maplibre-gl\.css"/);
 });
 
