@@ -3,7 +3,17 @@
   const reduce = window.BrowserMotion.media();
   const compact = matchMedia('(max-width: 48rem), (max-height: 44rem)');
   const header = document.querySelector('.site-header');
-  if (!header) return;
+  const themeButton = header?.querySelector('#themeToggle');
+  if (!themeButton) return;
+
+  const holidayPreference = 'ctt-holiday-mode';
+  let holidayEnabled = false;
+  let holidayStartsOn = true;
+  try {
+    holidayStartsOn = localStorage.getItem(holidayPreference) !== 'off';
+  } catch {
+    // A restricted browser can still toggle the effects for this page.
+  }
   const random = (min, max) => min + Math.random() * (max - min);
   const styles = {
     flurries: { density: 0.53, speed: 0.85, wind: 0.19 },
@@ -618,18 +628,37 @@
     ctx.restore();
   }
 
-  // Use the existing theme-button styling and leave its event handler in place.
-  const themeButton = header.querySelector('#themeToggle');
-  if (themeButton) {
-    const globeButton = document.createElement('button');
-    globeButton.type = 'button';
-    globeButton.className = 'theme-toggle globe-toggle';
-    globeButton.setAttribute('aria-label', 'Open the snow globe');
-    globeButton.setAttribute('aria-haspopup', 'dialog');
-    globeButton.title = 'Open the snow globe';
-    globeButton.innerHTML = globeIcon;
-    themeButton.before(globeButton);
+  const holidayButtons = document.createElement('div');
+  holidayButtons.className = 'holiday-buttons';
 
+  const treeButton = document.createElement('button');
+  treeButton.type = 'button';
+  treeButton.className = 'theme-toggle holiday-tree-toggle';
+  treeButton.setAttribute('aria-label', 'Holiday mode');
+  treeButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path class="holiday-tree-trunk" d="M10.75 18h2.5v3.25h-2.5z"/>
+    <path class="holiday-tree-fir" d="M12 3.1 16.35 9h-2.05l4.05 4.8h-2.3L20 18.6H4l3.95-4.8h-2.3L9.7 9H7.65Z"/>
+    <path class="holiday-tree-garland" d="M9.5 10.35c1.25.2 2.6-.05 3.83-.9M7.85 14.05c3.14.3 5.93-.38 7.6-1.62M6.8 17.02c3.12.4 6.65-.01 9.7-1.33"/>
+    <path class="holiday-tree-star holiday-tree-light" d="M12 1.1 12.55 2.66 14.1 3.2 12.55 3.75 12 5.3 11.45 3.75 9.9 3.2 11.45 2.66Z"/>
+    <circle class="holiday-tree-light" cx="10.06" cy="10.12" r=".98"/>
+    <circle class="holiday-tree-light" cx="14.75" cy="12.85" r=".92"/>
+    <circle class="holiday-tree-light" cx="8.55" cy="14.13" r=".96"/>
+    <circle class="holiday-tree-light" cx="12.35" cy="16.85" r="1.02"/>
+    <circle class="holiday-tree-light" cx="16.3" cy="15.65" r=".91"/>
+  </svg>`;
+
+  const globeButton = document.createElement('button');
+  globeButton.type = 'button';
+  globeButton.className = 'theme-toggle globe-toggle';
+  globeButton.setAttribute('aria-label', 'Open the snow globe');
+  globeButton.setAttribute('aria-haspopup', 'dialog');
+  globeButton.title = 'Open the snow globe';
+  globeButton.innerHTML = globeIcon;
+  globeButton.inert = true;
+  holidayButtons.append(treeButton, globeButton);
+  themeButton.before(holidayButtons);
+
+  {
     const dialog = document.createElement('dialog');
     dialog.className = 'snow-globe';
     dialog.setAttribute('aria-labelledby', 'snowGlobeTitle');
@@ -886,7 +915,6 @@
   }
 
   {
-    root.classList.add('winter-postcards');
     const panels = document.querySelectorAll(
       '.corridor-summary-grid, .comparison-panel, .incident-panel, .system-panel, .architecture-panel',
     );
@@ -1005,6 +1033,7 @@
     for (const scene of scenes) {
       clear(scene);
       if (
+        !holidayEnabled ||
         globeOpen ||
         reduce.matches ||
         document.hidden ||
@@ -1034,6 +1063,7 @@
   // Each ledge has its own generated silhouette and growth schedule.
   const icePatches = [];
   let iceEnabled = true,
+    iceInitialized = false,
     iceProgress = 0;
   const clamp = (value) => Math.max(0, Math.min(1, value));
   const number = (value) => value.toFixed(1);
@@ -1235,6 +1265,7 @@
       const observer = new ResizeObserver(tuckLightsBehindWordmark);
       observer.observe(header);
       observer.observe(wordmark);
+      observer.observe(lights);
     }
     document.fonts?.ready.then(tuckLightsBehindWordmark);
   }
@@ -1316,8 +1347,6 @@
       });
     });
   }
-  scheduleIceGrowth();
-
   // Sculpt the existing accumulation around the heading without modifying its typography.
   const comparisonTitle = document.getElementById('comparisonTitle');
   function comparisonTitleRects() {
@@ -1436,6 +1465,7 @@
   let readabilityTimer;
   function updateHeaderIce() {
     if (
+      !holidayEnabled ||
       document.hidden ||
       reduce.matches ||
       !iceEnabled ||
@@ -1464,6 +1494,7 @@
   function updateReadability() {
     readabilityTimer = null;
     if (
+      !holidayEnabled ||
       document.hidden ||
       reduce.matches ||
       !iceEnabled ||
@@ -1494,7 +1525,7 @@
   window.addEventListener(
     'scroll',
     () => {
-      if (headerIceFrame != null) return;
+      if (!holidayEnabled || headerIceFrame != null) return;
       headerIceFrame = requestAnimationFrame(() => {
         headerIceFrame = null;
         updateHeaderIce();
@@ -1550,7 +1581,7 @@
     iceMeter.value = iceProgress;
     icePercent.textContent = Math.round(iceProgress * 100) + '%';
     for (const { patch, start, end, clusters } of icePatches) {
-      if (patch.hidden) continue;
+      if (patch.hidden || !clusters) continue;
       const p = clamp((iceProgress - start) / (end - start));
       patch.style.setProperty('--glaze', clamp(p * 3.5));
       patch.style.setProperty('--ridge', clamp((p - 0.15) * 1.7));
@@ -1588,6 +1619,7 @@
       seconds = Math.min(2, (now - previousIceTick) / 1000);
     previousIceTick = now;
     if (
+      !holidayEnabled ||
       !iceEnabled ||
       currentMode === 'off' ||
       document.hidden ||
@@ -1601,7 +1633,7 @@
   renderIce();
   function setMode(mode) {
     currentMode = mode;
-    root.dataset.snow = mode;
+    root.dataset.snow = holidayEnabled ? mode : 'off';
     modeButtons.forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.mode === mode)),
     );
@@ -1656,7 +1688,32 @@
       scheduleReadability();
     }, 150);
   });
-  setMode('page');
+  function setHolidayMode(enabled) {
+    holidayEnabled = enabled;
+    root.dataset.holidayMode = enabled ? 'on' : 'off';
+    root.classList.toggle('winter-postcards', enabled);
+    treeButton.setAttribute('aria-pressed', String(enabled));
+    treeButton.title = enabled ? 'Turn holiday mode off' : 'Turn holiday mode on';
+    globeButton.inert = !enabled;
+    controls.hidden = !enabled;
+    if (enabled && !iceInitialized) {
+      scheduleIceGrowth();
+      renderIce();
+      iceInitialized = true;
+    }
+    previousIceTick = performance.now();
+    setMode(currentMode);
+  }
+
+  treeButton.addEventListener('click', () => {
+    setHolidayMode(!holidayEnabled);
+    try {
+      localStorage.setItem(holidayPreference, holidayEnabled ? 'on' : 'off');
+    } catch {
+      // Keep the current page's choice.
+    }
+  });
   setIntensity('snowfall');
+  setHolidayMode(holidayStartsOn);
   message();
 })();

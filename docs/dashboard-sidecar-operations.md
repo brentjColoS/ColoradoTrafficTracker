@@ -164,11 +164,11 @@ reader or primary rollback images as part of this lifecycle.
 
 ## Verification
 
-The experimental dashboard has an opt-in holiday preview at
-`/dashboard-experimental/?holidays=1`. It adds a snow globe, header lights,
-postcard trim, and local snow and ice effects. The normal dashboard URL keeps
-its standard appearance. The preview uses the existing browser motion setting
-and draws the decoration entirely in the browser.
+Holiday mode starts on at `/dashboard-experimental/`. The tree button beside
+the theme control switches between the standard appearance and the snow globe,
+header lights, postcard trim, snow, and ice effects. The browser remembers the
+visitor's choice and follows the existing motion setting. The effects render
+entirely in the browser.
 
 After activation, verify readiness, the public HTML/assets and the corresponding
 public API prefix. Compare I25/I70 observation times and CDOT metadata with

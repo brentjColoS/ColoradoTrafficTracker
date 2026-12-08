@@ -1,6 +1,6 @@
 (() => {
   const experimentalDashboard = /^\/dashboard-experimental\/(?:index\.html)?$/.test(location.pathname);
-  if (!experimentalDashboard || new URLSearchParams(location.search).get('holidays') !== '1') return;
+  if (!experimentalDashboard) return;
 
   const loaderUrl = new URL(document.currentScript.src);
   const asset = filename => {
