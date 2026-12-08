@@ -26,9 +26,7 @@ function createWinterWatchModel() {
 
   function interpolateDistance(from, to, progress) {
     const t = Math.max(0, Math.min(1, progress));
-    // Mostly linear travel with a brief ease at each endpoint.
-    const fraction = .8 * t + .2 * t * t * (3 - 2 * t);
-    return from + (to - from) * fraction;
+    return from + (to - from) * t;
   }
 
   function routeBearing(pointAtDistance, route, distance, direction) {
@@ -39,6 +37,13 @@ function createWinterWatchModel() {
     const east = (after[0] - before[0]) * Math.cos((before[1] + after[1]) * Math.PI / 360);
     const north = after[1] - before[1];
     return east || north ? Math.atan2(east, north) * 180 / Math.PI : null;
+  }
+
+  function smoothBearing(previous, target, elapsedMs) {
+    if (previous == null || target == null) return target;
+    const delta = ((target - previous + 180) % 360 + 360) % 360 - 180;
+    const mix = Math.abs(delta) < .15 ? 1 : 1 - Math.exp(-Math.max(0, elapsedMs) / 100);
+    return previous + delta * mix;
   }
 
   function summarize(reports, known) {
@@ -74,7 +79,7 @@ function createWinterWatchModel() {
     };
   }
 
-  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing };
+  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, smoothBearing };
 }
 
 module.exports = { createWinterWatchModel };

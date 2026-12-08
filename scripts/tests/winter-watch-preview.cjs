@@ -117,23 +117,25 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 }
 .plow-marker svg { width: 25px; height: 25px; pointer-events: none; fill: currentColor; }
 .plow-marker[data-selected=true] { border-color: var(--incident-weather); box-shadow: 0 0 0 3px color-mix(in srgb, var(--incident-weather) 35%, transparent), 0 2px 8px rgb(0 0 0 / 40%); }
-.travel-pulse {
-  position: absolute; inset: -3px; padding: 3px; border-radius: 9px; pointer-events: none;
-  --travel-accent: #176d9d;
-  background: conic-gradient(from calc(var(--heading) - 48deg), transparent 0deg, var(--travel-accent) 24deg 72deg, transparent 96deg);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+.watch { --travel-accent: #66ebff; --travel-keyline: #0a2532; }
+.travel-pulse { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--heading)); }
+.travel-pulse::before,
+.travel-pulse::after {
+  content: ""; position: absolute; box-sizing: border-box; left: 50%; top: -8px;
+  translate: -50% 0; width: 25px; height: 9px; border-radius: 50% 50% 4px 4px;
 }
-:root[data-theme="dark"] .travel-pulse { --travel-accent: #8de6ff; }
+.travel-pulse::before { background: var(--travel-accent); border: 2px solid var(--travel-keyline); }
+.travel-pulse::after { border-top: 3px solid var(--travel-accent); opacity: 0; }
 .plow-marker:not([data-heading=true]) .travel-pulse { display: none; }
-.watch[data-replay-playing=true] .travel-pulse { animation: travel-edge 1.6s ease-in-out infinite; }
+.watch[data-replay-playing=true] .travel-pulse::after { animation: travel-edge 1.8s ease-out infinite; }
 @keyframes travel-edge {
-  0%, 100% { opacity: .8; scale: 1; }
-  50% { opacity: 1; scale: 1.08; }
+  0% { opacity: .75; translate: -50% -2px; }
+  65%, 100% { opacity: 0; translate: -50% -8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .watch[data-replay-playing=true] .travel-pulse { animation: none; }
+  .watch[data-replay-playing=true] .travel-pulse::after { animation: none; }
 }
+.travel-edge-swatch { display: inline-block; width: 15px; height: 7px; vertical-align: middle; border: 2px solid var(--travel-keyline); border-radius: 50% 50% 3px 3px; background: var(--travel-accent); }
 .sightings { display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)); align-items: center; overflow: hidden; margin-bottom: 7px; }
 .sightings h2 { padding: 10px 14px; font-size: var(--read-heading); }
 .sightings .eyebrow { font-size: 11px; }
@@ -215,7 +217,7 @@ __DASHBOARD_HEADER__
         </div>
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
-      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span>Blue edge shows travel direction</span></footer>
+      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span><i class="travel-edge-swatch" aria-hidden="true"></i> Direction of travel</span></footer>
     </div>
   </section>
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
@@ -296,6 +298,7 @@ async function browserApp(renderer, model) {
   let replayEnabled = !reduceMotion.matches, replayFinished = false, reportTimer = 0, replayRate = 16;
   let transition = null, animationFrame = 0, resumeOnVisible = false;
   const routes = {}, measuredRoutes = {}, markers = new Map();
+  const markerPoses = new WeakMap();
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const sharedMapStyle = window.CorridorMapStyle.create({emptyCollection:empty, usgsBasemap:{
@@ -426,20 +429,28 @@ async function browserApp(renderer, model) {
     const from = transition?.from.get(report.id) ?? report.distance;
     return model.interpolateDistance(from, report.distance, progress);
   }
-  function placeMarker(marker, report, progress) {
+  function placeMarker(marker, report, progress, now) {
     const route = measuredRoutes[report.route];
     const distance = displayedDistance(report, progress);
-    marker.setLngLat(mapData.pointAtRouteDistance(route, distance));
+    const previous = markerPoses.get(marker);
+    if (previous?.distance !== distance) marker.setLngLat(mapData.pointAtRouteDistance(route, distance));
     const element = marker.getElement();
     const moving = report.speed > 0 || Math.abs(distance - report.distance) > .0001;
-    const bearing = moving ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
-    element.dataset.heading = String(bearing != null);
-    if (bearing != null) element.style.setProperty("--heading", (bearing - map.getBearing()) + "deg");
+    const target = moving ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
+    const bearing = reduceMotion.matches ? target : model.smoothBearing(previous?.bearing, target, now - (previous?.time ?? now));
+    const screenHeading = bearing == null ? null : bearing - map.getBearing();
+    const hasHeading = String(screenHeading != null);
+    if (element.dataset.heading !== hasHeading) element.dataset.heading = hasHeading;
+    if (screenHeading != null && previous?.screenHeading !== screenHeading) {
+      element.style.setProperty("--heading", screenHeading + "deg");
+    }
+    markerPoses.set(marker, { distance, bearing, screenHeading, time: now });
   }
-  function paintPositions(progress = progressAt(performance.now())) {
+  function paintPositions(now = performance.now()) {
+    const progress = progressAt(now);
     for (const report of reports) {
       const marker = markers.get(report.id);
-      if (marker) placeMarker(marker, report, progress);
+      if (marker) placeMarker(marker, report, progress, now);
     }
   }
   function syncMarkers() {
@@ -451,7 +462,8 @@ async function browserApp(renderer, model) {
       marker.remove();
       markers.delete(id);
     }
-    const progress = progressAt(performance.now());
+    const now = performance.now();
+    const progress = progressAt(now);
     for (const report of items) {
       let marker = markers.get(report.id);
       if (!marker) {
@@ -462,12 +474,12 @@ async function browserApp(renderer, model) {
         element.dataset.direction = report.direction;
         element.innerHTML = icon + '<span class="travel-pulse" aria-hidden="true"></span>';
         element.addEventListener("click", () => select(report.id));
-        marker = new renderer.Marker({ element, anchor: "center" });
-        placeMarker(marker, report, progress);
+        marker = new renderer.Marker({ element, anchor: "center", subpixelPositioning: true });
+        placeMarker(marker, report, progress, now);
         marker.addTo(map);
         markers.set(report.id, marker);
       } else {
-        placeMarker(marker, report, progress);
+        placeMarker(marker, report, progress, now);
       }
       marker.getElement().setAttribute("aria-label", routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) + " simulated plow");
       markSelected(marker, report.id);
@@ -476,7 +488,7 @@ async function browserApp(renderer, model) {
   function frame(now) {
     animationFrame = 0;
     const progress = progressAt(now);
-    paintPositions(progress);
+    paintPositions(now);
     if (progress === 1) transition = null;
     else animationFrame = requestAnimationFrame(frame);
   }

@@ -93,3 +93,17 @@ test("A marker follows a bend, derives its arrow from the local road and stays w
   assert.equal(model.routeBearing(pointAtRouteDistance, route, halfway / 2, "WB"), -90);
   assert.equal(model.routeBearing(pointAtRouteDistance, route, halfway * 1.5, "EB"), 0);
 });
+
+test("Adjacent reports keep a constant pace through the observation boundary", () => {
+  const interval = (from, to) => [0, .25, .5, .75, 1].map(t => model.interpolateDistance(from, to, t));
+  assert.deepEqual([...interval(10, 12), ...interval(12, 14).slice(1)],
+    [10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14]);
+});
+
+test("The heading eases through north without turning the long way around", () => {
+  const firstFrame = model.smoothBearing(179, -179, 16);
+  assert.ok(firstFrame > 179 && firstFrame < 181);
+  const settled = model.smoothBearing(firstFrame, -179, 1000);
+  assert.ok(Math.abs(settled - 181) < .001);
+  assert.equal(model.smoothBearing(90, null, 16), null);
+});
