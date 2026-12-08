@@ -342,12 +342,13 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Directional marker pulse and replay speeds `178953de73beb2d497713f7a1aad8b800fbb87b7`. | Six model tests passed, including distance at 1×, 4× and 16×. Browser verified the blue leading edge in both themes, direction-aware rendering, a static edge when paused, and keyboard selection of all three speeds. The active local preview uses port 8878. |
 | 2026-12-07 | Higher-contrast direction cue and smoother motion `40716a12cdaf3602a48a52e3a615c518c423cb86`. | Eight model tests passed, including constant pace between observations and smooth heading across north. Browser verified fractional-pixel movement at 1×, the cyan cap in both themes, the static cap during pause and the 16× I-70 replay. The active local preview uses port 8879. |
 | 2026-12-07 | Parchment direction arrows `3655b60fdbc709535872204c08116fa68dff9b64`. | Eight model tests passed. Browser verified the 23 px arrow, forest-green outline, eastbound and westbound orientation, and paused appearance in the two themes. The active local preview uses port 8880. |
+| 2026-12-07 | Compact parchment chevron `d5cb50c00679842344e1b536d11cb27d61da0a9a`. | Eight model tests passed. Browser verified the closer marker placement, directional rotation, both themes, and the hidden cue for an unknown heading. The active local preview uses port 8881. |
 
 ### Fixture preview
 
 The draft is [`ui/winter-watch-preview`](https://github.com/brentjColoS/ColoradoTrafficTracker/tree/ui/winter-watch-preview),
 based on accepted experimental revision
-`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with seven unique commits and
+`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with eight unique commits and
 three added fixture-only scripts (preview, view model, and its tests). It has
 no PR yet. It is not a packaged dashboard
 feature or a production change. A standalone loopback server serves only
@@ -364,9 +365,8 @@ fresh/empty/stale/unavailable scenarios and a finite automatic replay. Demo
 reports arrive every 5.2 seconds. Playback can run at the reported plow speed
 (1×), at 4×, or at the default 16× review pace. The marker advances at a
 steady rate along measured route distance and uses fractional-pixel map
-positioning. The parchment arrow has a forest-green outline, eases into
-heading changes, and emits a short ripple during playback. The arrow stays
-static while paused or in reduced-motion mode.
+positioning. A compact parchment chevron with a forest-green outline sits
+against the leading edge of the marker and rotates with the plow heading.
 Moving plows settle at the
 next simulated report and stop at the tracked ends. Pause holds the current
 frame, Sync now and Next observation advance a report, and Restart replay
@@ -391,7 +391,7 @@ node scripts/tests/winter-watch-preview.cjs
 
 Open `http://127.0.0.1:8876/` in a local browser. If needed, choose a different
 loopback port with `WINTER_WATCH_PREVIEW_PORT`. The active local replay uses
-`http://127.0.0.1:8880/`.
+`http://127.0.0.1:8881/`.
 The command must be run from an
 environment permitted to listen on loopback. No app API or CDOT request is made.
 Validate desktop and mobile appearance, counts, filter/selection behavior,
