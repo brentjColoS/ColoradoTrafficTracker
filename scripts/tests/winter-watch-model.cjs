@@ -9,6 +9,37 @@ function createWinterWatchModel() {
   };
   const directionNames = { NB: "Northbound", SB: "Southbound", EB: "Eastbound", WB: "Westbound", Unknown: "Unknown direction" };
   const motion = report => report.speed == null ? "Unknown speed" : report.speed === 0 ? "Stationary" : "Moving";
+  // I-25 is stored north to south and I-70 west to east in the route catalog.
+  const routeSign = { NB: -1, SB: 1, EB: 1, WB: -1 };
+
+  function nextObservation(reports, routes) {
+    return reports.map(report => {
+      const sign = routeSign[report.direction];
+      if (!(report.speed > 0) || !sign) return report;
+      const length = routes[report.route].length;
+      const next = report.distance + sign * report.speed * (4 / 60);
+      const min = length * .02, max = length * .98;
+      const distance = Math.max(min, Math.min(max, next));
+      return { ...report, distance, speed: next > min && next < max ? report.speed : 0 };
+    });
+  }
+
+  function interpolateDistance(from, to, progress) {
+    const t = Math.max(0, Math.min(1, progress));
+    // Mostly linear travel with a brief ease at each endpoint.
+    const fraction = .8 * t + .2 * t * t * (3 - 2 * t);
+    return from + (to - from) * fraction;
+  }
+
+  function routeBearing(pointAtDistance, route, distance, direction) {
+    const sign = routeSign[direction];
+    if (!sign) return null;
+    const before = pointAtDistance(route, distance - sign * .035);
+    const after = pointAtDistance(route, distance + sign * .035);
+    const east = (after[0] - before[0]) * Math.cos((before[1] + after[1]) * Math.PI / 360);
+    const north = after[1] - before[1];
+    return east || north ? Math.atan2(east, north) * 180 / Math.PI : null;
+  }
 
   function summarize(reports, known) {
     const speeds = reports.filter(report => report.speed != null).map(report => report.speed);
@@ -43,7 +74,7 @@ function createWinterWatchModel() {
     };
   }
 
-  return { routes, directionNames, motion, summarize, view };
+  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing };
 }
 
 module.exports = { createWinterWatchModel };
