@@ -28,6 +28,11 @@ local deterministic responses; unexpected external requests and uncaught browser
 exceptions fail the test. These checks exercise the real HTML/CSS/JavaScript,
 including actual MapLibre rendering and its unavailable-renderer fallback.
 
+The Winter Watch fixture uses the same dashboard assets and checked-in route
+geometry with synthetic snowplow reports. Run `node scripts/tests/dashboard-preview.cjs`
+and open `/dashboard-experimental/winter-watch.html` on the printed loopback
+server. The fixture URL is served only by the test harness.
+
 For the required pinned Linux browser environment, install the locked Node
 dependencies, then use the same runner as CI:
 
