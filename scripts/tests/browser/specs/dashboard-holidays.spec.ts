@@ -15,9 +15,6 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(root).toHaveClass(/winter-postcards/);
   await expect(page.locator('.corridor-summary-grid > .ice-bottom')).toHaveCount(0);
   await expect(lights).toBeVisible();
-  const globeSlot = await openGlobe.boundingBox();
-  expect(globeSlot).not.toBeNull();
-
   await openGlobe.click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
   await expect(globe).toBeVisible();
@@ -27,7 +24,10 @@ test('the tree switches the experimental dashboard and slides between its two po
   await page.keyboard.press('Escape');
   await expect(globe).toBeHidden();
   await expect(openGlobe).toBeFocused();
+  await expect(openGlobe).toHaveCSS('opacity', '1');
   await expect(page.locator('.snow-preview-viewport .snow-particle')).not.toHaveCount(0);
+  const globeSlot = await openGlobe.boundingBox();
+  expect(globeSlot).not.toBeNull();
 
   await tree.click();
   await expect(tree).toHaveAttribute('aria-pressed', 'false');
