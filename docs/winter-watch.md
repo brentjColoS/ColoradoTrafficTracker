@@ -4,7 +4,8 @@
 verified on December 7, 2026; public-display terms, full pagination and polling
 budget still require confirmation. The local fixture preview includes a
 compact Both Corridors view and expanded single-corridor views, checked in
-the browser on desktop and at a narrow breakpoint. Operator design review
+the browser on desktop and at a narrow breakpoint. A simulated replay animates
+plows along the tracked road geometry. Operator design review
 and remaining acceptance checks are pending. No production application
 changes or releases.
 
@@ -337,12 +338,13 @@ Do not claim a successful production or sidecar release based solely on green CI
 | 2026-12-07 | Draft isolated fixture preview at `2880a206a32b91de58ac283b1f56bc61cdebc01f`. | Syntax, whitespace and required-asset/route checks passed. Loopback server bind denied by command-environment permissions; browser review and focused interaction tests remain outstanding. |
 | 2026-12-07 | Network and loopback access restored. Shared-component revision `10ee49cd10121c98f1662c69caaea7fa99375471`. | Verified exact local/remote script match, syntax, whitespace, shared assets, both desktop themes, 8/8 markers inside map, I-70 filter (5), selection, Traffic/Both switching, fixture Sync now, empty (0), stale (unknown/no markers). Operator review and broader acceptance still pending; no PR or deployment. |
 | 2026-12-07 | Expanded corridor prototype `dab6638ec5294bd27d09274a1a9abba0b918c539`. | Three fixture model tests passed. Browser verified I-25 (3) and I-70 (5) with the correct sign, metrics and chart lane; direction filtering, keyboard activation/focus, report-to-marker selection, refresh, stale/empty and restoring Both (8). At 390 px in light theme, the focused map sits above the direction details, markers fit within it, and the table scrolls without page overflow. No preview PR or deployment. |
+| 2026-12-07 | Route-following fixture replay `ce75a8cd150a7fb9fc6009089e15c52bd5e1df8e`. | Five model tests passed. Browser verified movement between frames of a single report, stable stationary and unknown-speed markers, pause/resume, direction filtering, both manual advance controls, stale-state recovery, reduced-motion stepping and completion at the corridor ends. The active local preview uses port 8877. |
 
 ### Fixture preview
 
 The draft is [`ui/winter-watch-preview`](https://github.com/brentjColoS/ColoradoTrafficTracker/tree/ui/winter-watch-preview),
 based on accepted experimental revision
-`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with three unique commits and
+`fa2f11fe0bb1970bd59678f84c7a826a0c981830`, with four unique commits and
 three added fixture-only scripts (preview, view model, and its tests). It has
 no PR yet. It is not a packaged dashboard
 feature or a production change. A standalone loopback server serves only
@@ -355,8 +357,15 @@ and CorridorMapStyle. Snowplow-specific surfaces use the shared design tokens;
 the truck icon is [Snow Plow Truck from SVG Repo (CC0)](https://www.svgrepo.com/svg/490222/snow-plow-truck),
 adapted for theme color only. Eight synthetic plow reports exercise
 directional counts, unknown values, selection, themes, layer filtering,
-fresh/empty/stale/unavailable scenarios and a bounded Next observation
-transition. The baseline graphic is explicitly a placement illustration.
+fresh/empty/stale/unavailable scenarios and a finite automatic replay. Each
+demo report represents four simulated minutes and arrives roughly every five
+seconds of playback. The marker interpolates along measured route distance,
+and its heading arrow follows the local road. Moving plows settle at the
+next simulated report and stop at the tracked ends. Pause holds the current
+frame, Sync now and Next observation advance a report, and Restart replay
+starts a new run after completion. Reduced motion starts with the replay
+paused and steps between observations. The baseline graphic is a placement
+illustration.
 Both Corridors preserves the compact statistics and sample sightings. A
 single corridor uses the real route-sign and lane-label markup with native
 summary and table styles, filters to the matching graph placement lane, and
@@ -374,7 +383,9 @@ node scripts/tests/winter-watch-preview.cjs
 ```
 
 Open `http://127.0.0.1:8876/` in a local browser. If needed, choose a different
-loopback port with `WINTER_WATCH_PREVIEW_PORT`. The command must be run from an
+loopback port with `WINTER_WATCH_PREVIEW_PORT`. The active local replay uses
+`http://127.0.0.1:8877/` because the prior preview still occupies 8876.
+The command must be run from an
 environment permitted to listen on loopback. No app API or CDOT request is made.
 Validate desktop and mobile appearance, counts, filter/selection behavior,
 unknown heading, fresh versus stale/empty rendering, visibility, reduced
@@ -397,7 +408,7 @@ experimental base. Reuse the real chart painter, corridor focus controller and
 map lifecycle rather than adding more standalone lookalikes. Verify entering
 and leaving the watch preserves selected corridor, chart range/history and
 theme; historical windows must never present current plows as historical data.
-Complete remaining UI checks (reduced motion, keyboard map/list and no-WebGL
+Complete remaining UI checks (hidden-tab timing, keyboard map/list and no-WebGL
 fallback). Review subscription terms and obtain a safe pagination/cadence
 probe before any live-data development. Before
 changes, recheck
