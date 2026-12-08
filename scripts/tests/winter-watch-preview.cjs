@@ -117,25 +117,24 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 }
 .plow-marker svg { width: 25px; height: 25px; pointer-events: none; fill: currentColor; }
 .plow-marker[data-selected=true] { border-color: var(--incident-weather); box-shadow: 0 0 0 3px color-mix(in srgb, var(--incident-weather) 35%, transparent), 0 2px 8px rgb(0 0 0 / 40%); }
-.watch { --travel-accent: #66ebff; --travel-keyline: #0a2532; }
+.watch { --travel-accent: #f8ebc3; --travel-keyline: var(--forest-deep); }
 .travel-pulse { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--heading)); }
-.travel-pulse::before,
-.travel-pulse::after {
-  content: ""; position: absolute; box-sizing: border-box; left: 50%; top: -8px;
-  translate: -50% 0; width: 25px; height: 9px; border-radius: 50% 50% 4px 4px;
+.plow-marker .travel-arrow {
+  position: absolute; left: 50%; top: -18px; translate: -50% 0;
+  width: 23px; height: 23px; overflow: visible;
 }
-.travel-pulse::before { background: var(--travel-accent); border: 2px solid var(--travel-keyline); }
-.travel-pulse::after { border-top: 3px solid var(--travel-accent); opacity: 0; }
+.travel-arrow-face { fill: var(--travel-accent); stroke: var(--travel-keyline); stroke-width: 1.8; stroke-linejoin: round; }
+.travel-arrow-echo { fill: none; stroke: var(--travel-accent); stroke-width: 1.4; stroke-linejoin: round; opacity: 0; }
 .plow-marker:not([data-heading=true]) .travel-pulse { display: none; }
-.watch[data-replay-playing=true] .travel-pulse::after { animation: travel-edge 1.8s ease-out infinite; }
-@keyframes travel-edge {
-  0% { opacity: .75; translate: -50% -2px; }
-  65%, 100% { opacity: 0; translate: -50% -8px; }
+.watch[data-replay-playing=true] .travel-arrow-echo { animation: travel-arrow-ripple 1.8s ease-out infinite; }
+@keyframes travel-arrow-ripple {
+  0% { opacity: .45; translate: 0 -1px; }
+  60%, 100% { opacity: 0; translate: 0 -6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .watch[data-replay-playing=true] .travel-pulse::after { animation: none; }
+  .watch[data-replay-playing=true] .travel-arrow-echo { animation: none; }
 }
-.travel-edge-swatch { display: inline-block; width: 15px; height: 7px; vertical-align: middle; border: 2px solid var(--travel-keyline); border-radius: 50% 50% 3px 3px; background: var(--travel-accent); }
+.travel-arrow-swatch { display: inline-block; width: 17px; height: 17px; vertical-align: middle; }
 .sightings { display: grid; grid-template-columns: 190px repeat(3, minmax(0, 1fr)); align-items: center; overflow: hidden; margin-bottom: 7px; }
 .sightings h2 { padding: 10px 14px; font-size: var(--read-heading); }
 .sightings .eyebrow { font-size: 11px; }
@@ -217,7 +216,7 @@ __DASHBOARD_HEADER__
         </div>
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
-      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span><i class="travel-edge-swatch" aria-hidden="true"></i> Direction of travel</span></footer>
+      <footer class="corridor-map-key" aria-label="Map legend"><span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span><span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span><span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span><span><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span><span><svg class="travel-arrow-swatch" viewBox="0 0 20 20" aria-hidden="true"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg> Direction of travel</span></footer>
     </div>
   </section>
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
@@ -229,6 +228,7 @@ __DASHBOARD_HEADER__
   <section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Local visual experiment · no provider calls or database · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>
 </main>
+<svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M10 2 18 10h-5v8H7v-8H2Z"/></symbol></svg>
 <!-- Snow Plow Truck by SVG Repo (CC0), adapted only to use currentColor.
      https://www.svgrepo.com/svg/490222/snow-plow-truck -->
 <svg class="icon-sprite" aria-hidden="true"><symbol id="snowplow" viewBox="0 0 50 50"><path fill="currentColor" d="M23.8125 5C22.863281 5 22.058594 5.664063 21.875 6.59375L21.375 9L14.46875 9C11.996094 9 9.882813 10.835938 9.53125 13.28125L8.125 23.09375C6.34375 23.496094 5 25.097656 5 27L5 30L10 30L10 28C10 27.449219 10.449219 27 11 27L15 27C15.550781 27 16 27.449219 16 28L16 30L34 30L34 28C34 27.449219 34.449219 27 35 27L39 27C39.550781 27 40 27.449219 40 28L40 30L45 30L45 27C45 25.097656 43.65625 23.496094 41.875 23.09375L40.46875 13.28125C40.117188 10.832031 38.003906 9 35.53125 9L28.625 9L28.15625 6.59375C27.96875 5.664063 27.136719 5 26.1875 5 Z M 14.46875 11L35.53125 11C37.011719 11 38.289063 12.09375 38.5 13.5625L39.40625 20L10.59375 20L11.5 13.5625C11.710938 12.09375 12.984375 11 14.46875 11 Z M 7 14C5.898438 14 5 14.898438 5 16L5 20C5 20.773438 5.449219 21.449219 6.09375 21.78125C6.167969 21.742188 6.238281 21.695313 6.3125 21.65625L7.40625 14 Z M 42.59375 14L43.6875 21.65625C43.761719 21.695313 43.832031 21.742188 43.90625 21.78125C44.550781 21.449219 45 20.773438 45 20L45 16C45 14.898438 44.101563 14 43 14 Z M 2 32C1.710938 32 1.441406 32.125 1.25 32.34375C1.058594 32.5625 0.957031 32.871094 1 33.15625C1.953125 39.769531 0.0820313 43.574219 0.0625 43.625C-0.0585938 43.933594 0 44.289063 0.1875 44.5625C0.375 44.835938 0.667969 45 1 45L49 45C49.328125 45 49.625 44.835938 49.8125 44.5625C50 44.289063 50.054688 43.933594 49.9375 43.625C49.917969 43.578125 48.085938 39.746094 49 33.125C49.039063 32.839844 48.941406 32.5625 48.75 32.34375C48.558594 32.125 48.289063 32 48 32Z"/></symbol></svg>
@@ -472,7 +472,7 @@ async function browserApp(renderer, model) {
         element.type = "button";
         element.dataset.route = report.route;
         element.dataset.direction = report.direction;
-        element.innerHTML = icon + '<span class="travel-pulse" aria-hidden="true"></span>';
+        element.innerHTML = icon + '<span class="travel-pulse" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 20 20"><use class="travel-arrow-echo" href="#winter-travel-arrow"/><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg></span>';
         element.addEventListener("click", () => select(report.id));
         marker = new renderer.Marker({ element, anchor: "center", subpixelPositioning: true });
         placeMarker(marker, report, progress, now);
