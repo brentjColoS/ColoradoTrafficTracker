@@ -20,12 +20,17 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(snowSurface).toBeVisible();
   await expect(page.locator('.snow-preview-layer .snow-particle')).toHaveCount(0);
   await expect(page.locator('.globe-glass canvas')).toHaveAttribute('width', '1');
+  const globeResources = () => page.evaluate(() => performance.getEntriesByType('resource')
+    .map((entry) => new URL(entry.name).pathname)
+    .filter((path) => /(?:dashboard-holiday-globe\.mjs|globe-mountain-pass\.jpg)$/.test(path)));
+  expect(await globeResources()).toEqual([]);
   await openGlobe.click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
   await expect(globe).toBeVisible();
   await expect(globe.locator('canvas')).toHaveCount(1);
   await expect(globe.locator('.globe-scenery')).toBeVisible();
   await expect(globe.locator('canvas')).not.toHaveAttribute('width', '1');
+  await expect.poll(async () => (await globeResources()).length).toBe(2);
   await expect(globe.locator('.globe-frost')).toHaveCount(0);
   await expect(snowSurface).toHaveCount(0);
   await expect(root).not.toHaveAttribute('data-twinkles-active');

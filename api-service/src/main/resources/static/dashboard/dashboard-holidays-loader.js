@@ -8,13 +8,25 @@
     url.search = loaderUrl.search;
     return url.href;
   };
+  const preload = document.createElement('link');
+  preload.rel = 'preload';
+  preload.as = 'script';
+  preload.href = asset('dashboard-holidays.js');
+  preload.fetchPriority = 'low';
+  document.head.append(preload);
+
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
   stylesheet.href = asset('dashboard-holidays.css');
+  stylesheet.fetchPriority = 'low';
   stylesheet.addEventListener('load', () => {
-    const script = document.createElement('script');
-    script.src = asset('dashboard-holidays.js');
-    document.head.append(script);
-  }, {once: true});
+    // Give the dashboard a paint opportunity before mounting decoration.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const script = document.createElement('script');
+      script.src = preload.href;
+      script.fetchPriority = 'low';
+      document.head.append(script);
+    }));
+  }, { once: true });
   document.head.append(stylesheet);
 })();
