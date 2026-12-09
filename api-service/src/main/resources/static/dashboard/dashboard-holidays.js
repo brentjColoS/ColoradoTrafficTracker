@@ -957,41 +957,129 @@
     });
   }
 
-  const viewportDecorations = [];
-  {
-    const panels = document.querySelectorAll(
+  function createPostcardTwinkle(panel) {
+    const decoration = document.createElement('span');
+    decoration.className = 'postcard-twinkles';
+    decoration.setAttribute('aria-hidden', 'true');
+    const firstRepeat = Math.floor(random(0, 12));
+    const stripes = [0, 3, 7, 10].map((repeat, index) => {
+      const green = index % 2 === 1;
+      return {
+        green,
+        start: ((firstRepeat + repeat) % 12) * 30 + (green ? 15 : 0),
+        period: random(5.4, 9.2),
+        phase: [0.12, 0.38, 0.58, 0.82][index] + random(-0.04, 0.04),
+        double: index >= 2,
+      };
+    });
+    const edges = ['top', 'right', 'bottom', 'left'].map((side) => {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'postcard-edge postcard-edge-' + side;
+      canvas.width = canvas.height = 1;
+      decoration.append(canvas);
+      return { canvas };
+    });
+    panel.append(decoration);
+    return { target: panel, decoration, stripes, edges, nearby: true };
+  }
+
+  const viewportDecorations = Array.from(
+    document.querySelectorAll(
       '.corridor-summary-grid, .comparison-panel, .incident-panel, .system-panel, .architecture-panel',
+    ),
+    createPostcardTwinkle,
+  );
+
+  function sizeTwinkleCanvas(canvas, ctx, width, height, maxPixels) {
+    const scale = Math.min(
+      devicePixelRatio,
+      1.25,
+      Math.sqrt(maxPixels / (width * height)),
     );
-    for (const panel of panels) {
-      const twinkles = document.createElement('span');
-      twinkles.className = 'postcard-twinkles';
-      twinkles.setAttribute('aria-hidden', 'true');
-      const firstRepeat = Math.floor(random(0, 12));
-      for (const [index, repeat] of [0, 3, 7, 10].entries()) {
-        const stripe = document.createElement('span');
-        stripe.className = 'postcard-twinkle';
-        const green = index % 2 === 1;
-        const start = ((firstRepeat + repeat) % 12) * 30 + (green ? 15 : 0);
-        const period = random(5.4, 9.2);
-        const phase = [0.12, 0.38, 0.58, 0.82][index] + random(-0.04, 0.04);
-        stripe.style.setProperty('--postcard-twinkle-start', `${start}px`);
-        stripe.style.setProperty(
-          '--postcard-twinkle-color',
-          `var(--postcard-${green ? 'green' : 'red'}-light)`,
-        );
-        stripe.style.setProperty(
-          '--postcard-twinkle-period',
-          `${period.toFixed(2)}s`,
-        );
-        stripe.style.setProperty(
-          '--postcard-twinkle-delay',
-          `${(-period * phase).toFixed(2)}s`,
-        );
-        if (index >= 2) stripe.classList.add('postcard-twinkle-double');
-        twinkles.append(stripe);
+    const pixelWidth = Math.max(1, Math.floor(width * scale));
+    const pixelHeight = Math.max(1, Math.floor(height * scale));
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+  }
+
+  // The static airmail stripes are at 135°. Clip the same diagonal highlights
+  // into four narrow canvases so the panel interior never has to be repainted.
+  function measurePostcard(card) {
+    const b = card.decoration.getBoundingClientRect();
+    if (!b.width || !b.height) return false;
+    const style = getComputedStyle(card.decoration);
+    const colors = {
+      green: style.getPropertyValue('--postcard-green-light'),
+      red: style.getPropertyValue('--postcard-red-light'),
+    };
+    const trim = Number.parseFloat(
+      style.getPropertyValue('--postcard-trim-width'),
+    );
+    const vertical = Math.max(0, b.height - trim * 2);
+    for (const [index, edge] of card.edges.entries()) {
+      edge.ctx ??= edge.canvas.getContext('2d');
+      if (!edge.ctx) continue;
+      const horizontal = index % 2 === 0;
+      const width = horizontal ? b.width : trim;
+      const height = horizontal ? trim : vertical;
+      if (!width || !height) continue;
+      const offset = [0, b.width, b.height - trim, trim][index];
+      const diagonal = Math.SQRT2;
+      const repeat = 360 * diagonal;
+      sizeTwinkleCanvas(edge.canvas, edge.ctx, width, height, 24_000);
+      edge.width = width;
+      edge.height = height;
+      edge.stripes = card.stripes.map((stripe) => {
+        const path = new Path2D();
+        const first =
+          (((stripe.start * diagonal - offset) % repeat) + repeat) % repeat;
+        for (
+          let start = first - repeat;
+          start < width + height;
+          start += repeat
+        ) {
+          const end = start + 9 * diagonal;
+          path.moveTo(start, 0);
+          path.lineTo(end, 0);
+          path.lineTo(end - height, height);
+          path.lineTo(start - height, height);
+          path.closePath();
+        }
+        return { path, color: stripe.green ? colors.green : colors.red };
+      });
+    }
+    return true;
+  }
+
+  function stripeOpacity(stripe, seconds) {
+    const phase = (seconds / stripe.period + stripe.phase) % 1;
+    const wave = (start, peak, end) =>
+      Math.max(
+        0,
+        Math.min(
+          (phase - start) / (peak - start),
+          (end - phase) / (end - peak),
+        ),
+      );
+    return stripe.double
+      ? 0.9 * wave(0, 0.09, 0.18) + 0.66 * wave(0.17, 0.24, 0.36)
+      : wave(0, 0.11, 0.27);
+  }
+
+  function paintPostcard(card, seconds) {
+    const opacity = card.stripes.map((stripe) =>
+      stripeOpacity(stripe, seconds),
+    );
+    for (const { ctx, width, height, stripes } of card.edges) {
+      if (!stripes) continue;
+      ctx.clearRect(0, 0, width, height);
+      for (const [index, stripe] of stripes.entries()) {
+        if (opacity[index] < 0.015) continue;
+        ctx.globalAlpha = opacity[index];
+        ctx.fillStyle = stripe.color;
+        ctx.fill(stripe.path);
       }
-      panel.append(twinkles);
-      viewportDecorations.push({ target: panel, decoration: twinkles });
     }
   }
 
@@ -1106,6 +1194,7 @@
   }
 
   function refresh() {
+    syncTwinkles();
     const next =
       holidayEnabled &&
       !globeOpen &&
@@ -1176,6 +1265,7 @@
 
   if (typeof MutationObserver === 'function') {
     new MutationObserver(() => {
+      invalidateTwinkles();
       if (activeSnow) refresh();
     }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   }
@@ -1337,29 +1427,146 @@
   lights.setAttribute('aria-hidden', 'true');
   const bulbColors = ['#ff625b', '#ffd376', '#64e5aa', '#7bccff', '#ffae71'];
   let nextTwinkle = Math.floor(random(0, 3));
-  for (let i = 0; i < 52; i++) {
+  const bulbs = Array.from({ length: 52 }, (_, i) => {
     const socket = document.createElement('span');
     socket.className = 'holiday-light';
     const bulb = document.createElement('span');
     bulb.className = 'holiday-bulb';
-    bulb.style.setProperty(
-      '--bulb-color',
-      bulbColors[(i + Math.floor(i / 7)) % bulbColors.length],
-    );
+    const color = (i + Math.floor(i / 7)) % bulbColors.length;
+    bulb.style.setProperty('--bulb-color', bulbColors[color]);
     bulb.style.setProperty('--bulb-lean', `${random(-12, 12)}deg`);
-    if (i === nextTwinkle) {
-      bulb.classList.add('holiday-bulb-twinkle');
-      bulb.style.setProperty('--bulb-period', `${random(4.5, 9)}s`);
-      bulb.style.setProperty('--bulb-phase', `${random(-9, 0)}s`);
-      nextTwinkle += Math.floor(random(2, 5));
-    }
+    const glint = i === nextTwinkle;
+    if (glint) nextTwinkle += Math.floor(random(2, 5));
     socket.append(bulb);
     lights.append(socket);
+    return { color, period: glint ? random(4.5, 9) : 0, phase: Math.random() };
+  });
+
+  const spill = document.createElement('canvas');
+  spill.className = 'holiday-light-spill';
+  spill.setAttribute('aria-hidden', 'true');
+  header.append(spill, lights);
+  const glowContext = spill.getContext('2d');
+  const glowSprites = document.createElement('canvas');
+  glowSprites.width = bulbColors.length * 32;
+  glowSprites.height = 36;
+  const glowAtlas = glowSprites.getContext('2d');
+  if (glowAtlas) {
+    for (const [index, color] of bulbColors.entries()) {
+      const x = index * 32;
+      const colorWash = glowAtlas.createRadialGradient(
+        x + 16,
+        15,
+        0,
+        x + 16,
+        15,
+        18,
+      );
+      colorWash.addColorStop(0, color);
+      colorWash.addColorStop(1, 'transparent');
+      glowAtlas.fillStyle = colorWash;
+      glowAtlas.fillRect(x, 0, 32, 36);
+    }
   }
-  header.append(lights);
-  const spill = lights.cloneNode(true);
-  spill.classList.add('holiday-light-spill');
-  header.append(spill);
+
+  let visibleBulbs = [];
+  let strandWidth;
+  let strandHeight;
+  let headerOnscreen = true;
+  let glowNeedsPaint = true;
+  let twinkleTimer;
+  let twinkleGeometryDirty = true;
+
+  function measureGlows() {
+    const { width, height } = spill.getBoundingClientRect();
+    if (!width || !height || !glowContext || !glowAtlas) return;
+    const slot = lights.firstElementChild.getBoundingClientRect();
+    const offset = slot.left - lights.getBoundingClientRect().left;
+    strandWidth = width;
+    strandHeight = height;
+    sizeTwinkleCanvas(spill, glowContext, width, height, 100_000);
+    visibleBulbs = bulbs
+      .map((bulb, index) => ({
+        ...bulb,
+        x: offset + (index + 0.5) * slot.width - 16,
+      }))
+      .filter(({ x }) => x + 32 > 0 && x < width);
+    glowNeedsPaint = true;
+  }
+
+  function paintGlows(seconds, animate) {
+    if (!strandWidth || !headerOnscreen || (!animate && !glowNeedsPaint))
+      return;
+    if (glowNeedsPaint) glowContext.clearRect(0, 0, strandWidth, strandHeight);
+    for (const bulb of visibleBulbs) {
+      if (!glowNeedsPaint && !bulb.period) continue;
+      if (!glowNeedsPaint) glowContext.clearRect(bulb.x, 0, 32, 32);
+      const wave =
+        animate && bulb.period
+          ? (1 - Math.cos(2 * Math.PI * (bulb.phase + seconds / bulb.period))) /
+            2
+          : 0.42;
+      glowContext.globalAlpha = 0.24 + 0.49 * wave;
+      glowContext.drawImage(
+        glowSprites,
+        bulb.color * 32,
+        0,
+        32,
+        36,
+        bulb.x,
+        -4,
+        32,
+        36,
+      );
+    }
+    glowNeedsPaint = false;
+  }
+
+  function paintTwinkles() {
+    twinkleTimer = undefined;
+    const canPaint = holidayEnabled && !globeOpen && !document.hidden;
+    const animate = canPaint && !reduce.matches;
+    if (!canPaint) return;
+    if (twinkleGeometryDirty) {
+      measureGlows();
+      for (const card of viewportDecorations) card.measured = false;
+      twinkleGeometryDirty = false;
+    }
+    const seconds = performance.now() / 1000;
+    paintGlows(seconds, animate);
+    if (!animate) return;
+    let needsNextFrame = headerOnscreen && visibleBulbs.length > 0;
+    for (const card of viewportDecorations) {
+      if (!card.nearby) continue;
+      if (!card.measured) card.measured = measurePostcard(card);
+      if (!card.measured) continue;
+      paintPostcard(card, seconds);
+      needsNextFrame = true;
+    }
+    if (needsNextFrame) twinkleTimer = setTimeout(paintTwinkles, 1000 / 15);
+  }
+
+  function syncTwinkles() {
+    const canPaint = holidayEnabled && !globeOpen && !document.hidden;
+    root.toggleAttribute('data-twinkles-active', canPaint && !reduce.matches);
+    if (!canPaint) {
+      clearTimeout(twinkleTimer);
+      twinkleTimer = undefined;
+    } else if (twinkleTimer == null) {
+      twinkleTimer = setTimeout(paintTwinkles, 0);
+    }
+  }
+
+  function invalidateTwinkles() {
+    twinkleGeometryDirty = true;
+    syncTwinkles();
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(invalidateTwinkles);
+    observer.observe(lights);
+    for (const { target } of viewportDecorations) observer.observe(target);
+  }
   const wordmark = header.querySelector('.brand span');
   if (wordmark) {
     const wordmarkRange = document.createRange();
@@ -1718,22 +1925,25 @@
         .map((ledge) => [ledge.patch, ledge]),
     );
     const borders = new Map(
-      viewportDecorations.map(({ target, decoration }) => [target, decoration]),
+      viewportDecorations.map((card) => [card.target, card]),
     );
     const observer = new IntersectionObserver(
       (entries) => {
         let entered = false;
         for (const { target, isIntersecting } of entries) {
+          if (target === header) {
+            headerOnscreen = isIntersecting;
+            continue;
+          }
           const ledge = ledges.get(target);
           if (ledge) {
             ledge.nearby = isIntersecting;
             entered ||= isIntersecting;
           } else {
-            borders
-              .get(target)
-              .toggleAttribute('data-decoration-offscreen', !isIntersecting);
+            borders.get(target).nearby = isIntersecting;
           }
         }
+        syncTwinkles();
         if (entered && holidayEnabled && !globeOpen) {
           renderIce();
           scheduleReadability();
@@ -1745,7 +1955,11 @@
       ledge.nearby = false;
       observer.observe(patch);
     }
-    for (const target of borders.keys()) observer.observe(target);
+    for (const [target, card] of borders) {
+      card.nearby = false;
+      observer.observe(target);
+    }
+    observer.observe(header);
   }
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(scheduleReadability);
@@ -1918,6 +2132,7 @@
       }),
   );
   reduce.addEventListener('change', () => {
+    glowNeedsPaint = true;
     refresh();
     renderIce();
     message();
@@ -1937,11 +2152,13 @@
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      invalidateTwinkles();
       refresh();
       scheduleReadability();
     }, 150);
   });
   function setHolidayMode(enabled) {
+    twinkleGeometryDirty = true;
     holidayEnabled = enabled;
     root.dataset.holidayMode = enabled ? 'on' : 'off';
     root.classList.toggle('winter-postcards', enabled);

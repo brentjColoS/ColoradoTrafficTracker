@@ -25,12 +25,14 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(globe.locator('canvas')).toHaveCount(2);
   await expect(globe.locator('.globe-frost')).toHaveCount(0);
   await expect(snowSurface).toHaveCount(0);
-  await expect(page.locator('.postcard-twinkle').first()).toHaveCSS('animation-play-state', 'paused');
+  await expect(root).not.toHaveAttribute('data-twinkles-active');
+  await expect(page.locator('.holiday-light-spill')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(globe).toBeHidden();
   await expect(openGlobe).toBeFocused();
   await expect(openGlobe).toHaveCSS('opacity', '1');
   await expect(snowSurface).toHaveCount(1);
+  await expect(root).toHaveAttribute('data-twinkles-active', '');
   const globeSlot = await openGlobe.boundingBox();
   expect(globeSlot).not.toBeNull();
 
@@ -77,7 +79,11 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await globe.getByRole('button', {name: 'Close the snow globe'}).click();
   await page.getByRole('button', {name: /Enable motion despite browser/}).click();
   await expect(snowSurface).toBeVisible();
-  await expect(page.locator('.postcard-twinkles').first()).toBeVisible();
+  const topEdge = page.locator('.postcard-edge-top').first();
+  await expect(topEdge).toBeVisible();
+  const edgeHeight = () => topEdge.evaluate((el) => (el as HTMLCanvasElement).height);
+  await expect.poll(edgeHeight).toBeGreaterThan(1);
+  await expect.poll(edgeHeight).toBeLessThanOrEqual(5);
 });
 
 test('snowfall uses one bounded canvas when changing scope and intensity', async ({page, dashboard}) => {

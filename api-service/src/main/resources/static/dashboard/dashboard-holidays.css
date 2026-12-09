@@ -153,7 +153,6 @@
   }
   14% {
     opacity: 1;
-    filter: drop-shadow(0 0 1.05px currentColor);
   }
   24% {
     opacity: 0.75;
@@ -181,7 +180,7 @@
   transition: none;
 }
 :root:not([data-holiday-mode='on'])
-  :is(.holiday-lights, .ice-ledge, #snowPreviewControls) {
+  :is(.holiday-lights, .holiday-light-spill, .ice-ledge, #snowPreviewControls) {
   display: none;
 }
 .globe-toggle svg {
@@ -383,8 +382,13 @@
   mask-size: 100% 100%;
   mask-repeat: no-repeat;
 }
-.holiday-lights.holiday-light-spill {
+.holiday-light-spill {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  width: 100%;
   height: 42px;
+  pointer-events: none;
 }
 .holiday-light {
   position: relative;
@@ -425,43 +429,8 @@
   border-radius: 1px;
   background: #78927d;
 }
-.holiday-light-spill .holiday-light::before,
-.holiday-light-spill .holiday-bulb::before {
-  content: none;
-}
-.holiday-light-spill .holiday-bulb {
-  background: none;
-}
-.holiday-light-spill .holiday-bulb::after {
-  content: '';
-  position: absolute;
-  inset: -8px -12px -15px;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at 50% 42%,
-    var(--bulb-color),
-    transparent 66%
-  );
-  opacity: 0.44;
-}
-:root[data-motion='full'] .holiday-light-spill .holiday-bulb-twinkle::after {
-  animation: holiday-twinkle var(--bulb-period) ease-in-out var(--bulb-phase)
-    infinite;
-}
-:root:is([data-globe-open], [data-holiday-hidden])
-  .holiday-light-spill
-  .holiday-bulb-twinkle::after,
 :root:is([data-globe-open], [data-holiday-hidden]) .holiday-tree-light {
   animation-play-state: paused;
-}
-@keyframes holiday-twinkle {
-  0%,
-  100% {
-    opacity: 0.24;
-  }
-  48% {
-    opacity: 0.73;
-  }
 }
 /* Decorative frost attaches to existing ledges without occupying layout space. */
 .ice-target:not(.site-header) {
@@ -753,8 +722,7 @@
     .incident-panel,
     .system-panel,
     .architecture-panel
-  )::after,
-.postcard-twinkles {
+  )::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -842,68 +810,46 @@
 
 .postcard-twinkles {
   display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
 }
-
-:root.winter-postcards[data-motion='full'] {
-  .postcard-twinkles {
-    display: block;
-    z-index: 5;
-  }
-  .postcard-twinkle {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    /* Match the 9px stripe width and highlight once per twelve 30px repeats. */
-    --postcard-twinkle-end: calc(var(--postcard-twinkle-start) + 9px);
-    background: repeating-linear-gradient(
-      135deg,
-      transparent 0 var(--postcard-twinkle-start),
-      var(--postcard-twinkle-color) var(--postcard-twinkle-start)
-        var(--postcard-twinkle-end),
-      transparent var(--postcard-twinkle-end) 360px
-    );
-    animation: postcard-stripe-twinkle var(--postcard-twinkle-period)
-      ease-in-out var(--postcard-twinkle-delay) infinite;
-  }
-  .postcard-twinkle-double {
-    animation-name: postcard-stripe-twinkle-double;
-  }
-  :is(.system-panel, .architecture-panel) .postcard-twinkles {
-    opacity: 0.85;
-  }
+:root.winter-postcards[data-motion='full'] .postcard-twinkles {
+  display: block;
 }
-
-:root.winter-postcards:is([data-globe-open], [data-holiday-hidden])
-  .postcard-twinkle,
-:root .postcard-twinkles[data-decoration-offscreen] .postcard-twinkle {
-  animation-play-state: paused;
+:is(.system-panel, .architecture-panel) .postcard-twinkles {
+  opacity: 0.85;
 }
-@keyframes postcard-stripe-twinkle {
-  0%,
-  27%,
-  100% {
-    opacity: 0;
-  }
-  11% {
-    opacity: 1;
-  }
+.postcard-edge {
+  position: absolute;
 }
-
-@keyframes postcard-stripe-twinkle-double {
-  0%,
-  36%,
-  100% {
-    opacity: 0;
-  }
-  9% {
-    opacity: 0.9;
-  }
-  17% {
-    opacity: 0.16;
-  }
-  24% {
-    opacity: 0.66;
-  }
+.postcard-edge-top,
+.postcard-edge-bottom {
+  inset-inline: 0;
+  width: 100%;
+  height: var(--postcard-trim-width);
+}
+.postcard-edge-left,
+.postcard-edge-right {
+  inset-block: var(--postcard-trim-width);
+  width: var(--postcard-trim-width);
+  height: calc(100% - 2 * var(--postcard-trim-width));
+}
+.postcard-edge-top {
+  top: 0;
+}
+.postcard-edge-bottom {
+  bottom: 0;
+}
+.postcard-edge-left {
+  left: 0;
+}
+.postcard-edge-right {
+  right: 0;
 }
 
 @media (max-width: 600px) {
