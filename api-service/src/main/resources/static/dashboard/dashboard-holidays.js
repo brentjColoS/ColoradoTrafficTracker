@@ -21,36 +21,19 @@
     // A restricted browser can still toggle the effects for this page.
   }
   const random = (min, max) => min + Math.random() * (max - min);
-  const styles = {
-    flurries: { density: 0.53, speed: 0.85, wind: 0.19 },
-    snowfall: { density: 1, speed: 1, wind: 0.38 },
-    squall: { density: 1.36, speed: 1.65, wind: 0.78 },
-  };
-  let currentMode = 'page',
-    intensity = 'snowfall',
-    globeOpen = false;
-  function createScene(parent, kind) {
+  const squall = { density: 1.36, speed: 1.65, wind: 0.78 };
+  let globeOpen = false;
+  function createSnowScene() {
     const layer = document.createElement('div');
-    layer.className = 'snow-preview-layer snow-preview-' + kind;
+    layer.className = 'snow-preview-layer snow-preview-viewport';
     layer.setAttribute('aria-hidden', 'true');
     const canvas = document.createElement('canvas');
     canvas.className = 'holiday-snow-canvas';
     layer.append(canvas);
-    parent.prepend(layer);
-    return {
-      kind,
-      layer,
-      canvas,
-      ctx: canvas.getContext('2d'),
-      flakes: [],
-      width: 0,
-      height: 0,
-    };
+    document.body.prepend(layer);
+    return { layer, canvas, flakes: [], width: 0, height: 0 };
   }
-  const scenes = [
-    createScene(header, 'header'),
-    createScene(document.body, 'viewport'),
-  ];
+  const snowScene = createSnowScene();
 
   /* Snow Globe icon from with icons (https://withicons.com/icons/snow-globe.html).
      MIT License. Copyright (c) 2026 with icons contributors.
@@ -314,8 +297,6 @@
   }
 
   function createSnowflake(scene, initial = false) {
-    const profile = styles[intensity];
-    const headerOnly = scene.kind === 'header';
     const depth = Math.random();
     const near = depth > 0.88;
     const middle = depth > 0.36;
@@ -328,20 +309,19 @@
           ? random(2.1, 3.8)
           : random(1.3, 2.4);
     const distance = scene.height + size * 5;
-    const wind = random(-0.25, 1) * profile.wind * distance;
+    const wind = random(-0.25, 1) * squall.wind * distance;
     return {
       size,
       crystal,
       distance,
       wind,
       x: random(-Math.max(0, wind), scene.width + Math.max(0, -wind)),
-      opacity:
-        random(0.62, 1) * (headerOnly ? 1 : near ? 0.63 : middle ? 0.5 : 0.36),
+      opacity: random(0.62, 1) * (near ? 0.63 : middle ? 0.5 : 0.36),
       rate:
-        (random(17, 30) * (near ? 1.65 : middle ? 1.2 : 0.7) * profile.speed) /
+        (random(17, 30) * (near ? 1.65 : middle ? 1.2 : 0.7) * squall.speed) /
         distance,
       progress: initial ? Math.random() : 0,
-      sway: random(8, 32) * (near ? 1.4 : 0.7) * (headerOnly ? 0.45 : 1),
+      sway: random(8, 32) * (near ? 1.4 : 0.7),
       phase: random(0, Math.PI * 2),
       turns: random(4, 8),
     };
@@ -376,18 +356,11 @@
   let snowFrame;
   let snowTimer;
   let lastSnowFrame;
-  let lastScrollTime = 0;
-  let lastScrollPosition = window.scrollY;
-  let fastScrollUntil = 0;
-
-  function fastScrolling(now) {
-    return now < fastScrollUntil;
-  }
+  const snowPaintInterval = 1000 / 30;
 
   function drawSnow(now) {
     const scene = activeSnow;
     if (!scene) return;
-    const snowPaintInterval = 1000 / (fastScrolling(now) ? 20 : 30);
     const elapsed = now - (lastSnowFrame ?? now - snowPaintInterval);
     if (elapsed < snowPaintInterval - 1) {
       snowFrame = requestAnimationFrame(drawSnow);
@@ -442,11 +415,11 @@
     syncIceGrowth();
     const next =
       holidayEnabled &&
+      !decorationsPaused &&
       !globeOpen &&
       !reduce.matches &&
-      !document.hidden &&
-      currentMode !== 'off'
-        ? scenes[currentMode === 'page' ? 1 : 0]
+      !document.hidden
+        ? snowScene
         : null;
     if (activeSnow && activeSnow !== next) {
       cancelAnimationFrame(snowFrame);
@@ -454,6 +427,7 @@
       lastSnowFrame = undefined;
       activeSnow.layer.removeAttribute('data-snow-active');
     }
+    if (next && next.ctx === undefined) next.ctx = next.canvas.getContext('2d');
     if (!next?.ctx) {
       activeSnow = null;
       return;
@@ -472,7 +446,6 @@
     if (
       next.width !== width ||
       next.height !== height ||
-      next.intensity !== intensity ||
       next.canvas.width !== pixelWidth ||
       next.canvas.height !== pixelHeight
     ) {
@@ -488,15 +461,10 @@
       );
       next.width = width;
       next.height = height;
-      next.intensity = intensity;
-      const density = styles[intensity].density;
-      const count =
-        next.kind === 'header'
-          ? Math.min(26, Math.round((width / 75) * density))
-          : Math.min(
-              compact.matches ? 38 : 78,
-              Math.max(12, Math.round(((width * height) / 17500) * density)),
-            );
+      const count = Math.min(
+        compact.matches ? 38 : 78,
+        Math.max(12, Math.round((width * height * squall.density) / 17500)),
+      );
       next.flakes = Array.from({ length: count }, () =>
         createSnowflake(next, true),
       );
@@ -535,7 +503,6 @@
       () => {
         iceRendererRequest = undefined;
         iceEnabled = false;
-        updateIceControl();
         renderIce();
         syncIceGrowth();
       },
@@ -663,7 +630,8 @@
 
   function paintTwinkles() {
     twinkleTimer = undefined;
-    const canPaint = holidayEnabled && !globeOpen && !document.hidden;
+    const canPaint =
+      holidayEnabled && !decorationsPaused && !globeOpen && !document.hidden;
     const animate = canPaint && !reduce.matches;
     if (!canPaint) return;
     if (twinkleGeometryDirty) {
@@ -682,13 +650,12 @@
       paintPostcard(card, seconds);
       needsNextFrame = true;
     }
-    const cadence = fastScrolling(seconds * 1000) ? 10 : 15;
-    if (needsNextFrame)
-      twinkleTimer = setTimeout(paintTwinkles, 1000 / cadence);
+    if (needsNextFrame) twinkleTimer = setTimeout(paintTwinkles, 1000 / 15);
   }
 
   function syncTwinkles() {
-    const canPaint = holidayEnabled && !globeOpen && !document.hidden;
+    const canPaint =
+      holidayEnabled && !decorationsPaused && !globeOpen && !document.hidden;
     root.toggleAttribute('data-twinkles-active', canPaint && !reduce.matches);
     if (!canPaint) {
       clearTimeout(twinkleTimer);
@@ -887,44 +854,18 @@
   let updateAllMasks = false;
   const dirtyMasks = new Set();
   let headerIsSticky;
-  let headerIceCutoff;
   let lastHeaderClip;
-  let iceResumeTimer;
-
-  function deferIceWhileScrolling() {
-    const now = performance.now();
-    if (!fastScrolling(now)) return false;
-    if (iceResumeTimer == null) {
-      iceResumeTimer = setTimeout(
-        () => {
-          iceResumeTimer = undefined;
-          if (deferIceWhileScrolling()) return;
-          renderIce();
-          scheduleReadability();
-        },
-        Math.ceil(fastScrollUntil - now),
-      );
-    }
-    return true;
-  }
   function updateHeaderIce() {
     if (
       !holidayEnabled ||
+      decorationsPaused ||
       globeOpen ||
       document.hidden ||
       reduce.matches ||
-      !iceEnabled ||
-      currentMode === 'off'
+      !iceEnabled
     )
       return;
     if (!headerIce.hasChildNodes()) return;
-    if (deferIceWhileScrolling()) {
-      if (lastHeaderClip !== 'fast-scroll') {
-        headerIce.style.clipPath = 'inset(0 0 100% 0)';
-        lastHeaderClip = 'fast-scroll';
-      }
-      return;
-    }
     const bounds = headerIce.getBoundingClientRect();
     if (!bounds.height) return;
     const toolbarBounds = dashboardToolbar?.getBoundingClientRect();
@@ -932,8 +873,6 @@
       ? toolbarBounds.bottom - bounds.top
       : bounds.height - window.scrollY;
     const visibleHeight = Math.max(0, Math.min(bounds.height, available));
-    // Beyond the toolbar, the sticky bank is completely clipped.
-    headerIceCutoff = visibleHeight ? undefined : window.scrollY + available;
     const clip = number(bounds.height - visibleHeight);
     if (clip !== lastHeaderClip) {
       headerIce.style.clipPath = `inset(0 0 ${clip}px 0)`;
@@ -952,17 +891,16 @@
   }
   function updateReadability() {
     readabilityTimer = null;
-    if (deferIceWhileScrolling()) return;
     const targets = updateAllMasks ? null : new Set(dirtyMasks);
     updateAllMasks = false;
     dirtyMasks.clear();
     if (
       !holidayEnabled ||
+      decorationsPaused ||
       globeOpen ||
       document.hidden ||
       reduce.matches ||
-      !iceEnabled ||
-      currentMode === 'off'
+      !iceEnabled
     )
       return;
     if (!targets || targets.has(header) || targets.has(dashboardToolbar)) {
@@ -978,8 +916,7 @@
         !clusters ||
         patch.hidden ||
         target === header ||
-        (targets && !targets.has(target)) ||
-        currentMode !== 'page'
+        (targets && !targets.has(target))
       )
         continue;
       const carveTitle = Boolean(
@@ -1004,11 +941,11 @@
   function scheduleReadability(targets) {
     if (
       !holidayEnabled ||
+      decorationsPaused ||
       globeOpen ||
       document.hidden ||
       reduce.matches ||
-      !iceEnabled ||
-      currentMode === 'off'
+      !iceEnabled
     )
       return;
     if (targets) {
@@ -1019,32 +956,6 @@
     if (readabilityTimer == null)
       readabilityTimer = setTimeout(updateReadability, 100);
   }
-  let headerIceFrame;
-  window.addEventListener(
-    'scroll',
-    () => {
-      if (!holidayEnabled || globeOpen) return;
-      const now = performance.now();
-      const y = window.scrollY;
-      const elapsed = Math.max(8, Math.min(50, now - lastScrollTime));
-      if (Math.abs(y - lastScrollPosition) > elapsed * 0.6)
-        fastScrollUntil = now + 150;
-      lastScrollTime = now;
-      lastScrollPosition = y;
-      if (
-        !headerIsSticky ||
-        !headerIce.hasChildNodes() ||
-        (headerIceCutoff !== undefined && y >= headerIceCutoff) ||
-        headerIceFrame != null
-      )
-        return;
-      headerIceFrame = requestAnimationFrame(() => {
-        headerIceFrame = null;
-        updateHeaderIce();
-      });
-    },
-    { passive: true },
-  );
   if (typeof IntersectionObserver === 'function') {
     const ledges = new Map(
       icePatches
@@ -1107,18 +1018,15 @@
         globeOpen ||
         document.hidden ||
         reduce.matches ||
-        !iceEnabled ||
-        currentMode === 'off'
+        !iceEnabled
       )
         return;
       const visibleTargets = new Set();
       if (headerIce.hasChildNodes() && dashboardToolbar)
         visibleTargets.add(dashboardToolbar);
-      if (currentMode === 'page') {
-        for (const { patch, target, nearby, clusters } of icePatches) {
-          if (target !== header && nearby && clusters && !patch.hidden)
-            visibleTargets.add(target);
-        }
+      for (const { patch, target, nearby, clusters } of icePatches) {
+        if (target !== header && nearby && clusters && !patch.hidden)
+          visibleTargets.add(target);
       }
       if (!visibleTargets.size) return;
       const affected = new Set();
@@ -1153,22 +1061,6 @@
     }
   }
   document.fonts?.ready.then(() => scheduleReadability());
-  const controls = document.createElement('aside');
-  controls.id = 'snowPreviewControls';
-  controls.innerHTML = `<details><summary class="snow-preview-title"><span class="snow-preview-icon" aria-hidden="true">❄</span><strong>Snow effects</strong></summary>
-    <div class="snow-preview-controls-row"><span>Scope</span><button data-mode="off">Off</button><button data-mode="header">Header</button><button data-mode="page">Full page</button></div>
-    <div class="snow-preview-controls-row"><span>Weather</span><button data-intensity="flurries">Flurries</button><button data-intensity="snowfall">Snowfall</button><button data-intensity="squall">Squall</button></div>
-    <div class="snow-preview-controls-row"><span>Ice</span><button id="iceToggle" aria-pressed="true">Buildup on</button><button id="iceAdvance" title="Advance ice accumulation by 25%">+25%</button><button id="iceReset" title="Clear and start a new buildup pattern">Clear</button></div>
-    <div class="ice-progress"><span>Accumulation</span><progress id="iceMeter" max="1" value="0" aria-label="Decorative ice accumulation"></progress><output id="icePercent">0%</output></div>
-    <output id="snowResult" hidden></output>
-  </details>`;
-  document.body.append(controls);
-  const result = controls.querySelector('#snowResult'),
-    modeButtons = [...controls.querySelectorAll('[data-mode]')],
-    intensityButtons = [...controls.querySelectorAll('[data-intensity]')];
-  const iceMeter = controls.querySelector('#iceMeter'),
-    icePercent = controls.querySelector('#icePercent'),
-    iceToggle = controls.querySelector('#iceToggle');
   function updateIceLayer(element, property, value) {
     const rounded = String(Math.round(clamp(value) * 1000) / 1000);
     if (element.style.getPropertyValue(property) !== rounded)
@@ -1177,30 +1069,24 @@
   function renderIce() {
     const state = iceEnabled ? 'on' : 'off';
     if (root.dataset.ice !== state) root.dataset.ice = state;
-    iceMeter.value = iceProgress;
-    const percent = Math.round(iceProgress * 100) + '%';
-    if (icePercent.textContent !== percent) icePercent.textContent = percent;
     if (
       !holidayEnabled ||
+      decorationsPaused ||
       globeOpen ||
       !iceEnabled ||
-      reduce.matches ||
-      currentMode === 'off'
+      reduce.matches
     )
       return;
 
-    if (deferIceWhileScrolling()) return;
-
+    if (!iceInitialized) {
+      scheduleIceGrowth();
+      iceInitialized = true;
+    }
     // Measure new visible ledges before adding artwork or touching growth styles.
     const active = [];
     for (const ledge of icePatches) {
       const { patch, start, end, clusters, nearby, target } = ledge;
-      if (
-        !nearby ||
-        patch.hidden ||
-        (currentMode !== 'page' && target !== header)
-      )
-        continue;
+      if (!nearby || patch.hidden) continue;
       const p = clamp((iceProgress - start) / (end - start));
       if (!clusters && p === 0) continue;
       if (!iceRenderer) {
@@ -1231,38 +1117,15 @@
       .map(({ ledge }) => ledge.target);
     if (created.length) scheduleReadability(created);
   }
-  function updateIceControl() {
-    iceToggle.setAttribute('aria-pressed', String(iceEnabled));
-    iceToggle.textContent = iceEnabled ? 'Buildup on' : 'Buildup off';
-  }
-  iceToggle.onclick = () => {
-    iceEnabled = !iceEnabled;
-    updateIceControl();
-    renderIce();
-    syncIceGrowth();
-    scheduleReadability();
-  };
-  controls.querySelector('#iceAdvance').onclick = () => {
-    iceProgress = clamp(iceProgress + 0.25);
-    renderIce();
-    syncIceGrowth();
-  };
-  controls.querySelector('#iceReset').onclick = () => {
-    iceProgress = 0;
-    scheduleIceGrowth();
-    renderIce();
-    syncIceGrowth();
-    scheduleReadability();
-  };
   let iceTimer;
   let previousIceTick;
-  const iceDuration = { flurries: 180, snowfall: 90, squall: 36 };
+  const iceDuration = 36;
   function iceCanGrow() {
     return (
       holidayEnabled &&
+      !decorationsPaused &&
       !globeOpen &&
       iceEnabled &&
-      currentMode !== 'off' &&
       !document.hidden &&
       !reduce.matches &&
       iceProgress < 1
@@ -1281,53 +1144,144 @@
     iceTimer = undefined;
     if (!iceCanGrow()) return;
     const seconds = Math.min(2, (performance.now() - previousIceTick) / 1000);
-    iceProgress = clamp(iceProgress + seconds / iceDuration[intensity]);
+    iceProgress = clamp(iceProgress + seconds / iceDuration);
     renderIce();
     syncIceGrowth();
   }
-  renderIce();
-  function setMode(mode) {
-    currentMode = mode;
-    root.dataset.snow = holidayEnabled ? mode : 'off';
-    modeButtons.forEach((b) =>
-      b.setAttribute('aria-pressed', String(b.dataset.mode === mode)),
+  // Keep decorative work behind input and the dashboard's real loading state.
+  const dashboard = document.querySelector('.dashboard-shell');
+  const foregroundPointers = new Set();
+  const quietPeriod = 400;
+  let quietUntil = performance.now() + quietPeriod;
+  let dashboardBusy = false;
+  let decorationsPaused = true;
+  let resumeDecorations;
+
+  function syncForeground() {
+    clearTimeout(resumeDecorations);
+    resumeDecorations = undefined;
+    const remaining = quietUntil - performance.now();
+    const activeInput = dashboardBusy || foregroundPointers.size > 0;
+    const paused = activeInput || remaining > 0;
+    if (decorationsPaused !== paused) {
+      decorationsPaused = paused;
+      root.toggleAttribute('data-holiday-paused', paused && holidayEnabled);
+      refresh();
+      if (!paused) {
+        renderIce();
+        scheduleReadability();
+      }
+    }
+    if (!activeInput && remaining > 0) {
+      resumeDecorations = setTimeout(syncForeground, Math.ceil(remaining));
+    }
+  }
+
+  function holdDecorations() {
+    quietUntil = performance.now() + quietPeriod;
+    if (!decorationsPaused || resumeDecorations == null) syncForeground();
+  }
+
+  function isDashboardInput(event) {
+    return (
+      event.target instanceof Element &&
+      !event.target.closest('.holiday-buttons,.snow-globe') &&
+      Boolean(event.target.closest('.dashboard-shell,.site-header'))
     );
-    refresh();
-    if (holidayEnabled && mode !== 'off') renderIce();
-    scheduleReadability();
   }
-  function setIntensity(value) {
-    intensity = value;
-    intensityButtons.forEach((b) =>
-      b.setAttribute('aria-pressed', String(b.dataset.intensity === value)),
+
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!isDashboardInput(event)) return;
+      foregroundPointers.add(event.pointerId);
+      holdDecorations();
+    },
+    { capture: true, passive: true },
+  );
+
+  function releaseDashboardPointer(event) {
+    if (foregroundPointers.delete(event.pointerId)) {
+      holdDecorations();
+      syncForeground();
+    }
+  }
+  document.addEventListener('pointerup', releaseDashboardPointer, {
+    capture: true,
+    passive: true,
+  });
+  document.addEventListener('pointercancel', releaseDashboardPointer, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener('blur', () => {
+    if (!foregroundPointers.size) return;
+    foregroundPointers.clear();
+    holdDecorations();
+    syncForeground();
+  });
+
+  for (const event of ['click', 'keydown', 'input', 'wheel']) {
+    document.addEventListener(
+      event,
+      (action) => {
+        if (isDashboardInput(action)) holdDecorations();
+      },
+      { capture: true, passive: true },
     );
-    refresh();
   }
-  function message() {
-    result.hidden = !reduce.matches;
-    result.textContent = reduce.matches
-      ? 'Snow animation is paused by your motion setting.'
-      : '';
+
+  dashboard?.addEventListener(
+    'pointermove',
+    (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('.chart-canvas-wrap,.maplibregl-map')
+      )
+        holdDecorations();
+    },
+    { passive: true },
+  );
+
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target !== document && !isDashboardInput(event)) return;
+      holdDecorations();
+      if (
+        event.target === document &&
+        headerIsSticky &&
+        headerIce.hasChildNodes() &&
+        lastHeaderClip !== 'scroll'
+      ) {
+        headerIce.style.clipPath = 'inset(0 0 100% 0)';
+        lastHeaderClip = 'scroll';
+      }
+    },
+    { capture: true, passive: true },
+  );
+
+  if (dashboard && typeof MutationObserver === 'function') {
+    const syncBusyState = () => {
+      const busy = Boolean(dashboard.querySelector('[aria-busy="true"]'));
+      if (busy === dashboardBusy) return;
+      dashboardBusy = busy;
+      holdDecorations();
+      syncForeground();
+    };
+    new MutationObserver(syncBusyState).observe(dashboard, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+    syncBusyState();
   }
-  modeButtons.forEach(
-    (b) =>
-      (b.onclick = () => {
-        setMode(b.dataset.mode);
-        message();
-      }),
-  );
-  intensityButtons.forEach(
-    (b) =>
-      (b.onclick = () => {
-        setIntensity(b.dataset.intensity);
-        message();
-      }),
-  );
+  syncForeground();
+
   reduce.addEventListener('change', () => {
     glowNeedsPaint = true;
     refresh();
     renderIce();
-    message();
     scheduleReadability();
   });
   compact.addEventListener('change', () => {
@@ -1359,13 +1313,11 @@
       ? 'Turn holiday mode off'
       : 'Turn holiday mode on';
     globeButton.inert = !enabled;
-    controls.hidden = !enabled;
-    if (enabled && !iceInitialized) {
-      scheduleIceGrowth();
-      iceInitialized = true;
-    }
+    root.toggleAttribute('data-holiday-paused', enabled && decorationsPaused);
     previousIceTick = performance.now();
-    setMode(currentMode);
+    refresh();
+    renderIce();
+    scheduleReadability();
   }
 
   treeButton.addEventListener('click', () => {
@@ -1376,7 +1328,5 @@
       // Keep the current page's choice.
     }
   });
-  setIntensity('snowfall');
   setHolidayMode(holidayStartsOn);
-  message();
 })();

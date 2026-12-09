@@ -9,23 +9,6 @@
   display: none;
   contain: layout paint style;
 }
-.snow-preview-header {
-  z-index: -1;
-  --snow-core: #fffdf1;
-  --snow-edge: #c4e6e8;
-  --snow-crystal: #f1fcff;
-}
-.snow-preview-header::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(214, 243, 244, 0.12),
-    transparent 60%
-  );
-  box-shadow: inset 0 1px 0 rgba(232, 250, 250, 0.18);
-}
 .snow-preview-viewport {
   position: fixed;
   z-index: 41;
@@ -46,9 +29,7 @@
 [data-snow-active] > .holiday-snow-canvas {
   display: block;
 }
-:root[data-snow='header'] .snow-preview-header,
-:root[data-snow='page'] .snow-preview-header,
-:root[data-snow='page'] .snow-preview-viewport {
+:root[data-holiday-mode='on'] .snow-preview-viewport {
   display: block;
 }
 .site-header > :is(.brand, .site-nav, .site-controls, .fixture-controls) {
@@ -179,7 +160,7 @@
   transition: none;
 }
 :root:not([data-holiday-mode='on'])
-  :is(.holiday-lights, .holiday-light-spill, .ice-ledge, #snowPreviewControls) {
+  :is(.holiday-lights, .holiday-light-spill, .ice-ledge) {
   display: none;
 }
 .globe-toggle svg {
@@ -428,7 +409,8 @@
   border-radius: 1px;
   background: #78927d;
 }
-:root:is([data-globe-open], [data-holiday-hidden]) .holiday-tree-light {
+:root:is([data-globe-open], [data-holiday-hidden], [data-holiday-paused])
+  .holiday-tree-light {
   animation-play-state: paused;
 }
 /* Decorative frost attaches to existing ledges without occupying layout space. */
@@ -563,109 +545,8 @@
 .ice-grain {
   fill: var(--ice-shadow);
 }
-:root[data-ice='on'][data-snow='page'] .ice-ledge,
-:root[data-ice='on'][data-snow='header'] .site-header > .ice-overhang {
+:root[data-holiday-mode='on'][data-ice='on'] .ice-ledge {
   opacity: 1;
-}
-.ice-progress {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 7px;
-  color: var(--muted);
-  font: 10px var(--font-mono);
-}
-.ice-progress progress {
-  width: 78px;
-  height: 7px;
-  accent-color: var(--incident-weather);
-}
-.ice-progress output {
-  min-width: 32px;
-  margin: 0 !important;
-}
-#snowPreviewControls {
-  position: fixed;
-  z-index: 1000;
-  bottom: 12px;
-  left: 12px;
-  max-width: min(420px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
-  overflow: auto;
-  padding: 10px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  font-size: 12px;
-}
-.snow-preview-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  list-style: none;
-}
-.snow-preview-title::-webkit-details-marker {
-  display: none;
-}
-.snow-preview-title::after {
-  content: '▸';
-  color: var(--muted);
-  margin-left: auto;
-  padding-inline-start: 5px;
-}
-#snowPreviewControls details[open] .snow-preview-title {
-  margin-bottom: 9px;
-}
-#snowPreviewControls details[open] .snow-preview-title::after {
-  content: '▾';
-}
-.snow-preview-icon {
-  color: var(--incident-weather);
-  font-size: 24px;
-  line-height: 1;
-}
-.snow-preview-title strong {
-  display: block;
-  color: var(--ink);
-  font-size: 14px;
-}
-.snow-preview-controls-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-  flex-wrap: wrap;
-}
-.snow-preview-controls-row > span {
-  width: 52px;
-  color: var(--muted);
-  font: 10px var(--font-mono);
-  text-transform: uppercase;
-}
-#snowPreviewControls button {
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 5px 9px;
-  background: var(--panel-muted);
-  color: var(--ink);
-  cursor: pointer;
-}
-#snowPreviewControls button[aria-pressed='true'] {
-  background: var(--forest);
-  color: #fffded;
-  border-color: var(--forest);
-}
-#snowPreviewControls button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-#snowPreviewControls output:not([hidden]) {
-  display: block;
-  color: var(--muted);
-  margin-top: 8px;
-  font: 11px var(--font-mono);
 }
 :root[data-motion='reduced'] :is(.snow-preview-layer, .ice-ledge) {
   display: none !important;

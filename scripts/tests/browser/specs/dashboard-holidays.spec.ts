@@ -96,30 +96,44 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   const edgeHeight = () => topEdge.evaluate((el) => (el as HTMLCanvasElement).height);
   await expect.poll(edgeHeight).toBeGreaterThan(1);
   await expect.poll(edgeHeight).toBeLessThanOrEqual(5);
-  await page.getByText('Snow effects', {exact: true}).click();
-  await page.getByRole('button', {name: '+25%', exact: true}).click();
   await expect(page.locator('.ice-overhang svg')).toHaveCount(1);
   await expect.poll(iceLoaded).toBe(true);
 });
 
-test('snowfall uses one bounded canvas when changing scope and intensity', async ({page, dashboard}) => {
+test('full-page snowfall yields to dashboard interactions and loading', async ({page, dashboard}) => {
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
-  const surface = page.locator('[data-snow-active] > .holiday-snow-canvas');
-  await expect(surface).toHaveCount(1);
-
-  await page.getByText('Snow effects', {exact: true}).click();
-  await page.getByRole('button', {name: 'Header', exact: true}).click();
-  await expect(page.locator('.snow-preview-header[data-snow-active] canvas')).toBeVisible();
-  await expect(surface).toHaveCount(1);
-
-  await page.getByRole('button', {name: 'Squall', exact: true}).click();
-  await page.getByRole('button', {name: 'Full page', exact: true}).click();
-  await expect(page.locator('.snow-preview-viewport[data-snow-active] canvas')).toBeVisible();
-  await expect(surface).toHaveCount(1);
+  const root = page.locator('html');
+  const surface = page.locator('.snow-preview-viewport[data-snow-active] canvas');
+  const refresh = page.getByRole('button', {name: 'Sync now', exact: true});
+  await expect(page.locator('#snowPreviewControls')).toHaveCount(0);
+  await expect(page.locator('.holiday-snow-canvas')).toHaveCount(1);
+  await expect(surface).toBeVisible();
   const pixels = await surface.evaluate((el: HTMLCanvasElement) => el.width * el.height);
   expect(pixels).toBeGreaterThan(0);
   expect(pixels).toBeLessThan(1_204_000);
 
-  await page.getByRole('button', {name: 'Off', exact: true}).click();
+  const corridor = page.getByRole('button', {name: 'I-70, east–west corridor'});
+  await corridor.click();
+  await expect(corridor).toHaveAttribute('aria-pressed', 'true');
+  await expect(root).toHaveAttribute('data-holiday-paused', '');
   await expect(surface).toHaveCount(0);
+  await expect(root).not.toHaveAttribute('data-twinkles-active');
+  await expect(page.locator('.holiday-light-spill')).toBeVisible();
+  await expect(surface).toBeVisible();
+
+  await refresh.evaluate((button) => button.setAttribute('aria-busy', 'true'));
+  try {
+    await expect(root).toHaveAttribute('data-holiday-paused', '');
+    await expect(surface).toHaveCount(0);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 550)));
+    await expect(surface).toHaveCount(0);
+  } finally {
+    await refresh.evaluate((button) => button.removeAttribute('aria-busy'));
+  }
+  await expect(surface).toBeVisible();
+
+  await page.evaluate(() => scrollTo({top: 350, behavior: 'instant'}));
+  await expect(root).toHaveAttribute('data-holiday-paused', '');
+  await expect(surface).toHaveCount(0);
+  await expect(surface).toBeVisible();
 });
