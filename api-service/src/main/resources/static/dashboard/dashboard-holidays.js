@@ -7,7 +7,6 @@
     return url.href;
   }
   const reduce = window.BrowserMotion.media();
-  const compact = matchMedia('(max-width: 48rem), (max-height: 44rem)');
   const header = document.querySelector('.site-header');
   const themeButton = header?.querySelector('#themeToggle');
   if (!themeButton) return;
@@ -21,19 +20,17 @@
     // A restricted browser can still toggle the effects for this page.
   }
   const random = (min, max) => min + Math.random() * (max - min);
-  const squall = { density: 1.36, speed: 1.65, wind: 0.78 };
+  const snowDirection = Math.random() < 0.5 ? -1 : 1;
   let globeOpen = false;
-  function createSnowScene() {
-    const layer = document.createElement('div');
-    layer.className = 'snow-preview-layer snow-preview-viewport';
-    layer.setAttribute('aria-hidden', 'true');
-    const canvas = document.createElement('canvas');
-    canvas.className = 'holiday-snow-canvas';
-    layer.append(canvas);
-    document.body.prepend(layer);
-    return { layer, canvas, flakes: [], width: 0, height: 0 };
-  }
-  const snowScene = createSnowScene();
+  const snowLayer = document.createElement('div');
+  snowLayer.className = 'snow-preview-layer snow-preview-viewport';
+  snowLayer.setAttribute('aria-hidden', 'true');
+  const snowDepths = [
+    { name: 'drift', width: 877, height: 493, count: 33, duration: 14500 },
+    { name: 'flurry', width: 1123, height: 617, count: 15, duration: 6500 },
+  ];
+  let snowTheme;
+  let snowSettling;
 
   /* Snow Globe icon from with icons (https://withicons.com/icons/snow-globe.html).
      MIT License. Copyright (c) 2026 with icons contributors.
@@ -165,14 +162,13 @@
       globeOpen = false;
       root.removeAttribute('data-globe-open');
       refresh();
-      renderIce();
       scheduleReadability();
     });
   }
 
   function createPostcardTwinkle(panel) {
     const decoration = document.createElement('span');
-    decoration.className = 'postcard-twinkles';
+    decoration.className = 'postcard-decoration';
     decoration.setAttribute('aria-hidden', 'true');
     const firstRepeat = Math.floor(random(0, 12));
     const stripes = [0, 3, 7, 10].map((repeat, index) => {
@@ -186,14 +182,17 @@
       };
     });
     const edges = ['top', 'right', 'bottom', 'left'].map((side) => {
+      const strip = document.createElement('span');
+      strip.className = 'postcard-strip postcard-edge-' + side;
       const canvas = document.createElement('canvas');
-      canvas.className = 'postcard-edge postcard-edge-' + side;
+      canvas.className = 'postcard-edge';
       canvas.width = canvas.height = 1;
-      decoration.append(canvas);
-      return { canvas };
+      strip.append(canvas);
+      decoration.append(strip);
+      return { canvas, visible: typeof IntersectionObserver !== 'function' };
     });
     panel.append(decoration);
-    return { target: panel, decoration, stripes, edges, nearby: true };
+    return { target: panel, decoration, stripes, edges };
   }
 
   const viewportDecorations = Array.from(
@@ -241,6 +240,7 @@
       const diagonal = Math.SQRT2;
       const repeat = 360 * diagonal;
       sizeTwinkleCanvas(edge.canvas, edge.ctx, width, height, 24_000);
+      edge.levels = undefined;
       edge.width = width;
       edge.height = height;
       edge.stripes = card.stripes.map((stripe) => {
@@ -281,62 +281,34 @@
   }
 
   function paintPostcard(card, seconds) {
-    const opacity = card.stripes.map((stripe) =>
-      stripeOpacity(stripe, seconds),
-    );
-    for (const { ctx, width, height, stripes } of card.edges) {
-      if (!stripes) continue;
+    const levels = card.stripes.map((stripe) => Math.round(stripeOpacity(stripe, seconds) * 24));
+    for (const edge of card.edges) {
+      const { ctx, width, height, stripes } = edge;
+      if (!edge.visible || !stripes || edge.levels?.every((level, index) => level === levels[index])) continue;
+      edge.levels = levels;
       ctx.clearRect(0, 0, width, height);
       for (const [index, stripe] of stripes.entries()) {
-        if (opacity[index] < 0.015) continue;
-        ctx.globalAlpha = opacity[index];
+        if (!levels[index]) continue;
+        ctx.globalAlpha = levels[index] / 24;
         ctx.fillStyle = stripe.color;
         ctx.fill(stripe.path);
       }
     }
   }
 
-  function createSnowflake(scene, initial = false) {
-    const depth = Math.random();
-    const near = depth > 0.88;
-    const middle = depth > 0.36;
-    const crystal = near && Math.random() < 0.45;
-    const size = crystal
-      ? random(5.5, 8.5)
-      : near
-        ? random(3.5, 5.5)
-        : middle
-          ? random(2.1, 3.8)
-          : random(1.3, 2.4);
-    const distance = scene.height + size * 5;
-    const wind = random(-0.25, 1) * squall.wind * distance;
-    return {
-      size,
-      crystal,
-      distance,
-      wind,
-      x: random(-Math.max(0, wind), scene.width + Math.max(0, -wind)),
-      opacity: random(0.62, 1) * (near ? 0.63 : middle ? 0.5 : 0.36),
-      rate:
-        (random(17, 30) * (near ? 1.65 : middle ? 1.2 : 0.7) * squall.speed) /
-        distance,
-      progress: initial ? Math.random() : 0,
-      sway: random(8, 32) * (near ? 1.4 : 0.7),
-      phase: random(0, Math.PI * 2),
-      turns: random(4, 8),
-    };
-  }
-
-  function snowSprites(scene) {
-    const palette = getComputedStyle(scene.layer);
+  function snowSprites() {
+    const palette = getComputedStyle(snowLayer);
     const sprites = document.createElement('canvas');
-    sprites.width = 48;
+    sprites.width = 72;
     sprites.height = 24;
     const ctx = sprites.getContext('2d');
+    if (!ctx) return null;
     // Rasterize the tiny flake textures once per palette, outside the animation loop.
     const dot = ctx.createRadialGradient(12, 11, 1, 12, 12, 12);
-    dot.addColorStop(0.16, palette.getPropertyValue('--snow-core'));
-    dot.addColorStop(0.48, palette.getPropertyValue('--snow-edge'));
+    const core = palette.getPropertyValue('--snow-core');
+    const edge = palette.getPropertyValue('--snow-edge');
+    dot.addColorStop(0.18, core);
+    dot.addColorStop(0.56, edge);
     dot.addColorStop(0.88, 'transparent');
     ctx.fillStyle = dot;
     ctx.fillRect(0, 0, 24, 24);
@@ -349,146 +321,109 @@
         'M12 2v20M3.34 7l17.32 10M3.34 17L20.66 7M8.5 4.5L12 8l3.5-3.5m-7 15L12 16l3.5 3.5M3.8 11l4.8-1.3-1.3-4.8m9.4 14.2-1.3-4.8 4.8-1.3M7.3 19.1l1.3-4.8L3.8 13m16.4-2-4.8-1.3 1.3-4.8',
       ),
     );
-    scene.sprites = sprites;
+    ctx.translate(24, 0);
+    const tail = snowDirection > 0 ? 3 : 21;
+    const head = 24 - tail;
+    const streak = ctx.createLinearGradient(tail, 6, head, 18);
+    streak.addColorStop(0, 'transparent');
+    streak.addColorStop(0.52, edge);
+    streak.addColorStop(0.82, core);
+    streak.addColorStop(1, edge);
+    ctx.strokeStyle = streak;
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(tail, 6);
+    ctx.lineTo(head, 18);
+    ctx.stroke();
+    return sprites;
   }
 
-  let activeSnow;
-  let snowFrame;
-  let snowTimer;
-  let lastSnowFrame;
-  const snowPaintInterval = 1000 / 30;
-
-  function drawSnow(now) {
-    const scene = activeSnow;
-    if (!scene) return;
-    const elapsed = now - (lastSnowFrame ?? now - snowPaintInterval);
-    if (elapsed < snowPaintInterval - 1) {
-      snowFrame = requestAnimationFrame(drawSnow);
-      return;
-    }
-    lastSnowFrame = now;
-    // Wake shortly before the next paint instead of requesting every display frame.
-    snowTimer = setTimeout(() => {
-      snowFrame = requestAnimationFrame(drawSnow);
-    }, snowPaintInterval - 8);
-    const step = Math.min(elapsed, 70) / 1000;
-    const { ctx, width, height, flakes, sprites } = scene;
-    ctx.clearRect(0, 0, width, height);
-    for (let i = 0; i < flakes.length; i++) {
-      const flake = flakes[i];
-      flake.progress += step * flake.rate;
-      if (flake.progress >= 1) {
-        flakes[i] = createSnowflake(scene);
-        continue;
+  function snowTile(sprites, depth) {
+    const { width, height, count } = depth;
+    const tile = document.createElement('canvas');
+    tile.width = width;
+    tile.height = height;
+    const ctx = tile.getContext('2d');
+    if (!ctx) return '';
+    const near = depth.name === 'flurry';
+    const flakes = depth.flakes ??= Array.from({ length: count }, (_, i) => {
+      const sprite = near ? (Math.random() < 0.36 ? 1 : 2) : 0;
+      return {
+        x: random(0, width),
+        y: ((i + Math.random()) * height) / count,
+        sprite,
+        size: sprite === 1 ? random(6.5, 10) : sprite === 2
+          ? random(12, 20) : random(2.3, 6.2),
+        opacity: near ? random(0.51, 0.81) : random(0.31, 0.66),
+      };
+    });
+    // Spread a single raster across each layer and wrap flakes that touch a tile edge.
+    for (const { x, y, sprite, size, opacity } of flakes) {
+      ctx.globalAlpha = opacity;
+      for (const row of [-height, 0, height]) {
+        for (const column of [-width, 0, width]) {
+          const left = x + column - size / 2;
+          const top = y + row - size / 2;
+          if (left >= width || left + size <= 0 || top >= height || top + size <= 0) continue;
+          ctx.drawImage(sprites, sprite * 24, 0, 24, 24, left, top, size, size);
+        }
       }
-      const p = flake.progress;
-      const x =
-        flake.x +
-        flake.wind * p +
-        Math.sin(flake.phase + p * flake.turns) * flake.sway;
-      const y = -flake.size * 2 + flake.distance * p;
-      if (
-        x < -flake.size ||
-        x > width + flake.size ||
-        y < -flake.size ||
-        y > height
-      )
-        continue;
-      ctx.globalAlpha = flake.opacity * Math.min(1, p / 0.08, (1 - p) / 0.08);
-      const size = flake.size;
-      ctx.drawImage(
-        sprites,
-        flake.crystal ? 24 : 0,
-        0,
-        24,
-        24,
-        x,
-        y,
-        size,
-        size,
-      );
     }
+    return tile.toDataURL();
+  }
+
+  function prepareSnow() {
+    if (!snowLayer.isConnected) document.body.prepend(snowLayer);
+    const sprites = snowSprites();
+    if (!sprites) return;
+    for (const depth of snowDepths) {
+      const surface = depth.surface ??= document.createElement('div');
+      surface.className = `holiday-snow-sheet holiday-snow-${depth.name}`;
+      surface.style.setProperty('--snow-tile-width', `${depth.width}px`);
+      surface.style.setProperty('--snow-tile-height', `${depth.height}px`);
+      surface.style.setProperty('--snow-duration', `${depth.duration}ms`);
+      surface.style.setProperty('--snow-delay', `${depth.delay ??= -random(0, depth.duration)}ms`);
+      surface.style.setProperty('--snow-from-x', snowDirection > 0 ? `${-depth.width}px` : '0px');
+      surface.style.setProperty('--snow-to-x', snowDirection > 0 ? '0px' : `${-depth.width}px`);
+      const image = snowTile(sprites, depth);
+      if (image) surface.style.backgroundImage = `url("${image}")`;
+      if (!surface.isConnected) snowLayer.append(surface);
+    }
+    snowTheme = root.dataset.theme;
+  }
+
+  function settleSnow() {
+    snowSettling = undefined;
+    snowLayer.setAttribute('data-snow-settled', '');
   }
 
   function refresh() {
     syncTwinkles();
     syncIceGrowth();
-    const next =
-      holidayEnabled &&
-      !decorationsPaused &&
-      !globeOpen &&
-      !reduce.matches &&
-      !document.hidden
-        ? snowScene
-        : null;
-    if (activeSnow && activeSnow !== next) {
-      cancelAnimationFrame(snowFrame);
-      clearTimeout(snowTimer);
-      lastSnowFrame = undefined;
-      activeSnow.layer.removeAttribute('data-snow-active');
+    const active = holidayEnabled && !snowPaused && !globeOpen &&
+      !reduce.matches && !document.hidden;
+    if (active && (!snowLayer.isConnected || snowTheme !== root.dataset.theme)) prepareSnow();
+    snowLayer.toggleAttribute('data-snow-active', active);
+    if (active && snowSettling === undefined && !snowLayer.hasAttribute('data-snow-settled')) {
+      snowSettling = setTimeout(settleSnow, 14000);
     }
-    if (next && next.ctx === undefined) next.ctx = next.canvas.getContext('2d');
-    if (!next?.ctx) {
-      activeSnow = null;
-      return;
-    }
-    const { width, height } = next.layer.getBoundingClientRect();
-    if (!width || !height) return;
-    const wasActive = activeSnow === next;
-    activeSnow = next;
-    const scale = Math.min(
-      devicePixelRatio,
-      1.4,
-      Math.sqrt(1_200_000 / (width * height)),
-    );
-    const pixelWidth = Math.max(1, Math.round(width * scale));
-    const pixelHeight = Math.max(1, Math.round(height * scale));
-    if (
-      next.width !== width ||
-      next.height !== height ||
-      next.canvas.width !== pixelWidth ||
-      next.canvas.height !== pixelHeight
-    ) {
-      next.canvas.width = pixelWidth;
-      next.canvas.height = pixelHeight;
-      next.ctx.setTransform(
-        pixelWidth / width,
-        0,
-        0,
-        pixelHeight / height,
-        0,
-        0,
-      );
-      next.width = width;
-      next.height = height;
-      const count = Math.min(
-        compact.matches ? 38 : 78,
-        Math.max(12, Math.round((width * height * squall.density) / 17500)),
-      );
-      next.flakes = Array.from({ length: count }, () =>
-        createSnowflake(next, true),
-      );
-    }
-    if (!next.sprites || next.theme !== root.dataset.theme) {
-      snowSprites(next);
-      next.theme = root.dataset.theme;
-    }
-    next.layer.setAttribute('data-snow-active', '');
-    if (!wasActive) snowFrame = requestAnimationFrame(drawSnow);
   }
 
   if (typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       invalidateTwinkles();
-      if (activeSnow) refresh();
+      if (snowLayer.hasAttribute('data-snow-active')) refresh();
     }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   }
   // Each ledge has its own generated silhouette and growth schedule.
   const icePatches = [];
-  let iceEnabled = true,
-    iceInitialized = false,
-    iceProgress = 0;
-  const clamp = (value) => Math.max(0, Math.min(1, value));
+  const iceDuration = 36_000;
+  let iceEnabled = true;
+  let iceInitialized = false;
+  let iceElapsed = 0;
+  let iceStarted;
+  let iceWake;
+  let iceWakeAt = Infinity;
   const number = (value) => value.toFixed(1);
   let iceRenderer;
   let iceRendererRequest;
@@ -508,7 +443,7 @@
       },
     );
   }
-  function addIce(target, edge, height) {
+  function addIce(target, edge, height, fullWidth = false) {
     if (!target) return;
     target.classList.add('ice-target');
     const patch = document.createElement('span');
@@ -520,13 +455,15 @@
       patch,
       target,
       edge,
+      fullWidth,
+      coverage: fullWidth ? 'full' : undefined,
       nearby: true,
       serial: icePatches.length,
     });
-    return patch;
   }
-  const headerIce = addIce(header, 'overhang', 48);
+  addIce(header, 'overhang', 48);
   const dashboardToolbar = document.querySelector('.dashboard-toolbar');
+  addIce(dashboardToolbar, 'toolbar', 48);
   // Classic light-rope style inspired by Toby's https://codepen.io/tobyj/pen/QjvEex.
   const lights = document.createElement('div');
   lights.className = 'holiday-lights';
@@ -578,9 +515,11 @@
   let visibleBulbs = [];
   let strandWidth;
   let strandHeight;
-  let headerOnscreen = true;
+  let headerOnscreen = typeof IntersectionObserver !== 'function';
   let glowNeedsPaint = true;
   let twinkleTimer;
+  let twinkleStarted;
+  let twinkleElapsed = 0;
   let twinkleGeometryDirty = true;
 
   function measureGlows() {
@@ -606,13 +545,16 @@
     if (glowNeedsPaint) glowContext.clearRect(0, 0, strandWidth, strandHeight);
     for (const bulb of visibleBulbs) {
       if (!glowNeedsPaint && !bulb.period) continue;
-      if (!glowNeedsPaint) glowContext.clearRect(bulb.x, 0, 32, 32);
       const wave =
         animate && bulb.period
           ? (1 - Math.cos(2 * Math.PI * (bulb.phase + seconds / bulb.period))) /
             2
           : 0.42;
-      glowContext.globalAlpha = 0.24 + 0.49 * wave;
+      const level = Math.round(wave * 24);
+      if (!glowNeedsPaint && bulb.level === level) continue;
+      bulb.level = level;
+      if (!glowNeedsPaint) glowContext.clearRect(bulb.x, 0, 32, 32);
+      glowContext.globalAlpha = 0.24 + 0.49 * level / 24;
       glowContext.drawImage(
         glowSprites,
         bulb.color * 32,
@@ -639,24 +581,34 @@
       for (const card of viewportDecorations) card.measured = false;
       twinkleGeometryDirty = false;
     }
-    const seconds = performance.now() / 1000;
+    const running = animate ? performance.now() - twinkleStarted : 0;
+    const seconds = (twinkleElapsed + running) / 1000;
     paintGlows(seconds, animate);
     if (!animate) return;
     let needsNextFrame = headerOnscreen && visibleBulbs.length > 0;
     for (const card of viewportDecorations) {
-      if (!card.nearby) continue;
+      if (!card.edges.some((edge) => edge.visible)) continue;
       if (!card.measured) card.measured = measurePostcard(card);
       if (!card.measured) continue;
       paintPostcard(card, seconds);
       needsNextFrame = true;
     }
-    if (needsNextFrame) twinkleTimer = setTimeout(paintTwinkles, 1000 / 15);
+    if (needsNextFrame) {
+      const rate = snowLayer.hasAttribute('data-snow-settled') ? 8 : 15;
+      twinkleTimer = setTimeout(paintTwinkles, 1000 / rate);
+    }
   }
 
   function syncTwinkles() {
     const canPaint =
       holidayEnabled && !decorationsPaused && !globeOpen && !document.hidden;
-    root.toggleAttribute('data-twinkles-active', canPaint && !reduce.matches);
+    const animate = canPaint && !reduce.matches;
+    if (animate && twinkleStarted == null) twinkleStarted = performance.now();
+    else if (!animate && twinkleStarted != null) {
+      twinkleElapsed += performance.now() - twinkleStarted;
+      twinkleStarted = undefined;
+    }
+    root.toggleAttribute('data-twinkles-active', animate);
     if (!canPaint) {
       clearTimeout(twinkleTimer);
       twinkleTimer = undefined;
@@ -720,8 +672,8 @@
   });
   const summaryGrid = document.querySelector('.corridor-summary-grid');
   addIce(summaryGrid, 'top', 46);
-  for (const [selector, edge, height] of [
-    ['#comparisonPanel', 'top', 54],
+  for (const [selector, edge, height, fullWidth] of [
+    ['#comparisonPanel', 'top', 54, true],
     ['#comparisonPanel', 'bottom', 38],
     ['#recent-incidents', 'top', 54],
     ['#recent-incidents', 'bottom', 39],
@@ -729,10 +681,10 @@
     ['#system-health', 'bottom', 31],
     ['#under-the-hood', 'top', 48],
     ['#under-the-hood', 'bottom', 32],
-    ['.comparison-header', 'bottom', 24],
+    ['.comparison-header', 'bottom', 24, true],
     ['.incident-key', 'bottom', 24],
   ])
-    addIce(document.querySelector(selector), edge, height);
+    addIce(document.querySelector(selector), edge, height, fullWidth);
 
   function shuffleGrowthOrder(items) {
     const shuffled = [...items];
@@ -745,7 +697,7 @@
   function scheduleIceGrowth() {
     for (const edge of ['top', 'bottom']) {
       const candidates = shuffleGrowthOrder(
-        icePatches.filter((ledge) => ledge.edge === edge),
+        icePatches.filter((ledge) => ledge.edge === edge && !ledge.fullWidth),
       );
       const coverage = ['full', 'drifts', 'clear', 'drifts'];
       candidates.forEach((ledge, index) => {
@@ -755,14 +707,7 @@
             : coverage[Math.floor(random(0, coverage.length))];
       });
     }
-    for (const ledge of icePatches) {
-      const { patch } = ledge;
-      for (const layer of ['--glaze', '--ridge', '--crystals', '--cap'])
-        patch.style.removeProperty(layer);
-      patch.hidden = ledge.coverage === 'clear';
-      patch.replaceChildren();
-      ledge.clusters = null;
-    }
+    for (const ledge of icePatches) ledge.patch.hidden = ledge.coverage === 'clear';
     // Several ledges begin in each wave, and their growth overlaps the next wave.
     const waveStarts = [0, 0.18, 0.36, 0.55];
     const active = shuffleGrowthOrder(
@@ -770,26 +715,47 @@
     );
     active.forEach((ledge, index) => {
       const wave = Math.floor((index * waveStarts.length) / active.length);
-      ledge.start =
-        ledge.target === header ? 0 : waveStarts[wave] + random(0, 0.055);
-      ledge.end = Math.min(1, ledge.start + random(0.29, 0.41));
+      const start = ledge.edge === 'overhang' || ledge.edge === 'toolbar'
+        ? 0 : waveStarts[wave] + random(0, 0.055);
+      ledge.start = start * iceDuration;
+      ledge.duration = Math.min(1 - start, random(0.29, 0.41)) * iceDuration;
     });
   }
-  function prepareIceArtwork(ledge, width) {
-    const { patch, edge, serial, coverage } = ledge;
+  function prepareIceArtwork(ledge, width, elapsed) {
+    const { patch, edge, serial, coverage, fullWidth } = ledge;
     patch.innerHTML = iceRenderer.iceArtwork(
       edge === 'bottom',
       serial,
       width,
       coverage ?? 'full',
+      fullWidth,
     );
-    ledge.clusters = [...patch.querySelectorAll('.ice-icicles')].map(
-      (element) => ({ element }),
-    );
-    shuffleGrowthOrder(ledge.clusters).forEach((cluster, rank) => {
-      cluster.start =
-        0.17 + (0.5 * rank) / ledge.clusters.length + random(0, 0.07);
-      cluster.end = Math.min(1, cluster.start + random(0.25, 0.4));
+    ledge.animations = [];
+    ledge.playing = true;
+    const grow = (element, start, end, opacities = [0, 1]) => {
+      const delay = ledge.start + ledge.duration * start;
+      const duration = ledge.duration * (end - start);
+      if (elapsed >= delay + duration || typeof element.animate !== 'function') return;
+      // Fade fixed artwork while the surrounding readability mask stays in place.
+      const motion = element.animate(opacities.map((opacity) => ({ opacity })), {
+        delay, duration, fill: 'backwards', easing: `steps(${Math.ceil(duration / 40)}, end)`,
+      });
+      motion.id = 'ice-growth';
+      motion.currentTime = elapsed;
+      ledge.animations.push(motion);
+    };
+    for (const [name, start, end] of [
+      ['glaze', 0, 0.37],
+      ['crystals', 0.11, 0.83],
+      ['ridge', 0.2, 0.82],
+      ['cap', 0.26, 1],
+    ]) grow(patch.querySelector(`.ice-${name}`), start, end);
+    const shortIcicles = patch.querySelector('.ice-short-icicles');
+    if (shortIcicles) grow(shortIcicles, 0.13, 0.77, [0, 0.58, 0]);
+    const clusters = shuffleGrowthOrder(patch.querySelectorAll('.ice-icicles'));
+    clusters.forEach((cluster, rank) => {
+      const start = 0.27 + (0.43 * rank) / clusters.length + random(0, 0.07);
+      grow(cluster, start, Math.min(1, start + random(0.25, 0.4)));
     });
   }
   // Sculpt the existing accumulation around the heading without modifying its typography.
@@ -853,67 +819,21 @@
   let readabilityTimer;
   let updateAllMasks = false;
   const dirtyMasks = new Set();
-  let headerIsSticky;
-  let lastHeaderClip;
-  function updateHeaderIce() {
-    if (
-      !holidayEnabled ||
-      decorationsPaused ||
-      globeOpen ||
-      document.hidden ||
-      reduce.matches ||
-      !iceEnabled
-    )
-      return;
-    if (!headerIce.hasChildNodes()) return;
-    const bounds = headerIce.getBoundingClientRect();
-    if (!bounds.height) return;
-    const toolbarBounds = dashboardToolbar?.getBoundingClientRect();
-    const available = toolbarBounds
-      ? toolbarBounds.bottom - bounds.top
-      : bounds.height - window.scrollY;
-    const visibleHeight = Math.max(0, Math.min(bounds.height, available));
-    const clip = number(bounds.height - visibleHeight);
-    if (clip !== lastHeaderClip) {
-      headerIce.style.clipPath = `inset(0 0 ${clip}px 0)`;
-      lastHeaderClip = clip;
-    }
-    if (!visibleHeight || !dashboardToolbar) return;
-    const controls = [
-      ...dashboardToolbar.querySelectorAll(
-        'button,#corridorSelectorLabel,#statusText',
-      ),
-    ];
-    const clearance = controls
-      .map((control) => control.getBoundingClientRect())
-      .filter((r) => r.width && r.height);
-    iceRenderer.readabilityMask(headerIce, 'overhang', [], clearance, bounds);
-  }
+  const canRenderIce = () => holidayEnabled && !decorationsPaused &&
+    !globeOpen && !document.hidden && !reduce.matches && iceEnabled;
   function updateReadability() {
     readabilityTimer = null;
+    if (!canRenderIce()) return;
     const targets = updateAllMasks ? null : new Set(dirtyMasks);
     updateAllMasks = false;
     dirtyMasks.clear();
-    if (
-      !holidayEnabled ||
-      decorationsPaused ||
-      globeOpen ||
-      document.hidden ||
-      reduce.matches ||
-      !iceEnabled
-    )
-      return;
-    if (!targets || targets.has(header) || targets.has(dashboardToolbar)) {
-      headerIsSticky = getComputedStyle(header).position === 'sticky';
-      updateHeaderIce();
-    }
     const cache = new Map();
     let titleRects;
     const masks = [];
-    for (const { patch, target, edge, nearby, clusters } of icePatches) {
+    for (const { patch, target, edge, nearby, animations } of icePatches) {
       if (
         !nearby ||
-        !clusters ||
+        !animations ||
         patch.hidden ||
         target === header ||
         (targets && !targets.has(target))
@@ -922,38 +842,42 @@
       const carveTitle = Boolean(
         comparisonTitle && target.contains(comparisonTitle),
       );
-      if (!cache.has(target))
-        cache.set(target, protectedRects(target, carveTitle));
-      const recesses = [
-        ...(carveTitle ? (titleRects ??= comparisonTitleRects()) : []),
-        ...chartAxisRects(target),
-      ];
-      masks.push([
+      if (!cache.has(target)) {
+        const toolbar = target === dashboardToolbar;
+        const selectors = toolbar
+          ? 'button,#corridorSelectorLabel,#statusText'
+          : '.incident-key button,.travel-time-day-range,.route-sign-exit,.route-sign-card > strong';
+        const controls = Array.from(target.querySelectorAll(selectors), (control) =>
+          control.getBoundingClientRect(),
+        ).filter(({ width, height }) => width && height);
+        cache.set(target, {
+          text: toolbar ? [] : protectedRects(target, carveTitle),
+          headings: carveTitle ? (titleRects ??= comparisonTitleRects()) : [],
+          controls: [...chartAxisRects(target), ...controls],
+        });
+      }
+      masks.push({
         patch,
         edge,
-        cache.get(target),
-        recesses,
-        patch.getBoundingClientRect(),
-      ]);
+        ...cache.get(target),
+        bounds: patch.getBoundingClientRect(),
+      });
     }
-    for (const args of masks) iceRenderer.readabilityMask(...args);
+    for (const { patch, ...mask } of masks) {
+      iceRenderer.readabilityMask(patch, mask);
+      if (!patch.hasAttribute('data-ice-ready')) patch.setAttribute('data-ice-ready', '');
+    }
   }
   function scheduleReadability(targets) {
-    if (
-      !holidayEnabled ||
-      decorationsPaused ||
-      globeOpen ||
-      document.hidden ||
-      reduce.matches ||
-      !iceEnabled
-    )
-      return;
     if (targets) {
       for (const target of targets) dirtyMasks.add(target);
     } else {
       updateAllMasks = true;
     }
-    if (readabilityTimer == null)
+    queueReadability();
+  }
+  function queueReadability() {
+    if (readabilityTimer == null && (updateAllMasks || dirtyMasks.size) && canRenderIce())
       readabilityTimer = setTimeout(updateReadability, 100);
   }
   if (typeof IntersectionObserver === 'function') {
@@ -962,56 +886,45 @@
         .filter(({ target }) => target !== header)
         .map((ledge) => [ledge.patch, ledge]),
     );
-    const borders = new Map(
-      viewportDecorations.map((card) => [card.target, card]),
-    );
+    const strips = new Map(viewportDecorations.flatMap(({ edges }) => edges.map((edge) => [edge.canvas, edge])));
+    const twinkleObserver = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (target === header) {
+          headerOnscreen = isIntersecting;
+          renderIce();
+        } else strips.get(target).visible = isIntersecting;
+      }
+      syncTwinkles();
+    });
+    for (const canvas of strips.keys()) twinkleObserver.observe(canvas);
+    twinkleObserver.observe(header);
     const observer = new IntersectionObserver(
       (entries) => {
         const entered = new Set();
         for (const { target, isIntersecting } of entries) {
-          if (target === header) {
-            headerOnscreen = isIntersecting;
-            continue;
-          }
           const ledge = ledges.get(target);
-          if (ledge) {
-            ledge.nearby = isIntersecting;
-            if (isIntersecting) entered.add(ledge.target);
-          } else {
-            borders.get(target).nearby = isIntersecting;
-          }
+          ledge.nearby = isIntersecting;
+          if (isIntersecting) entered.add(ledge.target);
         }
-        syncTwinkles();
-        if (entered.size && holidayEnabled && !globeOpen) {
-          renderIce();
-          scheduleReadability(entered);
-        }
+        renderIce();
+        if (entered.size && holidayEnabled && !globeOpen) scheduleReadability(entered);
       },
-      { rootMargin: '120px 0px' },
+      { rootMargin: '240px 0px' },
     );
     for (const [patch, ledge] of ledges) {
       ledge.nearby = false;
       observer.observe(patch);
     }
-    for (const [target, card] of borders) {
-      card.nearby = false;
-      observer.observe(target);
-    }
-    observer.observe(header);
   }
-  const iceTargets = [...new Set(icePatches.map(({ target }) => target))];
+  const iceTargets = [...new Set(icePatches.map(({ target }) => target))]
+    .filter((target) => target !== header);
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver((entries) =>
       scheduleReadability(entries.map(({ target }) => target)),
     );
     for (const target of iceTargets) observer.observe(target);
-    if (dashboardToolbar) observer.observe(dashboardToolbar);
   }
   if (typeof MutationObserver === 'function') {
-    const targets = [
-      ...iceTargets.filter((target) => target !== header),
-      dashboardToolbar,
-    ].filter(Boolean);
     const observer = new MutationObserver((records) => {
       if (
         !holidayEnabled ||
@@ -1022,10 +935,8 @@
       )
         return;
       const visibleTargets = new Set();
-      if (headerIce.hasChildNodes() && dashboardToolbar)
-        visibleTargets.add(dashboardToolbar);
-      for (const { patch, target, nearby, clusters } of icePatches) {
-        if (target !== header && nearby && clusters && !patch.hidden)
+      for (const { patch, target, nearby, animations } of icePatches) {
+        if (target !== header && nearby && animations && !patch.hidden)
           visibleTargets.add(target);
       }
       if (!visibleTargets.size) return;
@@ -1034,7 +945,7 @@
         const element = target.nodeType === 1 ? target : target.parentElement;
         if (
           !element ||
-          element.closest('.ice-ledge,.snow-preview-layer,.postcard-twinkles')
+          element.closest('.ice-ledge,.snow-preview-layer,.postcard-decoration')
         )
           continue;
         if (
@@ -1042,7 +953,7 @@
           [...addedNodes, ...removedNodes].every(
             (node) =>
               node.nodeType === 1 &&
-              node.matches('.ice-ledge,.snow-preview-layer,.postcard-twinkles'),
+              node.matches('.ice-ledge,.snow-preview-layer,.postcard-decoration'),
           )
         )
           continue;
@@ -1052,7 +963,7 @@
       }
       if (affected.size) scheduleReadability(affected);
     });
-    for (const target of targets) {
+    for (const target of iceTargets) {
       observer.observe(target, {
         childList: true,
         subtree: true,
@@ -1061,125 +972,120 @@
     }
   }
   document.fonts?.ready.then(() => scheduleReadability());
-  function updateIceLayer(element, property, value) {
-    const rounded = String(Math.round(clamp(value) * 1000) / 1000);
-    if (element.style.getPropertyValue(property) !== rounded)
-      element.style.setProperty(property, rounded);
+  function iceTime() {
+    return iceStarted === undefined ? iceElapsed
+      : Math.min(iceDuration, iceElapsed + performance.now() - iceStarted);
+  }
+  function setIcePlayback(ledge, playing, elapsed) {
+    if (!ledge.animations || ledge.playing === playing) return;
+    ledge.playing = playing;
+    for (const motion of ledge.animations) {
+      if (motion.playState === 'finished') continue;
+      if (!playing) motion.pause();
+      else if (elapsed >= motion.effect.getComputedTiming().endTime) motion.finish();
+      else {
+        motion.currentTime = elapsed;
+        motion.play();
+      }
+    }
+  }
+  function scheduleIceWake(nextStart, elapsed) {
+    if (iceWakeAt === nextStart) return;
+    clearTimeout(iceWake);
+    iceWakeAt = nextStart;
+    if (nextStart < Infinity) {
+      iceWake = setTimeout(() => {
+        iceWakeAt = Infinity;
+        renderIce();
+      }, Math.ceil(nextStart - elapsed));
+    }
   }
   function renderIce() {
     const state = iceEnabled ? 'on' : 'off';
     if (root.dataset.ice !== state) root.dataset.ice = state;
-    if (
-      !holidayEnabled ||
-      decorationsPaused ||
-      globeOpen ||
-      !iceEnabled ||
-      reduce.matches
-    )
-      return;
+    if (!canRenderIce() || iceStarted === undefined) return;
 
     if (!iceInitialized) {
       scheduleIceGrowth();
       iceInitialized = true;
     }
-    // Measure new visible ledges before adding artwork or touching growth styles.
-    const active = [];
+    const elapsed = iceTime();
+    const newLedges = [];
+    let nextStart = Infinity;
     for (const ledge of icePatches) {
-      const { patch, start, end, clusters, nearby, target } = ledge;
-      if (!nearby || patch.hidden) continue;
-      const p = clamp((iceProgress - start) / (end - start));
-      if (!clusters && p === 0) continue;
-      if (!iceRenderer) {
+      const { patch, start, nearby, target } = ledge;
+      if (patch.hidden) continue;
+      const visible = target === header ? headerOnscreen : nearby;
+      if (ledge.animations) {
+        setIcePlayback(ledge, visible, elapsed);
+      } else if (visible && start > elapsed) {
+        nextStart = Math.min(nextStart, start);
+      } else if (visible && iceRenderer) {
+        const width = target.getBoundingClientRect().width;
+        if (width) newLedges.push({ ledge, width });
+      } else if (visible) {
         loadIceRenderer();
-        return;
-      }
-      const width = clusters ? 0 : target.getBoundingClientRect().width;
-      if (!clusters && !width) continue;
-      active.push({ ledge, p, width });
-    }
-    for (const { ledge, p, width } of active) {
-      if (width) prepareIceArtwork(ledge, width);
-      const { patch, clusters } = ledge;
-      updateIceLayer(patch, '--glaze', p * 3.5);
-      updateIceLayer(patch, '--ridge', (p - 0.15) * 1.7);
-      updateIceLayer(patch, '--crystals', (p - 0.12) * 1.35);
-      updateIceLayer(patch, '--cap', (p - 0.18) * 1.7);
-      for (const cluster of clusters) {
-        updateIceLayer(
-          cluster.element,
-          '--icicles',
-          (p - cluster.start) / (cluster.end - cluster.start),
-        );
       }
     }
-    const created = active
-      .filter(({ width }) => width)
-      .map(({ ledge }) => ledge.target);
-    if (created.length) scheduleReadability(created);
-  }
-  let iceTimer;
-  let previousIceTick;
-  const iceDuration = 36;
-  function iceCanGrow() {
-    return (
-      holidayEnabled &&
-      !decorationsPaused &&
-      !globeOpen &&
-      iceEnabled &&
-      !document.hidden &&
-      !reduce.matches &&
-      iceProgress < 1
-    );
+    for (const { ledge, width } of newLedges) {
+      prepareIceArtwork(ledge, width, elapsed);
+      if (elapsed > ledge.start + ledge.duration * 0.12) ledge.patch.classList.add('ice-entering');
+    }
+    if (newLedges.length) scheduleReadability(newLedges.map(({ ledge }) => ledge.target));
+    // Only wake for a new ledge. Native keyframes handle everything between starts.
+    scheduleIceWake(nextStart, elapsed);
   }
   function syncIceGrowth() {
-    if (!iceCanGrow()) {
-      clearTimeout(iceTimer);
-      iceTimer = undefined;
-    } else if (iceTimer == null) {
-      previousIceTick = performance.now();
-      iceTimer = setTimeout(growIce, 1000);
+    if (canRenderIce()) {
+      iceStarted ??= performance.now();
+      renderIce();
+    } else if (iceStarted !== undefined) {
+      iceElapsed = iceTime();
+      iceStarted = undefined;
+      scheduleIceWake(Infinity, iceElapsed);
+      for (const ledge of icePatches) setIcePlayback(ledge, false, iceElapsed);
     }
   }
-  function growIce() {
-    iceTimer = undefined;
-    if (!iceCanGrow()) return;
-    const seconds = Math.min(2, (performance.now() - previousIceTick) / 1000);
-    iceProgress = clamp(iceProgress + seconds / iceDuration);
-    renderIce();
-    syncIceGrowth();
-  }
-  // Keep decorative work behind input and the dashboard's real loading state.
+  // Scrolling defers ice and twinkle work while the pre-rendered snow keeps moving.
   const dashboard = document.querySelector('.dashboard-shell');
   const foregroundPointers = new Set();
   const quietPeriod = 400;
   let quietUntil = performance.now() + quietPeriod;
+  let snowQuietUntil = quietUntil;
   let dashboardBusy = false;
+  let mapMoving = false;
   let decorationsPaused = true;
+  let snowPaused = true;
   let resumeDecorations;
 
   function syncForeground() {
     clearTimeout(resumeDecorations);
     resumeDecorations = undefined;
-    const remaining = quietUntil - performance.now();
+    const now = performance.now();
+    const remaining = quietUntil - now;
+    const snowRemaining = snowQuietUntil - now;
     const activeInput = dashboardBusy || foregroundPointers.size > 0;
-    const paused = activeInput || remaining > 0;
-    if (decorationsPaused !== paused) {
+    const paused = activeInput || mapMoving || remaining > 0;
+    const pauseSnow = activeInput || snowRemaining > 0;
+    const decorationsChanged = decorationsPaused !== paused;
+    if (decorationsChanged || snowPaused !== pauseSnow) {
       decorationsPaused = paused;
+      snowPaused = pauseSnow;
       root.toggleAttribute('data-holiday-paused', paused && holidayEnabled);
       refresh();
-      if (!paused) {
-        renderIce();
-        scheduleReadability();
-      }
+      if (decorationsChanged && !paused) queueReadability();
     }
-    if (!activeInput && remaining > 0) {
-      resumeDecorations = setTimeout(syncForeground, Math.ceil(remaining));
+    const nextResume = snowRemaining > 0 ? snowRemaining : remaining;
+    if (!activeInput && nextResume > 0) {
+      resumeDecorations = setTimeout(syncForeground, Math.ceil(nextResume));
     }
   }
 
-  function holdDecorations() {
+  function holdDecorations(pauseSnow = true) {
     quietUntil = performance.now() + quietPeriod;
-    if (!decorationsPaused || resumeDecorations == null) syncForeground();
+    if (pauseSnow) snowQuietUntil = quietUntil;
+    if (!decorationsPaused || (pauseSnow && !snowPaused) || resumeDecorations == null)
+      syncForeground();
   }
 
   function isDashboardInput(event) {
@@ -1190,10 +1096,19 @@
     );
   }
 
+  function isMapInput(target) {
+    return Boolean(target.closest('#corridorMap, #zoneMapExpand, #zoneFinderToggle, button[data-chart-view]'));
+  }
+
   document.addEventListener(
     'pointerdown',
     (event) => {
       if (!isDashboardInput(event)) return;
+      if (isMapInput(event.target)) {
+        holdDecorations(false);
+        return;
+      }
+      if (event.pointerType === 'touch') return;
       foregroundPointers.add(event.pointerId);
       holdDecorations();
     },
@@ -1221,24 +1136,41 @@
     syncForeground();
   });
 
-  for (const event of ['click', 'keydown', 'input', 'wheel']) {
+  for (const event of ['click', 'input']) {
     document.addEventListener(
       event,
       (action) => {
-        if (isDashboardInput(action)) holdDecorations();
+        if (isDashboardInput(action)) holdDecorations(!isMapInput(action.target));
       },
       { capture: true, passive: true },
     );
   }
+
+  document.addEventListener('wheel', (event) => {
+    if (!isDashboardInput(event)) return;
+    const editingChart = event.defaultPrevented && event.target.closest('.chart-canvas-wrap');
+    holdDecorations(Boolean(editingChart));
+  }, { passive: true });
+
+  const pageScrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+  document.addEventListener('keydown', (event) => {
+    if (isDashboardInput(event))
+      holdDecorations(!isMapInput(event.target) && (event.defaultPrevented || !pageScrollKeys.has(event.key)));
+  }, { passive: true });
+
+  dashboard?.addEventListener('dashboard-history-drag', (event) => {
+    foregroundPointers.add(event.detail);
+    holdDecorations();
+  });
 
   dashboard?.addEventListener(
     'pointermove',
     (event) => {
       if (
         event.target instanceof Element &&
-        event.target.closest('.chart-canvas-wrap,.maplibregl-map')
+        event.target.closest('.maplibregl-map')
       )
-        holdDecorations();
+        holdDecorations(false);
     },
     { passive: true },
   );
@@ -1247,33 +1179,35 @@
     'scroll',
     (event) => {
       if (event.target !== document && !isDashboardInput(event)) return;
-      holdDecorations();
-      if (
-        event.target === document &&
-        headerIsSticky &&
-        headerIce.hasChildNodes() &&
-        lastHeaderClip !== 'scroll'
-      ) {
-        headerIce.style.clipPath = 'inset(0 0 100% 0)';
-        lastHeaderClip = 'scroll';
-      }
+      holdDecorations(false);
     },
     { capture: true, passive: true },
   );
 
   if (dashboard && typeof MutationObserver === 'function') {
+    const comparison = document.getElementById('comparisonPanel');
+    const map = document.getElementById('corridorMap');
     const syncBusyState = () => {
-      const busy = Boolean(dashboard.querySelector('[aria-busy="true"]'));
-      if (busy === dashboardBusy) return;
+      const moving = Boolean(comparison?.hasAttribute('data-map-layout-moving') ||
+        map?.hasAttribute('data-map-camera-moving'));
+      // The expand button is busy while scrolling into position, not while fetching traffic.
+      const busy = Boolean(dashboard.querySelector('[aria-busy="true"]:not(#zoneMapExpand)'));
+      if (busy === dashboardBusy && moving === mapMoving) return;
+      const trafficChanged = busy !== dashboardBusy;
       dashboardBusy = busy;
-      holdDecorations();
+      mapMoving = moving;
+      snowLayer.toggleAttribute('data-snow-drift-only', moving);
+      holdDecorations(trafficChanged);
       syncForeground();
     };
-    new MutationObserver(syncBusyState).observe(dashboard, {
+    const busyObserver = new MutationObserver(syncBusyState);
+    busyObserver.observe(dashboard, {
       subtree: true,
       attributes: true,
       attributeFilter: ['aria-busy'],
     });
+    if (comparison) busyObserver.observe(comparison, {attributeFilter: ['data-map-layout-moving']});
+    if (map) busyObserver.observe(map, {attributeFilter: ['data-map-camera-moving']});
     syncBusyState();
   }
   syncForeground();
@@ -1281,17 +1215,11 @@
   reduce.addEventListener('change', () => {
     glowNeedsPaint = true;
     refresh();
-    renderIce();
-    scheduleReadability();
-  });
-  compact.addEventListener('change', () => {
-    refresh();
     scheduleReadability();
   });
   document.addEventListener('visibilitychange', () => {
     root.toggleAttribute('data-holiday-hidden', document.hidden);
     refresh();
-    if (!document.hidden) renderIce();
     scheduleReadability();
   });
   let resizeTimer;
@@ -1304,7 +1232,11 @@
     }, 150);
   });
   function setHolidayMode(enabled) {
-    twinkleGeometryDirty = true;
+    if (!enabled) {
+      clearTimeout(snowSettling);
+      snowSettling = undefined;
+      snowLayer.removeAttribute('data-snow-settled');
+    }
     holidayEnabled = enabled;
     root.dataset.holidayMode = enabled ? 'on' : 'off';
     root.classList.toggle('winter-postcards', enabled);
@@ -1314,13 +1246,11 @@
       : 'Turn holiday mode on';
     globeButton.inert = !enabled;
     root.toggleAttribute('data-holiday-paused', enabled && decorationsPaused);
-    previousIceTick = performance.now();
-    refresh();
-    renderIce();
-    scheduleReadability();
   }
 
   treeButton.addEventListener('click', () => {
+    // Let the control move before measuring or painting the dashboard decorations.
+    holdDecorations();
     setHolidayMode(!holidayEnabled);
     try {
       localStorage.setItem(holidayPreference, holidayEnabled ? 'on' : 'off');

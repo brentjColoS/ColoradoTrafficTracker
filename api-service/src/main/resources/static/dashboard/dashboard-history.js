@@ -205,6 +205,7 @@ function initializeHistoryControls() {
         if (dx < dy * 1.25) { chartHistory.touchDrag = null; return; }
         drag.dragging = true;
         suppressTouchClick = true;
+        canvas.dispatchEvent(new CustomEvent('dashboard-history-drag', { bubbles: true, detail: event.pointerId }));
       }
       const distance = event.clientX - drag.lastX;
       drag.lastX = event.clientX;
