@@ -115,18 +115,27 @@ final class CorridorPathProjector {
         return interpolate(start, end, insideFraction);
     }
 
-    private PointProjection project(double[] point) {
+    PointProjection project(double[] point) {
         double bestDistanceMeters = Double.POSITIVE_INFINITY;
         double bestAlongRouteMeters = 0.0;
+        int segmentIndex = 0;
         for (int i = 0; i < route.size() - 1; i++) {
             SegmentProjection projection = projectToSegment(point, route.get(i), route.get(i + 1));
             if (projection.distanceMeters() < bestDistanceMeters) {
                 bestDistanceMeters = projection.distanceMeters();
+                segmentIndex = i;
                 bestAlongRouteMeters = cumulativeRouteMeters[i]
                     + (projection.fraction() * (cumulativeRouteMeters[i + 1] - cumulativeRouteMeters[i]));
             }
         }
-        return new PointProjection(bestAlongRouteMeters, bestDistanceMeters);
+        return new PointProjection(bestAlongRouteMeters, bestDistanceMeters, segmentIndex);
+    }
+
+    double bearingAt(PointProjection point) {
+        double[] start = route.get(point.segmentIndex());
+        double[] end = route.get(point.segmentIndex() + 1);
+        double east = (end[1] - start[1]) * Math.cos(Math.toRadians((start[0] + end[0]) / 2));
+        return (Math.toDegrees(Math.atan2(east, end[0] - start[0])) + 360) % 360;
     }
 
     private static SegmentProjection projectToSegment(double[] point, double[] start, double[] end) {
@@ -195,6 +204,6 @@ final class CorridorPathProjector {
         }
     }
 
-    private record PointProjection(double alongRouteMeters, double distanceMeters) {}
+    record PointProjection(double alongRouteMeters, double distanceMeters, int segmentIndex) {}
     private record SegmentProjection(double fraction, double distanceMeters) {}
 }

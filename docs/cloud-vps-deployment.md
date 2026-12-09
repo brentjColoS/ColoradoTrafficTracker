@@ -223,6 +223,21 @@ systemctl enable --now colorado-traffic-tracker.service
 systemctl status colorado-traffic-tracker.service
 ```
 
+### Winter Watch collector
+
+Winter Watch collection is opt-in on the existing ingest service. Both
+applications carry the same additive migration for the current snapshot.
+The production API serves the usual traffic endpoints. The experimental
+reader consumes the snapshot through its existing read-only database role.
+
+For the five-minute pilot, use the values in `.env.cloud.example`. Confirm the
+snapshot table and SELECT access for the experimental reader before enabling
+its live view. The collector retains the last complete snapshot on failure.
+Watch for HTTP 429 and verify that I-25, I-70, and the existing CDOT incident
+and sign feeds continue to advance. If collection degrades an existing feed,
+disable `CDOT_SNOWPLOWS_ENABLED` in the private ingest environment and recreate
+only ingest-service. Keep the additive table and retained traffic data.
+
 ## 6. Day-Two Commands
 
 Status:
