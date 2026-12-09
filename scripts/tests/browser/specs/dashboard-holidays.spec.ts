@@ -1,4 +1,16 @@
+import type {Page} from '@playwright/test';
 import {expect, test} from '../fixtures/dashboard';
+
+function watchHolidayRequests(page: Page) {
+  const requested = new Set<string>();
+  page.on('request', (request) => {
+    const asset = new URL(request.url()).pathname.split('/').pop();
+    if (asset === 'dashboard-holiday-globe.mjs' || asset === 'dashboard-holiday-ice.mjs' || asset === 'globe-mountain-pass.jpg') {
+      requested.add(asset);
+    }
+  });
+  return requested;
+}
 
 test('the tree switches the experimental dashboard and slides between its two positions', async ({page, dashboard}) => {
   const tree = page.getByRole('button', {name: 'Holiday mode'});
@@ -11,6 +23,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(tree).toHaveCount(0);
   await expect(openGlobe).toHaveCount(0);
 
+  const holidayRequests = watchHolidayRequests(page);
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   await expect(tree).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.holiday-buttons')).toHaveCSS('transition-duration', '0s');
@@ -21,17 +34,18 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(snowSurface).toBeVisible();
   await expect(page.locator('.snow-preview-layer .snow-particle')).toHaveCount(0);
   await expect(page.locator('.globe-glass canvas')).toHaveAttribute('width', '1');
-  const globeResources = () => page.evaluate(() => performance.getEntriesByType('resource')
-    .map((entry) => new URL(entry.name).pathname)
-    .filter((path) => /(?:dashboard-holiday-globe\.mjs|globe-mountain-pass\.jpg)$/.test(path)));
-  expect(await globeResources()).toEqual([]);
+  const globeModule = 'dashboard-holiday-globe.mjs';
+  const globeScenery = 'globe-mountain-pass.jpg';
+  expect(holidayRequests.has(globeModule)).toBe(false);
+  expect(holidayRequests.has(globeScenery)).toBe(false);
   await openGlobe.click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
   await expect(globe).toBeVisible();
   await expect(globe.locator('canvas')).toHaveCount(1);
   await expect(globe.locator('.globe-scenery')).toBeVisible();
   await expect(globe.locator('canvas')).not.toHaveAttribute('width', '1');
-  await expect.poll(async () => (await globeResources()).length).toBe(2);
+  await expect.poll(() => holidayRequests.has(globeModule)).toBe(true);
+  await expect.poll(() => holidayRequests.has(globeScenery)).toBe(true);
   await expect(globe.locator('.globe-frost')).toHaveCount(0);
   await expect(snowSurface).toHaveCount(0);
   await expect(root).not.toHaveAttribute('data-twinkles-active');
@@ -71,6 +85,7 @@ test('the tree switches the experimental dashboard and slides between its two po
 test('holiday mode follows the shared motion setting at phone width', async ({page, dashboard}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.emulateMedia({reducedMotion: 'reduce'});
+  const holidayRequests = watchHolidayRequests(page);
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   const tree = page.getByRole('button', {name: 'Holiday mode'});
   await expect(tree).toBeInViewport();
@@ -80,9 +95,8 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   const snowSurface = page.locator('.snow-preview-viewport .holiday-snow-canvas');
   await expect(snowSurface).toBeHidden();
   await expect(page.locator('.postcard-twinkles').first()).toBeHidden();
-  const iceLoaded = () => page.evaluate(() => performance.getEntriesByType('resource')
-    .some((entry) => new URL(entry.name).pathname.endsWith('/dashboard-holiday-ice.mjs')));
-  expect(await iceLoaded()).toBe(false);
+  const iceRequested = () => holidayRequests.has('dashboard-holiday-ice.mjs');
+  expect(iceRequested()).toBe(false);
 
   await page.getByRole('button', {name: 'Open the snow globe'}).click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
@@ -97,7 +111,7 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await expect.poll(edgeHeight).toBeGreaterThan(1);
   await expect.poll(edgeHeight).toBeLessThanOrEqual(5);
   await expect(page.locator('.ice-overhang svg')).toHaveCount(1);
-  await expect.poll(iceLoaded).toBe(true);
+  await expect.poll(iceRequested).toBe(true);
 });
 
 test('full-page snowfall yields to dashboard interactions and loading', async ({page, dashboard}) => {
