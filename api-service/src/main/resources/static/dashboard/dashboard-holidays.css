@@ -67,7 +67,6 @@
   width: var(--holiday-button-size);
   height: var(--holiday-button-size);
   perspective: 210px;
-  transition: width var(--holiday-slide);
 }
 .holiday-buttons > .theme-toggle {
   position: absolute;

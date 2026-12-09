@@ -13,6 +13,7 @@ test('the tree switches the experimental dashboard and slides between its two po
 
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   await expect(tree).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.holiday-buttons')).toHaveCSS('transition-duration', '0s');
   await expect(root).toHaveClass(/winter-postcards/);
   await expect(page.locator('.corridor-summary-grid > .ice-bottom')).toHaveCount(0);
   await expect(lights).toBeVisible();
@@ -79,6 +80,9 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   const snowSurface = page.locator('.snow-preview-viewport .holiday-snow-canvas');
   await expect(snowSurface).toBeHidden();
   await expect(page.locator('.postcard-twinkles').first()).toBeHidden();
+  const iceLoaded = () => page.evaluate(() => performance.getEntriesByType('resource')
+    .some((entry) => new URL(entry.name).pathname.endsWith('/dashboard-holiday-ice.mjs')));
+  expect(await iceLoaded()).toBe(false);
 
   await page.getByRole('button', {name: 'Open the snow globe'}).click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
@@ -92,6 +96,10 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   const edgeHeight = () => topEdge.evaluate((el) => (el as HTMLCanvasElement).height);
   await expect.poll(edgeHeight).toBeGreaterThan(1);
   await expect.poll(edgeHeight).toBeLessThanOrEqual(5);
+  await page.getByText('Snow effects', {exact: true}).click();
+  await page.getByRole('button', {name: '+25%', exact: true}).click();
+  await expect(page.locator('.ice-overhang svg')).toHaveCount(1);
+  await expect.poll(iceLoaded).toBe(true);
 });
 
 test('snowfall uses one bounded canvas when changing scope and intensity', async ({page, dashboard}) => {
