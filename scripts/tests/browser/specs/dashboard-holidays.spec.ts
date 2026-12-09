@@ -17,7 +17,8 @@ test('the tree switches the experimental dashboard and slides between its two po
   const openGlobe = page.getByRole('button', {name: 'Open the snow globe'});
   const root = page.locator('html');
   const lights = page.locator('.holiday-lights').first();
-  const snowSurface = page.locator('[data-snow-active] > .holiday-snow-canvas');
+  const snowSurface = page.locator('.snow-preview-viewport[data-snow-active]');
+  const headerControls = page.locator('.holiday-buttons');
 
   await page.goto(`${dashboard.url}/dashboard/?holidays=1`);
   await expect(tree).toHaveCount(0);
@@ -32,7 +33,10 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(lights).toBeVisible();
   await expect(snowSurface).toHaveCount(1);
   await expect(snowSurface).toBeVisible();
-  await expect(page.locator('.snow-preview-layer .snow-particle')).toHaveCount(0);
+  await expect(snowSurface).toHaveCSS('z-index', '41');
+  await expect(snowSurface).toHaveCSS('pointer-events', 'none');
+  await expect(snowSurface.locator('.holiday-snow-sheet')).toHaveCount(2);
+  await expect(snowSurface.locator('canvas')).toHaveCount(0);
   await expect(page.locator('.globe-glass canvas')).toHaveAttribute('width', '1');
   const globeModule = 'dashboard-holiday-globe.mjs';
   const globeScenery = 'globe-mountain-pass.jpg';
@@ -58,6 +62,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(root).toHaveAttribute('data-twinkles-active', '');
   const globeSlot = await openGlobe.boundingBox();
   expect(globeSlot).not.toBeNull();
+  const headerWidth = (await headerControls.boundingBox())!.width;
 
   await tree.click();
   await expect(tree).toHaveAttribute('aria-pressed', 'false');
@@ -66,6 +71,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(openGlobe).toHaveCount(0);
   await expect(snowSurface).toHaveCount(0);
   await expect.poll(async () => Math.abs((await tree.boundingBox())!.x - globeSlot!.x)).toBeLessThan(1);
+  expect((await headerControls.boundingBox())!.width).toBe(headerWidth);
   await page.reload();
   await expect(tree).toHaveAttribute('aria-pressed', 'false');
   await expect(tree.locator('.holiday-tree-light').first()).toHaveCSS('animation-name', 'holiday-tree-twinkle');
@@ -82,6 +88,53 @@ test('the tree switches the experimental dashboard and slides between its two po
   expect(nav!.y).toBeGreaterThanOrEqual(controls!.y + controls!.height);
 });
 
+test('overlay snow keeps falling while heavier effects yield to map movement', async ({page, dashboard}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(`${dashboard.url}/dashboard-experimental/?corridor=I70`);
+  const map = page.locator('#corridorMap');
+  const comparison = page.locator('#comparisonPanel');
+  const snow = page.locator('.snow-preview-viewport');
+  const drift = snow.locator('.holiday-snow-drift');
+  const flurry = snow.locator('.holiday-snow-flurry');
+  const root = page.locator('html');
+  const expand = page.locator('#zoneMapExpand');
+  await expect(map.locator('.maplibregl-canvas')).toBeVisible();
+  await expect(snow).toHaveAttribute('data-snow-active', '');
+
+  for (const pressed of ['true', 'false']) {
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-pressed', pressed);
+    const panel = page.locator('#corridorMapPanel.zone-layout-moving');
+    await expect(panel).toHaveCount(1);
+    await panel.evaluate((node) => node.getAnimations().forEach(animation => animation.pause()));
+    try {
+      const firstTransform = await drift.evaluate(node => getComputedStyle(node).transform);
+      await page.waitForTimeout(750);
+      await expect(comparison).toHaveAttribute('data-map-layout-moving', '');
+      await expect(root).toHaveAttribute('data-holiday-paused', '');
+      await expect(root).not.toHaveAttribute('data-twinkles-active');
+      await expect(snow).toHaveAttribute('data-snow-active', '');
+      await expect(snow).toHaveAttribute('data-snow-drift-only', '');
+      await expect(flurry).toHaveCSS('animation-play-state', 'paused');
+      await expect(flurry).toBeHidden();
+      await expect(drift).not.toHaveCSS('transform', firstTransform);
+    } finally {
+      await panel.evaluate((node) => node.getAnimations().forEach(animation => animation.finish()));
+    }
+    await expect(comparison).not.toHaveAttribute('data-map-layout-moving');
+    await expect(snow).not.toHaveAttribute('data-snow-drift-only');
+    await expect(drift).toHaveCSS('animation-play-state', 'running');
+  }
+
+  await map.locator('.maplibregl-ctrl-zoom-in').click();
+  await expect(map).toHaveAttribute('data-map-camera-moving', '');
+  await expect(drift).toHaveCSS('animation-play-state', 'running');
+  await expect(flurry).toHaveCSS('animation-play-state', 'paused');
+  await expect(root).toHaveAttribute('data-holiday-paused', '');
+  await expect(map).not.toHaveAttribute('data-map-camera-moving');
+  await expect(drift).toHaveCSS('animation-play-state', 'running');
+});
+
 test('holiday mode follows the shared motion setting at phone width', async ({page, dashboard}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.emulateMedia({reducedMotion: 'reduce'});
@@ -92,9 +145,10 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await expect(tree).toHaveCSS('transition-property', 'none');
   await expect(tree.locator('.holiday-tree-light').first()).toHaveCSS('animation-name', 'none');
   await expect(page.locator('html')).toHaveClass(/winter-postcards/);
-  const snowSurface = page.locator('.snow-preview-viewport .holiday-snow-canvas');
+  const snowSurface = page.locator('.snow-preview-viewport');
   await expect(snowSurface).toBeHidden();
-  await expect(page.locator('.postcard-twinkles').first()).toBeHidden();
+  await expect(page.locator('.postcard-decoration').first()).toBeVisible();
+  await expect(page.locator('.postcard-edge').first()).toBeHidden();
   const iceRequested = () => holidayRequests.has('dashboard-holiday-ice.mjs');
   expect(iceRequested()).toBe(false);
 
@@ -105,7 +159,7 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await globe.getByRole('button', {name: 'Close the snow globe'}).click();
   await page.getByRole('button', {name: /Enable motion despite browser/}).click();
   await expect(snowSurface).toBeVisible();
-  const topEdge = page.locator('.postcard-edge-top').first();
+  const topEdge = page.locator('.postcard-edge-top canvas').first();
   await expect(topEdge).toBeVisible();
   const edgeHeight = () => topEdge.evaluate((el) => (el as HTMLCanvasElement).height);
   await expect.poll(edgeHeight).toBeGreaterThan(1);
@@ -114,17 +168,136 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await expect.poll(iceRequested).toBe(true);
 });
 
+test('the globe fits at laptop and short landscape heights', async ({page, dashboard}) => {
+  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  const openGlobe = page.getByRole('button', {name: 'Open the snow globe'});
+  const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
+  for (const viewport of [{width: 1280, height: 720}, {width: 844, height: 390}]) {
+    await page.setViewportSize(viewport);
+    await openGlobe.click();
+    await expect(globe.getByRole('button', {name: 'Shake the snow globe'})).toBeInViewport();
+    await expect(globe.getByText('Swipe the glass or press Shake globe')).toBeInViewport();
+    expect(await globe.evaluate((dialog) => dialog.scrollHeight)).toBe(
+      await globe.evaluate((dialog) => dialog.clientHeight),
+    );
+    await page.keyboard.press('Escape');
+    await expect(openGlobe).toBeFocused();
+  }
+});
+
+test('ice grows between updates and holds its current layer while traffic is busy', async ({page, dashboard}) => {
+  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  const glaze = page.locator('.ice-toolbar[data-ice-ready] .ice-glaze');
+  await expect(glaze).toBeVisible();
+  const opacity = () => glaze.evaluate(element => Number(getComputedStyle(element).opacity));
+  const growth = () => glaze.evaluate(element => element.getAnimations().find(motion => motion.id === 'ice-growth')?.playState);
+  await expect.poll(growth).toBe('running');
+  const first = await opacity();
+  await expect.poll(opacity).toBeGreaterThan(first);
+
+  const sync = page.getByRole('button', {name: 'Sync now', exact: true});
+  await sync.evaluate(button => button.setAttribute('aria-busy', 'true'));
+  try {
+    await expect.poll(growth).toBe('paused');
+    const held = await opacity();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 180)));
+    expect(await opacity()).toBe(held);
+  } finally {
+    await sync.evaluate(button => button.removeAttribute('aria-busy'));
+  }
+  await expect.poll(growth).toBe('running');
+});
+
+test('chart ledges ice across their full span while the title clearance sweeps', async ({page, dashboard}) => {
+  // Keep the late growth wave and drift selection repeatable.
+  await page.addInitScript(() => { Math.random = () => 0.99; });
+  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  const ledge = page.locator('#comparisonPanel > .ice-top');
+  const mask = ledge.locator('mask');
+  const headingCuts = mask.locator('.ice-mask-headings rect');
+  await expect(headingCuts).toHaveCount(1, {timeout: 15_000});
+  const originalMask = await mask.elementHandle();
+  const sweepWidths = async () => {
+    await expect.poll(() => headingCuts.evaluate((cut) => cut.getAnimations().length)).toBe(1);
+    return headingCuts.evaluate((cut) => {
+      const [motion] = cut.getAnimations();
+      const duration = Number(motion.effect!.getTiming().duration);
+      motion.pause();
+      const widths = [0, 0.25, 0.5, 0.75, 1].map((phase) => {
+        motion.currentTime = phase * duration;
+        return Number(getComputedStyle(cut).clipPath.match(/H\s*([-\d.]+)/)?.[1]);
+      });
+      motion.finish();
+      return widths;
+    });
+  };
+
+  await page.getByRole('button', {name: 'I-70, east–west corridor'}).click();
+  await expect(page.locator('#comparisonTitle')).toHaveText('I-70 Mountain–Denver Speed vs 3-Month Baseline');
+  const widening = await sweepWidths();
+  expect(widening.every((width, i) => i === 0 || width > widening[i - 1])).toBe(true);
+  expect(await mask.evaluate((current, previous) => current === previous, originalMask)).toBe(true);
+  await expect(ledge).toBeVisible();
+
+  await page.getByRole('button', {name: 'Both Corridors', exact: true}).click();
+  await expect(page.locator('#comparisonTitle')).toHaveText('Corridor Speed vs 3-Month Baseline');
+  const narrowing = await sweepWidths();
+  expect(narrowing.every((width, i) => i === 0 || width < narrowing[i - 1])).toBe(true);
+  expect(narrowing.at(-1)).toBeCloseTo(widening[0], 0);
+  expect(await mask.evaluate((current, previous) => current === previous, originalMask)).toBe(true);
+
+  for (const bank of [ledge, page.locator('.comparison-header > .ice-bottom')]) {
+    const cap = bank.locator('.ice-cap path');
+    await expect(cap).toHaveCount(1, {timeout: 24_000});
+    const {viewBoxWidth, ...coverage} = await cap.evaluate((path: SVGPathElement) => {
+      const box = path.getBBox();
+      const width = path.ownerSVGElement!.viewBox.baseVal.width;
+      return {
+        left: box.x,
+        width: box.width,
+        viewBoxWidth: width,
+        sections: path.getAttribute('d')!.split('M').length - 1,
+        rimWidth: Number(path.ownerSVGElement!.querySelector('.ice-mask-rim')?.getAttribute('width')),
+      };
+    });
+    expect(coverage).toEqual({left: 0, width: viewBoxWidth, sections: 1, rimWidth: viewBoxWidth});
+  }
+});
+
 test('full-page snowfall yields to dashboard interactions and loading', async ({page, dashboard}) => {
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   const root = page.locator('html');
-  const surface = page.locator('.snow-preview-viewport[data-snow-active] canvas');
+  const surface = page.locator('.snow-preview-viewport[data-snow-active]');
+  const snowLayer = page.locator('.snow-preview-viewport');
+  const drift = snowLayer.locator('.holiday-snow-drift');
+  const flurry = snowLayer.locator('.holiday-snow-flurry');
   const refresh = page.getByRole('button', {name: 'Sync now', exact: true});
   await expect(page.locator('#snowPreviewControls')).toHaveCount(0);
-  await expect(page.locator('.holiday-snow-canvas')).toHaveCount(1);
   await expect(surface).toBeVisible();
-  const pixels = await surface.evaluate((el: HTMLCanvasElement) => el.width * el.height);
-  expect(pixels).toBeGreaterThan(0);
-  expect(pixels).toBeLessThan(1_204_000);
+  await expect(surface.locator('canvas')).toHaveCount(0);
+  await expect(drift).toHaveCSS('background-image', /^url\("data:image\/png/);
+  const firstTransform = await drift.evaluate((el) => getComputedStyle(el).transform);
+  await expect(drift).not.toHaveCSS('transform', firstTransform);
+  await expect(flurry).toHaveCSS('animation-play-state', 'running');
+
+  const chart = page.locator('#i25Chart');
+  await chart.scrollIntoViewIfNeeded();
+  await expect(surface).toBeVisible();
+  const box = (await chart.boundingBox())!;
+  const y = box.y + box.height * 0.35;
+  await page.mouse.move(box.x + box.width * 0.25, y);
+  await page.mouse.move(box.x + box.width * 0.75, y, {steps: 8});
+  await expect(root).not.toHaveAttribute('data-holiday-paused');
+  await expect(surface).toBeVisible();
+  await page.mouse.down();
+  try {
+    await page.mouse.move(box.x + box.width * 0.5, y, {steps: 3});
+    await expect(root).toHaveAttribute('data-holiday-paused', '');
+    await expect(surface).toHaveCount(0);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(surface).toBeVisible();
 
   const corridor = page.getByRole('button', {name: 'I-70, east–west corridor'});
   await corridor.click();
@@ -139,15 +312,40 @@ test('full-page snowfall yields to dashboard interactions and loading', async ({
   try {
     await expect(root).toHaveAttribute('data-holiday-paused', '');
     await expect(surface).toHaveCount(0);
+    await expect(snowLayer).toBeVisible();
+    const heldFrame = await drift.evaluate((el) => getComputedStyle(el).transform);
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 550)));
     await expect(surface).toHaveCount(0);
+    expect(await drift.evaluate((el) => getComputedStyle(el).transform)).toBe(heldFrame);
   } finally {
     await refresh.evaluate((button) => button.removeAttribute('aria-busy'));
   }
   await expect(surface).toBeVisible();
 
-  await page.evaluate(() => scrollTo({top: 350, behavior: 'instant'}));
+  const rim = page.locator('.site-header > .ice-overhang');
+  const toolbarIce = page.locator('.dashboard-toolbar > .ice-toolbar');
+  await expect(rim.locator('svg')).toHaveCount(1);
+  await expect(toolbarIce).toHaveAttribute('data-ice-ready', '');
+  await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+  await expect(root).not.toHaveAttribute('data-holiday-paused');
+  const rimClip = await rim.evaluate((element) => getComputedStyle(element).clipPath);
+  const topAtRest = (await toolbarIce.boundingBox())!.y;
+  const chartHeading = (await page.locator('#comparisonTitle').boundingBox())!;
+  await page.mouse.move(chartHeading.x + 10, chartHeading.y + 3);
+  const beforeScroll = await drift.evaluate((el) => getComputedStyle(el).transform);
+  await page.mouse.wheel(0, 350);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
   await expect(root).toHaveAttribute('data-holiday-paused', '');
-  await expect(surface).toHaveCount(0);
   await expect(surface).toBeVisible();
+  await expect(drift).not.toHaveCSS('transform', beforeScroll);
+  await expect(rim).toHaveCSS('clip-path', rimClip);
+  expect((await toolbarIce.boundingBox())!.y).toBeLessThan(topAtRest - 300);
+  await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+  await expect(rim).toHaveCSS('clip-path', rimClip);
+  expect((await toolbarIce.boundingBox())!.y).toBeCloseTo(topAtRest, 0);
+  await expect(surface).toBeVisible();
+  await expect(snowLayer).toHaveAttribute('data-snow-settled', '', {timeout: 16_000});
+  await expect(flurry).toHaveCSS('opacity', '0');
+  await expect(flurry).toHaveCSS('animation-play-state', 'paused');
+  await expect(drift).toHaveCSS('animation-play-state', 'running');
 });

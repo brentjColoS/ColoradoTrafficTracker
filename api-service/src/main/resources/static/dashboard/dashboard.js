@@ -545,6 +545,7 @@ function prepareMapViewTransition(changing = true, verticalIncidents = false) {
   pendingZoneLayoutBefore = before;
   mapViewChanging = before.length > 0;
   document.getElementById('comparisonPanel').classList.toggle('map-view-changing',mapViewChanging);
+  syncMapLayoutMotion();
   if (mapViewChanging) window.CorridorMapPanel?.beginResize();
   if (mapViewChanging && state.focusedCorridor==='I70' && state.mapExpanded
       && !window.matchMedia?.('(max-width: 64rem)').matches) {
@@ -567,12 +568,21 @@ function finishMapViewTransition({before,revision}, stageBefore = null) {
 }
 
 function finishMapViewMotion() {
-  if (!mapViewChanging || zoneLayoutAnimations.length) return;
+  if (!mapViewChanging || zoneLayoutAnimations.length) {
+    syncMapLayoutMotion();
+    return;
+  }
   mapViewChanging = false;
   document.getElementById('comparisonPanel').classList.remove('map-view-changing','zone-map-sizing');
   updateExpandedZoneMapSize();
   window.CorridorMapPanel?.resize();
   window.requestAnimationFrame(drawAllCharts);
+  syncMapLayoutMotion();
+}
+
+function syncMapLayoutMotion() {
+  const moving = mapPositioning || mapViewChanging || zoneMapSizeMotion || zoneLayoutAnimations.length;
+  document.getElementById('comparisonPanel')?.toggleAttribute?.('data-map-layout-moving', Boolean(moving));
 }
 
 function captureZoneLayout() {
@@ -646,6 +656,7 @@ function stopZoneLayoutMotion() {
   clearMapControlMotion();
   clearMapLayoutGhost();
   if (resizing) window.CorridorMapPanel?.resize?.();
+  syncMapLayoutMotion();
 }
 
 function clearIncidentFold() {
@@ -749,6 +760,7 @@ function animateI70MapWrap(before, ghost, expanding) {
       node.classList.remove("zone-layout-moving");
       zoneLayoutAnimations = zoneLayoutAnimations.filter(item=>item!==motion);
       if (!zoneLayoutAnimations.length) clearMapLayoutGhost();
+      syncMapLayoutMotion();
     };
     return animation;
   };
@@ -764,6 +776,7 @@ function animateI70MapWrap(before, ghost, expanding) {
   for (const entry of before.filter(entry=>entry.follower)) {
     move(entry.node,flip(entry.bounds,entry.node.getBoundingClientRect()),"none");
   }
+  syncMapLayoutMotion();
 }
 
 function linkedModeFollowerFrames(moves, first, last) {
@@ -938,6 +951,7 @@ function animateZoneLayout(before, onFinish, staged = false, durationOverride) {
     };
   }
   if (!zoneLayoutAnimations.length) onFinish?.();
+  syncMapLayoutMotion();
 }
 
 function overallMapExpanded() {
@@ -1044,9 +1058,11 @@ function toggleZoneMapSize() {
     window.removeEventListener("keydown",onKey);
     button.removeAttribute("aria-busy");
     mapPositioning = null;
+    syncMapLayoutMotion();
   };
   const onKey = event => { if (["Escape","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"," "].includes(event.key)) cancel(); };
   mapPositioning = {cancel};
+  syncMapLayoutMotion();
   window.addEventListener("wheel",cancel,{passive:true});
   window.addEventListener("touchstart",cancel,{passive:true});
   window.addEventListener("keydown",onKey);
@@ -1149,10 +1165,12 @@ function resizeZoneMap() {
       zoneMapSizeMotion = null; mapViewChanging = false;
       comparison.classList.remove('zone-map-sizing');
       updateExpandedZoneMapSize(); drawAllCharts(); window.CorridorMapPanel?.resize();
+      syncMapLayoutMotion();
     };
   } else window.CorridorMapPanel?.resize();
   updateExpandedZoneMapSize();
   window.scrollTo({top:scrollBefore,behavior:"instant"});
+  syncMapLayoutMotion();
   window.requestAnimationFrame(drawAllCharts);
 }
 

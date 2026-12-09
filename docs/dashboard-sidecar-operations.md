@@ -170,6 +170,10 @@ header lights, postcard trim, snow, and ice effects. The browser remembers the
 visitor's choice and follows the existing motion setting. The effects render
 entirely in the browser.
 
+During map movement, the lighter foreground snowfall continues while the
+heavier flurry, ice buildup, and light twinkles yield. The holiday release
+does not change traffic collection or the dashboard's API request policy.
+
 After activation, verify readiness, the public HTML/assets and the corresponding
 public API prefix. Compare I25/I70 observation times and CDOT metadata with
 primary; polls can finish between reads. Inspect resource use and actual reader
