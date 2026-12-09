@@ -5,6 +5,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   const openGlobe = page.getByRole('button', {name: 'Open the snow globe'});
   const root = page.locator('html');
   const lights = page.locator('.holiday-lights').first();
+  const snowSurface = page.locator('[data-snow-active] > .holiday-snow-canvas');
 
   await page.goto(`${dashboard.url}/dashboard/?holidays=1`);
   await expect(tree).toHaveCount(0);
@@ -15,17 +16,21 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(root).toHaveClass(/winter-postcards/);
   await expect(page.locator('.corridor-summary-grid > .ice-bottom')).toHaveCount(0);
   await expect(lights).toBeVisible();
+  await expect(snowSurface).toHaveCount(1);
+  await expect(snowSurface).toBeVisible();
+  await expect(page.locator('.snow-preview-layer .snow-particle')).toHaveCount(0);
   await openGlobe.click();
   const globe = page.getByRole('dialog', {name: 'Colorado Snow Globe'});
   await expect(globe).toBeVisible();
   await expect(globe.locator('canvas')).toHaveCount(2);
   await expect(globe.locator('.globe-frost')).toHaveCount(0);
-  await expect(page.locator('.snow-preview-viewport .snow-particle')).toHaveCount(0);
+  await expect(snowSurface).toHaveCount(0);
+  await expect(page.locator('.postcard-twinkle').first()).toHaveCSS('animation-play-state', 'paused');
   await page.keyboard.press('Escape');
   await expect(globe).toBeHidden();
   await expect(openGlobe).toBeFocused();
   await expect(openGlobe).toHaveCSS('opacity', '1');
-  await expect(page.locator('.snow-preview-viewport .snow-particle')).not.toHaveCount(0);
+  await expect(snowSurface).toHaveCount(1);
   const globeSlot = await openGlobe.boundingBox();
   expect(globeSlot).not.toBeNull();
 
@@ -34,7 +39,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(root).not.toHaveClass(/winter-postcards/);
   await expect(lights).toBeHidden();
   await expect(openGlobe).toHaveCount(0);
-  await expect(page.locator('.snow-preview-viewport .snow-particle')).toHaveCount(0);
+  await expect(snowSurface).toHaveCount(0);
   await expect.poll(async () => Math.abs((await tree.boundingBox())!.x - globeSlot!.x)).toBeLessThan(1);
   await page.reload();
   await expect(tree).toHaveAttribute('aria-pressed', 'false');
@@ -61,7 +66,8 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await expect(tree).toHaveCSS('transition-property', 'none');
   await expect(tree.locator('.holiday-tree-light').first()).toHaveCSS('animation-name', 'none');
   await expect(page.locator('html')).toHaveClass(/winter-postcards/);
-  await expect(page.locator('.snow-preview-viewport')).toBeHidden();
+  const snowSurface = page.locator('.snow-preview-viewport .holiday-snow-canvas');
+  await expect(snowSurface).toBeHidden();
   await expect(page.locator('.postcard-twinkles').first()).toBeHidden();
 
   await page.getByRole('button', {name: 'Open the snow globe'}).click();
@@ -70,6 +76,28 @@ test('holiday mode follows the shared motion setting at phone width', async ({pa
   await expect(globe.getByText('Swipe the glass or press Shake globe')).toBeHidden();
   await globe.getByRole('button', {name: 'Close the snow globe'}).click();
   await page.getByRole('button', {name: /Enable motion despite browser/}).click();
-  await expect(page.locator('.snow-preview-viewport')).toBeVisible();
+  await expect(snowSurface).toBeVisible();
   await expect(page.locator('.postcard-twinkles').first()).toBeVisible();
+});
+
+test('snowfall uses one bounded canvas when changing scope and intensity', async ({page, dashboard}) => {
+  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  const surface = page.locator('[data-snow-active] > .holiday-snow-canvas');
+  await expect(surface).toHaveCount(1);
+
+  await page.getByText('Snow effects', {exact: true}).click();
+  await page.getByRole('button', {name: 'Header', exact: true}).click();
+  await expect(page.locator('.snow-preview-header[data-snow-active] canvas')).toBeVisible();
+  await expect(surface).toHaveCount(1);
+
+  await page.getByRole('button', {name: 'Squall', exact: true}).click();
+  await page.getByRole('button', {name: 'Full page', exact: true}).click();
+  await expect(page.locator('.snow-preview-viewport[data-snow-active] canvas')).toBeVisible();
+  await expect(surface).toHaveCount(1);
+  const pixels = await surface.evaluate((el: HTMLCanvasElement) => el.width * el.height);
+  expect(pixels).toBeGreaterThan(0);
+  expect(pixels).toBeLessThan(1_204_000);
+
+  await page.getByRole('button', {name: 'Off', exact: true}).click();
+  await expect(surface).toHaveCount(0);
 });

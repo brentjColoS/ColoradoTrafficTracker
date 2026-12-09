@@ -27,8 +27,19 @@
     const layer = document.createElement('div');
     layer.className = 'snow-preview-layer snow-preview-' + kind;
     layer.setAttribute('aria-hidden', 'true');
+    const canvas = document.createElement('canvas');
+    canvas.className = 'holiday-snow-canvas';
+    layer.append(canvas);
     parent.prepend(layer);
-    return { kind, layer, flakes: [], width: 0, height: 0, active: false };
+    return {
+      kind,
+      layer,
+      canvas,
+      ctx: canvas.getContext('2d'),
+      flakes: [],
+      width: 0,
+      height: 0,
+    };
   }
   const scenes = [
     createScene(header, 'header'),
@@ -711,6 +722,20 @@
       spin = 1;
     let run = { amplitude: 33, phase: 0, jump: 0.55 };
     let sceneryPainted = false;
+    function sizeGlobe() {
+      const side = motion.getBoundingClientRect().width;
+      const resolution = Math.min(
+        480,
+        Math.max(240, Math.round(side * Math.min(devicePixelRatio, 1.25))),
+      );
+      if (motion.width === resolution) return;
+      motion.width = motion.height = resolution;
+      ctx?.setTransform(resolution / 600, 0, 0, resolution / 600, 0, 0);
+    }
+    function stopGlobeAnimation() {
+      cancelAnimationFrame(frame);
+      wobble?.cancel();
+    }
     function paintSnowLayer(layer) {
       ctx.fillStyle = '#f5fbff';
       for (const settled of [false, true]) {
@@ -776,8 +801,9 @@
           flake.y += flake.vy * step;
           const wallX = flake.x - 300,
             wallY = flake.y - 300;
-          const distance = Math.hypot(wallX, wallY);
-          if (distance > radius) {
+          const distanceSquared = wallX * wallX + wallY * wallY;
+          if (distanceSquared > radius * radius) {
+            const distance = Math.sqrt(distanceSquared);
             const nx = wallX / distance,
               ny = wallY / distance;
             flake.x = 300 + nx * radius;
@@ -786,20 +812,22 @@
             flake.vx -= outward * nx;
             flake.vy -= outward * ny;
           }
-          const floor = snowFloor(flake.x) - flake.bank;
-          if (flake.y > 425 && flake.y >= floor && flake.vy >= 0) {
-            flake.y = floor;
-            flake.settled = true;
-          } else {
-            airborne = true;
+          if (flake.y > 425 && flake.vy >= 0) {
+            const floor = snowFloor(flake.x) - flake.bank;
+            if (flake.y >= floor) {
+              flake.y = floor;
+              flake.settled = true;
+              continue;
+            }
           }
+          airborne = true;
         }
       }
       return airborne;
     }
     function shakeGlobe(push = -spin, tilt = 0) {
-      cancelAnimationFrame(frame);
-      wobble?.cancel();
+      stopGlobeAnimation();
+      sizeGlobe();
       if (!sceneryPainted && sceneryContext) {
         paintMountainPass(sceneryContext);
         sceneryPainted = true;
@@ -836,21 +864,28 @@
           flake.settled = false;
         }
       }
-      paintSnow(0);
       const from = plow,
         to = from < 0.54 ? 0.74 : 0.34;
       direction = Math.sign(to - from);
-      let time = 0,
-        lastFrame;
+      let firstFrame,
+        lastFrame,
+        airborne = true;
       function swirl(now) {
-        const step = Math.min(0.04, (now - (lastFrame ?? now)) / 1000);
-        time += step;
+        firstFrame ??= now;
+        const time = (now - firstFrame) / 1000;
+        const elapsed = (now - (lastFrame ?? now)) / 1000;
         lastFrame = now;
+        for (
+          let remaining = Math.min(0.066, elapsed);
+          remaining > 0;
+          remaining -= 1 / 30
+        ) {
+          airborne = updateSnow(time, Math.min(1 / 30, remaining));
+        }
         const motionRatio = Math.min(1, time / 6.8);
         plow =
           from +
           (to - from) * motionRatio * motionRatio * (3 - 2 * motionRatio);
-        const airborne = updateSnow(time, step);
         const progress = Math.min(1, Math.max(0, (time - 0.6) / 6.0));
         paintSnow(time, progress * progress * (3 - 2 * progress));
         if (time < 8 || (airborne && time < 11))
@@ -861,6 +896,7 @@
     globeButton.addEventListener('click', () => {
       dialog.showModal();
       globeOpen = true;
+      root.setAttribute('data-globe-open', '');
       refresh();
       shakeGlobe();
     });
@@ -902,18 +938,26 @@
       if (event.target === dialog) dialog.close();
     });
     dialog.addEventListener('close', () => {
-      cancelAnimationFrame(frame);
-      wobble?.cancel();
+      stopGlobeAnimation();
       drag = null;
       globeObject.style.removeProperty('transform');
       globeOpen = false;
+      root.removeAttribute('data-globe-open');
       refresh();
+      renderIce();
+      scheduleReadability();
     });
     reduce.addEventListener('change', () => {
-      if (dialog.open) shakeGlobe();
+      if (dialog.open && !document.hidden) shakeGlobe();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!dialog.open) return;
+      if (document.hidden) stopGlobeAnimation();
+      else paintSnow(0, 0.78);
     });
   }
 
+  const viewportDecorations = [];
   {
     const panels = document.querySelectorAll(
       '.corridor-summary-grid, .comparison-panel, .incident-panel, .system-panel, .architecture-panel',
@@ -947,21 +991,16 @@
         twinkles.append(stripe);
       }
       panel.append(twinkles);
+      viewportDecorations.push({ target: panel, decoration: twinkles });
     }
   }
 
-  function fall(
-    scene,
-    initial = false,
-    particle = document.createElement('i'),
-  ) {
-    if (!scene.active || document.hidden || reduce.matches) return;
-    const profile = styles[intensity],
-      header = scene.kind === 'header';
-    // Fine distant snow, medium flakes, and occasional crystalline foreground flakes.
-    const depth = Math.random(),
-      near = depth > 0.88,
-      middle = depth > 0.36;
+  function createSnowflake(scene, initial = false) {
+    const profile = styles[intensity];
+    const headerOnly = scene.kind === 'header';
+    const depth = Math.random();
+    const near = depth > 0.88;
+    const middle = depth > 0.36;
     const crystal = near && Math.random() < 0.45;
     const size = crystal
       ? random(5.5, 8.5)
@@ -970,95 +1009,175 @@
         : middle
           ? random(2.1, 3.8)
           : random(1.3, 2.4);
-    const opacity =
-      random(0.62, 1) * (header ? 1 : near ? 0.63 : middle ? 0.5 : 0.36);
-    const speed =
-      random(17, 30) * (near ? 1.65 : middle ? 1.2 : 0.7) * profile.speed;
-    const distance = scene.height + size * 5,
-      duration = (distance / speed) * 1000;
+    const distance = scene.height + size * 5;
     const wind = random(-0.25, 1) * profile.wind * distance;
-    const x = random(-Math.max(0, wind), scene.width + Math.max(0, -wind));
-    const startAngle = random(0, 360),
-      spin = random(-160, 160);
-    const sway = random(8, 32) * (near ? 1.4 : 0.7) * (header ? 0.45 : 1);
-    const transform = (p, gust) =>
-      `translate3d(${x + wind * p + gust * sway}px,${-size * 2 + distance * p}px,0) rotate(${startAngle + spin * p}deg)`;
-    particle.className = 'snow-particle' + (crystal ? ' snow-crystal' : '');
-    particle.style.width = particle.style.height = size + 'px';
-    if (!particle.isConnected) {
-      scene.layer.append(particle);
-      scene.flakes.push(particle);
-    }
-    const anim = particle.animate(
-      [
-        { transform: transform(0, 0), opacity: 0, offset: 0 },
-        {
-          transform: transform(0.08, random(-0.4, 0.4)),
-          opacity,
-          offset: 0.08,
-        },
-        { transform: transform(0.28, random(-1, 1)), opacity, offset: 0.28 },
-        { transform: transform(0.53, random(-1, 1)), opacity, offset: 0.53 },
-        { transform: transform(0.78, random(-1, 1)), opacity, offset: 0.78 },
-        {
-          transform: transform(0.92, random(-0.5, 0.5)),
-          opacity,
-          offset: 0.92,
-        },
-        { transform: transform(1, 0), opacity: 0, offset: 1 },
-      ],
-      { duration, easing: 'linear', fill: 'both' },
-    );
-    if (initial) anim.currentTime = random(0, duration);
-    // Every pass gets a fresh path, speed, size and starting location.
-    anim.onfinish = () => {
-      anim.cancel();
-      fall(scene, false, particle);
+    return {
+      size,
+      crystal,
+      distance,
+      wind,
+      x: random(-Math.max(0, wind), scene.width + Math.max(0, -wind)),
+      opacity:
+        random(0.62, 1) * (headerOnly ? 1 : near ? 0.63 : middle ? 0.5 : 0.36),
+      rate:
+        (random(17, 30) * (near ? 1.65 : middle ? 1.2 : 0.7) * profile.speed) /
+        distance,
+      progress: initial ? Math.random() : 0,
+      sway: random(8, 32) * (near ? 1.4 : 0.7) * (headerOnly ? 0.45 : 1),
+      phase: random(0, Math.PI * 2),
+      turns: random(4, 8),
     };
   }
-  function clear(scene) {
-    scene.active = false;
-    for (const p of scene.flakes) {
-      for (const anim of p.getAnimations()) {
-        anim.onfinish = null;
-        anim.cancel();
-      }
-      p.remove();
-    }
-    scene.flakes.length = 0;
+
+  function snowSprites(scene) {
+    const palette = getComputedStyle(scene.layer);
+    const sprites = document.createElement('canvas');
+    sprites.width = 48;
+    sprites.height = 24;
+    const ctx = sprites.getContext('2d');
+    // Rasterize the tiny flake textures once per palette, outside the animation loop.
+    const dot = ctx.createRadialGradient(12, 11, 1, 12, 12, 12);
+    dot.addColorStop(0.16, palette.getPropertyValue('--snow-core'));
+    dot.addColorStop(0.48, palette.getPropertyValue('--snow-edge'));
+    dot.addColorStop(0.88, 'transparent');
+    ctx.fillStyle = dot;
+    ctx.fillRect(0, 0, 24, 24);
+    ctx.strokeStyle = palette.getPropertyValue('--snow-crystal');
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.translate(24, 0);
+    ctx.stroke(
+      new Path2D(
+        'M12 2v20M3.34 7l17.32 10M3.34 17L20.66 7M8.5 4.5L12 8l3.5-3.5m-7 15L12 16l3.5 3.5M3.8 11l4.8-1.3-1.3-4.8m9.4 14.2-1.3-4.8 4.8-1.3M7.3 19.1l1.3-4.8L3.8 13m16.4-2-4.8-1.3 1.3-4.8',
+      ),
+    );
+    scene.sprites = sprites;
   }
-  function refresh() {
-    // Full-page snow is one continuous viewport scene, including the sticky header.
-    const activeKind = currentMode === 'page' ? 'viewport' : 'header';
-    for (const scene of scenes) {
-      clear(scene);
+
+  let activeSnow;
+  let snowFrame;
+  let lastSnowFrame;
+  const snowPaintInterval = 1000 / 30;
+
+  function drawSnow(now) {
+    const scene = activeSnow;
+    if (!scene) return;
+    snowFrame = requestAnimationFrame(drawSnow);
+    const elapsed = now - (lastSnowFrame ?? now - snowPaintInterval);
+    if (elapsed < snowPaintInterval - 1) return;
+    lastSnowFrame = now;
+    const step = Math.min(elapsed, 70) / 1000;
+    const { ctx, width, height, flakes, sprites } = scene;
+    ctx.clearRect(0, 0, width, height);
+    for (let i = 0; i < flakes.length; i++) {
+      const flake = flakes[i];
+      flake.progress += step * flake.rate;
+      if (flake.progress >= 1) {
+        flakes[i] = createSnowflake(scene);
+        continue;
+      }
+      const p = flake.progress;
+      const x =
+        flake.x +
+        flake.wind * p +
+        Math.sin(flake.phase + p * flake.turns) * flake.sway;
+      const y = -flake.size * 2 + flake.distance * p;
       if (
-        !holidayEnabled ||
-        globeOpen ||
-        reduce.matches ||
-        document.hidden ||
-        currentMode === 'off' ||
-        scene.kind !== activeKind
+        x < -flake.size ||
+        x > width + flake.size ||
+        y < -flake.size ||
+        y > height
       )
         continue;
-      const rect = scene.layer.getBoundingClientRect();
-      scene.width = rect.width;
-      scene.height = rect.height;
-      if (!scene.width || !scene.height) continue;
-      scene.active = true;
+      ctx.globalAlpha = flake.opacity * Math.min(1, p / 0.08, (1 - p) / 0.08);
+      const size = flake.size;
+      ctx.drawImage(
+        sprites,
+        flake.crystal ? 24 : 0,
+        0,
+        24,
+        24,
+        x,
+        y,
+        size,
+        size,
+      );
+    }
+  }
+
+  function refresh() {
+    const next =
+      holidayEnabled &&
+      !globeOpen &&
+      !reduce.matches &&
+      !document.hidden &&
+      currentMode !== 'off'
+        ? scenes[currentMode === 'page' ? 1 : 0]
+        : null;
+    if (activeSnow && activeSnow !== next) {
+      cancelAnimationFrame(snowFrame);
+      lastSnowFrame = undefined;
+      activeSnow.layer.removeAttribute('data-snow-active');
+    }
+    if (!next?.ctx) {
+      activeSnow = null;
+      return;
+    }
+    const { width, height } = next.layer.getBoundingClientRect();
+    if (!width || !height) return;
+    const wasActive = activeSnow === next;
+    activeSnow = next;
+    const scale = Math.min(
+      devicePixelRatio,
+      1.4,
+      Math.sqrt(1_200_000 / (width * height)),
+    );
+    const pixelWidth = Math.max(1, Math.round(width * scale));
+    const pixelHeight = Math.max(1, Math.round(height * scale));
+    if (
+      next.width !== width ||
+      next.height !== height ||
+      next.intensity !== intensity ||
+      next.canvas.width !== pixelWidth ||
+      next.canvas.height !== pixelHeight
+    ) {
+      next.canvas.width = pixelWidth;
+      next.canvas.height = pixelHeight;
+      next.ctx.setTransform(
+        pixelWidth / width,
+        0,
+        0,
+        pixelHeight / height,
+        0,
+        0,
+      );
+      next.width = width;
+      next.height = height;
+      next.intensity = intensity;
       const density = styles[intensity].density;
       const count =
-        scene.kind === 'header'
-          ? Math.min(26, Math.round((rect.width / 75) * density))
+        next.kind === 'header'
+          ? Math.min(26, Math.round((width / 75) * density))
           : Math.min(
               compact.matches ? 38 : 78,
-              Math.max(
-                12,
-                Math.round(((rect.width * rect.height) / 17500) * density),
-              ),
+              Math.max(12, Math.round(((width * height) / 17500) * density)),
             );
-      for (let i = 0; i < count; i++) fall(scene, true);
+      next.flakes = Array.from({ length: count }, () =>
+        createSnowflake(next, true),
+      );
     }
+    if (!next.sprites || next.theme !== root.dataset.theme) {
+      snowSprites(next);
+      next.theme = root.dataset.theme;
+    }
+    next.layer.setAttribute('data-snow-active', '');
+    if (!wasActive) snowFrame = requestAnimationFrame(drawSnow);
+  }
+
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (activeSnow) refresh();
+    }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   }
   // Each ledge has its own generated silhouette and growth schedule.
   const icePatches = [];
@@ -1201,7 +1320,13 @@
     patch.setAttribute('aria-hidden', 'true');
     patch.style.setProperty('--ice-height', `${height}px`);
     target.append(patch);
-    icePatches.push({ patch, target, edge, serial: icePatches.length });
+    icePatches.push({
+      patch,
+      target,
+      edge,
+      nearby: true,
+      serial: icePatches.length,
+    });
     return patch;
   }
   const headerIce = addIce(header, 'overhang', 48);
@@ -1211,6 +1336,7 @@
   lights.className = 'holiday-lights';
   lights.setAttribute('aria-hidden', 'true');
   const bulbColors = ['#ff625b', '#ffd376', '#64e5aa', '#7bccff', '#ffae71'];
+  let nextTwinkle = Math.floor(random(0, 3));
   for (let i = 0; i < 52; i++) {
     const socket = document.createElement('span');
     socket.className = 'holiday-light';
@@ -1221,8 +1347,12 @@
       bulbColors[(i + Math.floor(i / 7)) % bulbColors.length],
     );
     bulb.style.setProperty('--bulb-lean', `${random(-12, 12)}deg`);
-    bulb.style.setProperty('--bulb-period', `${random(4.5, 9)}s`);
-    bulb.style.setProperty('--bulb-phase', `${random(-9, 0)}s`);
+    if (i === nextTwinkle) {
+      bulb.classList.add('holiday-bulb-twinkle');
+      bulb.style.setProperty('--bulb-period', `${random(4.5, 9)}s`);
+      bulb.style.setProperty('--bulb-phase', `${random(-9, 0)}s`);
+      nextTwinkle += Math.floor(random(2, 5));
+    }
     socket.append(bulb);
     lights.append(socket);
   }
@@ -1311,24 +1441,12 @@
       });
     }
     for (const ledge of icePatches) {
-      const { patch, target, edge, serial } = ledge;
+      const { patch } = ledge;
       for (const layer of ['--glaze', '--ridge', '--crystals', '--cap'])
         patch.style.removeProperty(layer);
       patch.hidden = ledge.coverage === 'clear';
-      if (patch.hidden) {
-        patch.replaceChildren();
-        continue;
-      }
-      const width = target.getBoundingClientRect().width || 320;
-      patch.innerHTML = iceArtwork(
-        edge === 'bottom',
-        serial,
-        width,
-        ledge.coverage ?? 'full',
-      );
-      ledge.clusters = [...patch.querySelectorAll('.ice-icicles')].map(
-        (element) => ({ element }),
-      );
+      patch.replaceChildren();
+      ledge.clusters = null;
     }
     // Several ledges begin in each wave, and their growth overlaps the next wave.
     const waveStarts = [0, 0.18, 0.36, 0.55];
@@ -1340,11 +1458,23 @@
       ledge.start =
         ledge.target === header ? 0 : waveStarts[wave] + random(0, 0.055);
       ledge.end = Math.min(1, ledge.start + random(0.29, 0.41));
-      shuffleGrowthOrder(ledge.clusters).forEach((cluster, rank) => {
-        cluster.start =
-          0.17 + (0.5 * rank) / ledge.clusters.length + random(0, 0.07);
-        cluster.end = Math.min(1, cluster.start + random(0.25, 0.4));
-      });
+    });
+  }
+  function prepareIceArtwork(ledge, width) {
+    const { patch, edge, serial, coverage } = ledge;
+    patch.innerHTML = iceArtwork(
+      edge === 'bottom',
+      serial,
+      width,
+      coverage ?? 'full',
+    );
+    ledge.clusters = [...patch.querySelectorAll('.ice-icicles')].map(
+      (element) => ({ element }),
+    );
+    shuffleGrowthOrder(ledge.clusters).forEach((cluster, rank) => {
+      cluster.start =
+        0.17 + (0.5 * rank) / ledge.clusters.length + random(0, 0.07);
+      cluster.end = Math.min(1, cluster.start + random(0.25, 0.4));
     });
   }
   // Sculpt the existing accumulation around the heading without modifying its typography.
@@ -1405,8 +1535,14 @@
     }
     return rects;
   }
-  function readabilityMask(patch, edge, rects, carveRects = []) {
-    const b = patch.getBoundingClientRect();
+  const maskSignatures = new WeakMap();
+  function readabilityMask(
+    patch,
+    edge,
+    rects,
+    carveRects = [],
+    b = patch.getBoundingClientRect(),
+  ) {
     if (!b.width || !b.height) return;
     const fades = [];
     for (const r of rects) {
@@ -1454,18 +1590,27 @@
         `<path fill="black" d="M${number(left - ramp)},${number(far)} C${number(left - ramp * 0.48)},${number(far)} ${number(left - ramp * 0.65)},${number(rim)} ${number(left)},${number(rim)} H${number(right)} C${number(right + ramp * 0.65)},${number(rim)} ${number(right + ramp * 0.48)},${number(far)} ${number(right + ramp)},${number(far)} Z"/>`,
       );
     }
+    const signature =
+      fades.length || recesses.length
+        ? [w, h, ...fades, ...recesses].join('|')
+        : '';
+    if (maskSignatures.get(patch) === signature) return;
+    maskSignatures.set(patch, signature);
     // A single feathered silhouette prevents overlapping labels from cutting holes in the ice.
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><filter id="feather" filterUnits="userSpaceOnUse" x="-12" y="-12" width="${number(b.width + 24)}" height="${number(b.height + 24)}"><feGaussianBlur stdDeviation="2.8"/></filter></defs><mask id="m" maskUnits="userSpaceOnUse" mask-type="luminance" x="0" y="0" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="white"/><g fill="black" opacity=".64" filter="url(#feather)">${fades.join('')}</g>${recesses.join('')}</mask><rect width="${w}" height="${h}" fill="white" mask="url(#m)"/></svg>`;
     const value =
       fades.length || recesses.length
         ? `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
         : 'none';
-    patch.style.maskImage = patch.style.webkitMaskImage = value;
+    patch.style.maskImage = value;
   }
   let readabilityTimer;
+  let headerIsSticky;
+  let lastHeaderClip;
   function updateHeaderIce() {
     if (
       !holidayEnabled ||
+      globeOpen ||
       document.hidden ||
       reduce.matches ||
       !iceEnabled ||
@@ -1473,13 +1618,17 @@
     )
       return;
     const bounds = headerIce.getBoundingClientRect();
-    if (!bounds.height) return;
+    if (!bounds.height || !headerIce.hasChildNodes()) return;
     const toolbarBounds = dashboardToolbar?.getBoundingClientRect();
     const available = toolbarBounds
       ? toolbarBounds.bottom - bounds.top
       : bounds.height - window.scrollY;
     const visibleHeight = Math.max(0, Math.min(bounds.height, available));
-    headerIce.style.clipPath = `inset(0 0 ${number(bounds.height - visibleHeight)}px 0)`;
+    const clip = number(bounds.height - visibleHeight);
+    if (clip !== lastHeaderClip) {
+      headerIce.style.clipPath = `inset(0 0 ${clip}px 0)`;
+      lastHeaderClip = clip;
+    }
     if (!visibleHeight || !dashboardToolbar) return;
     const controls = [
       ...dashboardToolbar.querySelectorAll(
@@ -1489,43 +1638,72 @@
     const clearance = controls
       .map((control) => control.getBoundingClientRect())
       .filter((r) => r.width && r.height);
-    readabilityMask(headerIce, 'overhang', [], clearance);
+    readabilityMask(headerIce, 'overhang', [], clearance, bounds);
   }
   function updateReadability() {
     readabilityTimer = null;
     if (
       !holidayEnabled ||
+      globeOpen ||
       document.hidden ||
       reduce.matches ||
       !iceEnabled ||
       currentMode === 'off'
     )
       return;
+    headerIsSticky = getComputedStyle(header).position === 'sticky';
     updateHeaderIce();
     const cache = new Map(),
       titleRects = comparisonTitleRects();
-    for (const { patch, target, edge } of icePatches) {
-      if (patch.hidden || target === header || currentMode !== 'page') continue;
+    const masks = [];
+    for (const { patch, target, edge, nearby, clusters } of icePatches) {
+      if (
+        !nearby ||
+        !clusters ||
+        patch.hidden ||
+        target === header ||
+        currentMode !== 'page'
+      )
+        continue;
       const carveTitle = Boolean(
         comparisonTitle && target.contains(comparisonTitle),
       );
       if (!cache.has(target))
         cache.set(target, protectedRects(target, carveTitle));
-      readabilityMask(patch, edge, cache.get(target), [
+      const recesses = [
         ...(carveTitle ? titleRects : []),
         ...chartAxisRects(target),
+      ];
+      masks.push([
+        patch,
+        edge,
+        cache.get(target),
+        recesses,
+        patch.getBoundingClientRect(),
       ]);
     }
+    for (const args of masks) readabilityMask(...args);
   }
   function scheduleReadability() {
-    if (readabilityTimer == null)
-      readabilityTimer = setTimeout(updateReadability, 220);
+    if (
+      holidayEnabled &&
+      !globeOpen &&
+      !document.hidden &&
+      readabilityTimer == null
+    )
+      readabilityTimer = setTimeout(updateReadability, 100);
   }
   let headerIceFrame;
   window.addEventListener(
     'scroll',
     () => {
-      if (!holidayEnabled || headerIceFrame != null) return;
+      if (
+        !headerIsSticky ||
+        !holidayEnabled ||
+        globeOpen ||
+        headerIceFrame != null
+      )
+        return;
       headerIceFrame = requestAnimationFrame(() => {
         headerIceFrame = null;
         updateHeaderIce();
@@ -1533,6 +1711,42 @@
     },
     { passive: true },
   );
+  if (typeof IntersectionObserver === 'function') {
+    const ledges = new Map(
+      icePatches
+        .filter(({ target }) => target !== header)
+        .map((ledge) => [ledge.patch, ledge]),
+    );
+    const borders = new Map(
+      viewportDecorations.map(({ target, decoration }) => [target, decoration]),
+    );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let entered = false;
+        for (const { target, isIntersecting } of entries) {
+          const ledge = ledges.get(target);
+          if (ledge) {
+            ledge.nearby = isIntersecting;
+            entered ||= isIntersecting;
+          } else {
+            borders
+              .get(target)
+              .toggleAttribute('data-decoration-offscreen', !isIntersecting);
+          }
+        }
+        if (entered && holidayEnabled && !globeOpen) {
+          renderIce();
+          scheduleReadability();
+        }
+      },
+      { rootMargin: '120px 0px' },
+    );
+    for (const [patch, ledge] of ledges) {
+      ledge.nearby = false;
+      observer.observe(patch);
+    }
+    for (const target of borders.keys()) observer.observe(target);
+  }
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(scheduleReadability);
     for (const target of new Set(icePatches.map((p) => p.target)))
@@ -1576,24 +1790,58 @@
   const iceMeter = controls.querySelector('#iceMeter'),
     icePercent = controls.querySelector('#icePercent'),
     iceToggle = controls.querySelector('#iceToggle');
+  function updateIceLayer(element, property, value) {
+    const rounded = String(Math.round(clamp(value) * 1000) / 1000);
+    if (element.style.getPropertyValue(property) !== rounded)
+      element.style.setProperty(property, rounded);
+  }
   function renderIce() {
-    root.dataset.ice = iceEnabled ? 'on' : 'off';
+    const state = iceEnabled ? 'on' : 'off';
+    if (root.dataset.ice !== state) root.dataset.ice = state;
     iceMeter.value = iceProgress;
-    icePercent.textContent = Math.round(iceProgress * 100) + '%';
-    for (const { patch, start, end, clusters } of icePatches) {
-      if (patch.hidden || !clusters) continue;
+    const percent = Math.round(iceProgress * 100) + '%';
+    if (icePercent.textContent !== percent) icePercent.textContent = percent;
+    if (
+      !holidayEnabled ||
+      globeOpen ||
+      !iceEnabled ||
+      reduce.matches ||
+      currentMode === 'off'
+    )
+      return;
+
+    // Measure new visible ledges before adding artwork or touching growth styles.
+    const active = [];
+    for (const ledge of icePatches) {
+      const { patch, start, end, clusters, nearby, target } = ledge;
+      if (
+        !nearby ||
+        patch.hidden ||
+        (currentMode !== 'page' && target !== header)
+      )
+        continue;
       const p = clamp((iceProgress - start) / (end - start));
-      patch.style.setProperty('--glaze', clamp(p * 3.5));
-      patch.style.setProperty('--ridge', clamp((p - 0.15) * 1.7));
-      patch.style.setProperty('--crystals', clamp((p - 0.12) * 1.35));
-      patch.style.setProperty('--cap', clamp((p - 0.18) * 1.7));
+      if (!clusters && p === 0) continue;
+      const width = clusters ? 0 : target.getBoundingClientRect().width;
+      if (!clusters && !width) continue;
+      active.push({ ledge, p, width });
+    }
+    for (const { ledge, p, width } of active) {
+      if (width) prepareIceArtwork(ledge, width);
+      const { patch, clusters } = ledge;
+      updateIceLayer(patch, '--glaze', p * 3.5);
+      updateIceLayer(patch, '--ridge', (p - 0.15) * 1.7);
+      updateIceLayer(patch, '--crystals', (p - 0.12) * 1.35);
+      updateIceLayer(patch, '--cap', (p - 0.18) * 1.7);
       for (const cluster of clusters) {
-        cluster.element.style.setProperty(
+        updateIceLayer(
+          cluster.element,
           '--icicles',
-          clamp((p - cluster.start) / (cluster.end - cluster.start)),
+          (p - cluster.start) / (cluster.end - cluster.start),
         );
       }
     }
+    if (active.some(({ width }) => width)) scheduleReadability();
   }
   iceToggle.onclick = () => {
     iceEnabled = !iceEnabled;
@@ -1620,6 +1868,7 @@
     previousIceTick = now;
     if (
       !holidayEnabled ||
+      globeOpen ||
       !iceEnabled ||
       currentMode === 'off' ||
       document.hidden ||
@@ -1638,6 +1887,7 @@
       b.setAttribute('aria-pressed', String(b.dataset.mode === mode)),
     );
     refresh();
+    if (holidayEnabled && mode !== 'off') renderIce();
     scheduleReadability();
   }
   function setIntensity(value) {
@@ -1669,6 +1919,7 @@
   );
   reduce.addEventListener('change', () => {
     refresh();
+    renderIce();
     message();
     scheduleReadability();
   });
@@ -1677,7 +1928,9 @@
     scheduleReadability();
   });
   document.addEventListener('visibilitychange', () => {
+    root.toggleAttribute('data-holiday-hidden', document.hidden);
     refresh();
+    if (!document.hidden) renderIce();
     scheduleReadability();
   });
   let resizeTimer;
@@ -1693,12 +1946,13 @@
     root.dataset.holidayMode = enabled ? 'on' : 'off';
     root.classList.toggle('winter-postcards', enabled);
     treeButton.setAttribute('aria-pressed', String(enabled));
-    treeButton.title = enabled ? 'Turn holiday mode off' : 'Turn holiday mode on';
+    treeButton.title = enabled
+      ? 'Turn holiday mode off'
+      : 'Turn holiday mode on';
     globeButton.inert = !enabled;
     controls.hidden = !enabled;
     if (enabled && !iceInitialized) {
       scheduleIceGrowth();
-      renderIce();
       iceInitialized = true;
     }
     previousIceTick = performance.now();

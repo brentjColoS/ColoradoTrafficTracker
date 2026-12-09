@@ -38,36 +38,13 @@
   --snow-edge: #c5e7f1;
   --snow-crystal: #d5eef4;
 }
-.snow-particle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 42% 40%,
-    var(--snow-core) 20%,
-    var(--snow-edge) 49%,
-    transparent 76%
-  );
-  pointer-events: none;
-  opacity: 0;
+.holiday-snow-canvas {
+  display: none;
+  width: 100%;
+  height: 100%;
 }
-.snow-preview-header .snow-particle {
-  background: radial-gradient(
-    circle,
-    var(--snow-core) 18%,
-    var(--snow-edge) 49%,
-    transparent 77%
-  );
-}
-.snow-particle.snow-crystal,
-.snow-preview-header .snow-particle.snow-crystal {
-  border-radius: 0;
-  background: var(--snow-crystal);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.34 7l17.32 10M3.34 17L20.66 7M8.5 4.5L12 8l3.5-3.5m-7 15L12 16l3.5 3.5M3.8 11l4.8-1.3-1.3-4.8m9.4 14.2-1.3-4.8 4.8-1.3M7.3 19.1l1.3-4.8L3.8 13m16.4-2-4.8-1.3 1.3-4.8'/%3E%3C/svg%3E")
-    center/contain no-repeat;
+[data-snow-active] > .holiday-snow-canvas {
+  display: block;
 }
 :root[data-snow='header'] .snow-preview-header,
 :root[data-snow='page'] .snow-preview-header,
@@ -81,7 +58,9 @@
 .holiday-buttons {
   --holiday-button-size: 42px;
   --holiday-button-gap: 8px;
-  --holiday-travel: calc(var(--holiday-button-size) + var(--holiday-button-gap));
+  --holiday-travel: calc(
+    var(--holiday-button-size) + var(--holiday-button-gap)
+  );
   --holiday-slide: 340ms cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   flex: none;
@@ -102,7 +81,10 @@
 .holiday-tree-toggle {
   z-index: 1;
   transform: translateX(0);
-  transition: transform var(--holiday-slide), background 220ms, box-shadow 220ms;
+  transition:
+    transform var(--holiday-slide),
+    background 220ms,
+    box-shadow 220ms;
 }
 .holiday-tree-toggle[aria-pressed='true'] {
   transform: translateX(calc(-1 * var(--holiday-travel)));
@@ -110,10 +92,15 @@
   background:
     radial-gradient(ellipse at 50% 0, #6eaa6c60, transparent 68%),
     linear-gradient(153deg, #275936, #0d291c 90%);
-  box-shadow: inset 0 1px 0 #e9f2b041, 0 2px 8px #041b1166, 0 0 10px #88c17b33;
+  box-shadow:
+    inset 0 1px 0 #e9f2b041,
+    0 2px 8px #041b1166,
+    0 0 10px #88c17b33;
 }
 .holiday-tree-toggle:hover {
-  box-shadow: inset 0 1px 0 #e9f2b041, 0 0 9px #afe19b66;
+  box-shadow:
+    inset 0 1px 0 #e9f2b041,
+    0 0 9px #afe19b66;
 }
 .holiday-tree-toggle svg {
   width: 27px;
@@ -159,7 +146,9 @@
     var(--tree-lamp-delay) infinite;
 }
 @keyframes holiday-tree-twinkle {
-  0%, 35%, 100% {
+  0%,
+  35%,
+  100% {
     opacity: 0.57;
   }
   14% {
@@ -174,20 +163,25 @@
   opacity: 0;
   visibility: hidden;
   transform: translate3d(-6px, 1px, -27px) scale(0.86);
-  transition: transform var(--holiday-slide), opacity 180ms,
+  transition:
+    transform var(--holiday-slide),
+    opacity 180ms,
     visibility 0s linear 340ms;
 }
 :root[data-holiday-mode='on'] .globe-toggle {
   opacity: 1;
   visibility: visible;
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform var(--holiday-slide) 55ms, opacity 230ms 65ms;
+  transition:
+    transform var(--holiday-slide) 55ms,
+    opacity 230ms 65ms;
 }
 :root[data-motion='reduced'] .holiday-buttons,
 :root[data-motion='reduced'] .holiday-buttons > .theme-toggle {
   transition: none;
 }
-:root:not([data-holiday-mode='on']) :is(.holiday-lights, .ice-ledge, #snowPreviewControls) {
+:root:not([data-holiday-mode='on'])
+  :is(.holiday-lights, .ice-ledge, #snowPreviewControls) {
   display: none;
 }
 .globe-toggle svg {
@@ -206,8 +200,7 @@
   box-shadow: 0 25px 100px #050c17aa;
 }
 .snow-globe::backdrop {
-  background: #031220ad;
-  backdrop-filter: blur(5px);
+  background: radial-gradient(ellipse at 50% 44%, #062031af, #031220e8);
 }
 .globe-exhibit {
   position: relative;
@@ -451,9 +444,15 @@
   );
   opacity: 0.44;
 }
-:root[data-motion='full'] .holiday-light-spill .holiday-bulb::after {
+:root[data-motion='full'] .holiday-light-spill .holiday-bulb-twinkle::after {
   animation: holiday-twinkle var(--bulb-period) ease-in-out var(--bulb-phase)
     infinite;
+}
+:root:is([data-globe-open], [data-holiday-hidden])
+  .holiday-light-spill
+  .holiday-bulb-twinkle::after,
+:root:is([data-globe-open], [data-holiday-hidden]) .holiday-tree-light {
+  animation-play-state: paused;
 }
 @keyframes holiday-twinkle {
   0%,
@@ -521,9 +520,6 @@
 .ice-ledge .ice-icicles {
   transform-box: view-box;
   transform-origin: top center;
-  transition:
-    transform 1s linear,
-    opacity 1s linear;
 }
 .ice-glaze {
   opacity: var(--glaze, 0);
@@ -877,6 +873,11 @@
   }
 }
 
+:root.winter-postcards:is([data-globe-open], [data-holiday-hidden])
+  .postcard-twinkle,
+:root .postcard-twinkles[data-decoration-offscreen] .postcard-twinkle {
+  animation-play-state: paused;
+}
 @keyframes postcard-stripe-twinkle {
   0%,
   27%,
