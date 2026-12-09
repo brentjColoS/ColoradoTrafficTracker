@@ -1,5 +1,6 @@
 package com.example.ingest_service;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -20,6 +21,12 @@ public class RetentionSchedulerConfig {
     @Bean(name = "variableSpeedSignTaskScheduler")
     ThreadPoolTaskScheduler variableSpeedSignTaskScheduler() {
         return scheduler("variable-speed-signs-");
+    }
+
+    @Bean(name = "snowplowTaskScheduler")
+    @ConditionalOnProperty(name = "traffic.cdot-snowplows.enabled", havingValue = "true")
+    ThreadPoolTaskScheduler snowplowTaskScheduler() {
+        return scheduler("snowplows-");
     }
 
     private static ThreadPoolTaskScheduler scheduler(String threadNamePrefix) {
