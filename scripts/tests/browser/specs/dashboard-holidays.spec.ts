@@ -209,39 +209,45 @@ test('ice grows between updates and holds its current layer while traffic is bus
 });
 
 test('chart ledges ice across their full span while the title clearance sweeps', async ({page, dashboard}) => {
-  // Keep the late growth wave and drift selection repeatable.
-  await page.addInitScript(() => { Math.random = () => 0.99; });
+  // The last randomized ice wave can begin about 22 seconds after the page mounts.
+  test.setTimeout(45_000);
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   const ledge = page.locator('#comparisonPanel > .ice-top');
   const mask = ledge.locator('mask');
   const headingCuts = mask.locator('.ice-mask-headings rect');
-  await expect(headingCuts).toHaveCount(1, {timeout: 15_000});
+  await expect(headingCuts).toHaveCount(1, {timeout: 28_000});
   const originalMask = await mask.elementHandle();
-  const sweepWidths = async () => {
-    await expect.poll(() => headingCuts.evaluate((cut) => cut.getAnimations().length)).toBe(1);
-    return headingCuts.evaluate((cut) => {
-      const [motion] = cut.getAnimations();
-      const duration = Number(motion.effect!.getTiming().duration);
-      motion.pause();
-      const widths = [0, 0.25, 0.5, 0.75, 1].map((phase) => {
-        motion.currentTime = phase * duration;
-        return Number(getComputedStyle(cut).clipPath.match(/H\s*([-\d.]+)/)?.[1]);
-      });
-      motion.finish();
-      return widths;
-    });
+  const selectAndMeasureSweep = async (button: string, title: string) => {
+    // Start sampling before the click and read the short-lived animation in the
+    // same browser frame that finds it, even on a busy CI runner.
+    const [sample] = await Promise.all([
+      page.waitForFunction((nextTitle) => {
+        if (document.querySelector('#comparisonTitle')?.textContent !== nextTitle) return false;
+        const cut = document.querySelector('#comparisonPanel > .ice-top mask .ice-mask-headings rect');
+        const motion = cut?.getAnimations()[0];
+        if (!motion?.effect || !cut) return false;
+        const duration = Number(motion.effect.getTiming().duration);
+        motion.pause();
+        const widths = [0, 0.25, 0.5, 0.75, 1].map((phase) => {
+          motion.currentTime = phase * duration;
+          return Number(getComputedStyle(cut).clipPath.match(/H\s*([-\d.]+)/)?.[1]);
+        });
+        motion.finish();
+        return widths;
+      }, title, {timeout: 5_000}),
+      page.getByRole('button', {name: button, exact: true}).click(),
+    ]);
+    const widths = await sample.jsonValue();
+    if (!widths) throw new Error(`No ice sweep was sampled for ${title}`);
+    return widths;
   };
 
-  await page.getByRole('button', {name: 'I-70, east–west corridor'}).click();
-  await expect(page.locator('#comparisonTitle')).toHaveText('I-70 Mountain–Denver Speed vs 3-Month Baseline');
-  const widening = await sweepWidths();
+  const widening = await selectAndMeasureSweep('I-70, east–west corridor', 'I-70 Mountain–Denver Speed vs 3-Month Baseline');
   expect(widening.every((width, i) => i === 0 || width > widening[i - 1])).toBe(true);
   expect(await mask.evaluate((current, previous) => current === previous, originalMask)).toBe(true);
   await expect(ledge).toBeVisible();
 
-  await page.getByRole('button', {name: 'Both Corridors', exact: true}).click();
-  await expect(page.locator('#comparisonTitle')).toHaveText('Corridor Speed vs 3-Month Baseline');
-  const narrowing = await sweepWidths();
+  const narrowing = await selectAndMeasureSweep('Both Corridors', 'Corridor Speed vs 3-Month Baseline');
   expect(narrowing.every((width, i) => i === 0 || width < narrowing[i - 1])).toBe(true);
   expect(narrowing.at(-1)).toBeCloseTo(widening[0], 0);
   expect(await mask.evaluate((current, previous) => current === previous, originalMask)).toBe(true);
