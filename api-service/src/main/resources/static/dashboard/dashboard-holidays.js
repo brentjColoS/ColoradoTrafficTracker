@@ -1,5 +1,8 @@
 (() => {
   const root = document.documentElement;
+  const holidayScript = new URL(document.currentScript.src);
+  const globeSceneryUrl = new URL('globe-mountain-pass.jpg', holidayScript);
+  globeSceneryUrl.search = holidayScript.search;
   const reduce = window.BrowserMotion.media();
   const compact = matchMedia('(max-width: 48rem), (max-height: 44rem)');
   const header = document.querySelector('.site-header');
@@ -457,14 +460,18 @@
       ),
     );
   }
-  function paintToyPlow(ctx, t, direction, blink) {
-    const [x, y] = roadPoint(t),
-      [nextX, nextY] = roadPoint(t + 0.005);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(
-      Math.atan2(nextY - y, nextX - x) + (direction < 0 ? Math.PI : 0),
-    );
+  function createGlobeSprite(width, height, paint, scale = 2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.scale(scale, scale);
+    paint(ctx);
+    return canvas;
+  }
+
+  function paintPlowBody(ctx) {
     const headlights = ctx.createLinearGradient(15, 0, 55, 0);
     headlights.addColorStop(0, '#fff5be69');
     headlights.addColorStop(1, '#fff5be00');
@@ -498,6 +505,24 @@
     ctx.fillStyle = '#fff5c9';
     ctx.fillRect(12, -5, 2, 2);
     ctx.fillRect(12, 3, 2, 2);
+  }
+  let plowSprite;
+  function paintToyPlow(ctx, t, direction, blink) {
+    const [x, y] = roadPoint(t),
+      [nextX, nextY] = roadPoint(t + 0.005);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(
+      Math.atan2(nextY - y, nextX - x) + (direction < 0 ? Math.PI : 0),
+    );
+    if (plowSprite === undefined) {
+      plowSprite = createGlobeSprite(80, 28, (sprite) => {
+        sprite.translate(20, 14);
+        paintPlowBody(sprite);
+      });
+    }
+    if (plowSprite) ctx.drawImage(plowSprite, -20, -14, 80, 28);
+    else paintPlowBody(ctx);
     ctx.fillStyle = blink ? '#fff2b4' : '#d28727';
     ctx.beginPath();
     ctx.arc(1, 0, 3, 0, Math.PI * 2);
@@ -576,6 +601,19 @@
     ctx.fill();
     ctx.translate(x, y - air);
     ctx.rotate(lean * 0.25 + Math.sin(jumpTime * Math.PI * 2) * 0.24);
+    if (snowboarderSprite === undefined) {
+      snowboarderSprite = createGlobeSprite(40, 45, (sprite) => {
+        sprite.translate(20, 42);
+        paintSnowboarderBody(sprite);
+      });
+    }
+    if (snowboarderSprite) ctx.drawImage(snowboarderSprite, -20, -42, 40, 45);
+    else paintSnowboarderBody(ctx);
+    ctx.restore();
+  }
+
+  let snowboarderSprite;
+  function paintSnowboarderBody(ctx) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // One broad board, bent knees and a counterbalanced stance read clearly at globe scale.
@@ -636,7 +674,6 @@
     ctx.moveTo(5, -33);
     ctx.lineTo(9, -33);
     ctx.stroke();
-    ctx.restore();
   }
 
   const holidayButtons = document.createElement('div');
@@ -674,45 +711,85 @@
     dialog.className = 'snow-globe';
     dialog.setAttribute('aria-labelledby', 'snowGlobeTitle');
     dialog.innerHTML = `<section class="globe-exhibit">
-      <button class="globe-close" type="button" aria-label="Close the snow globe">×</button>
+      <button class="globe-close" type="button" aria-label="Close the snow globe" autofocus>×</button>
       <h2 id="snowGlobeTitle">Colorado Snow Globe</h2>
-      <button type="button" class="globe-object" aria-label="Shake the snow globe" aria-describedby="globeHint" autofocus>
-        <span class="globe-glass" aria-hidden="true"><canvas width="600" height="600"></canvas><canvas width="600" height="600"></canvas></span>
+      <button type="button" class="globe-object" aria-label="Shake the snow globe" aria-describedby="globeHint">
+        <span class="globe-glass" aria-hidden="true"><img class="globe-scenery" alt="" width="600" height="600" decoding="async" hidden><canvas width="1" height="1"></canvas></span>
         <span class="globe-pedestal"><span class="globe-plaque">Shake globe</span></span>
       </button>
       <p id="globeHint">Swipe the glass or press Shake globe</p>
     </section>`;
     document.body.append(dialog);
-    const [scenery, motion] = dialog.querySelectorAll('canvas');
-    const sceneryContext = scenery.getContext('2d'),
-      ctx = motion.getContext('2d');
+    const scenery = dialog.querySelector('.globe-scenery');
+    const motion = dialog.querySelector('canvas');
+    let ctx;
+    function primeGlobeScenery() {
+      if (!scenery.hasAttribute('src')) scenery.src = globeSceneryUrl.href;
+    }
+    scenery.addEventListener(
+      'load',
+      () => {
+        scenery.hidden = false;
+      },
+      { once: true },
+    );
+    scenery.addEventListener(
+      'error',
+      () => {
+        const canvas = createGlobeSprite(600, 600, paintMountainPass, 1);
+        if (canvas) scenery.replaceWith(canvas);
+      },
+      { once: true },
+    );
+    globeButton.addEventListener('pointerenter', primeGlobeScenery, {
+      once: true,
+    });
+    globeButton.addEventListener('focus', primeGlobeScenery, { once: true });
     const globeObject = dialog.querySelector('.globe-object');
     const radius = 285;
     const snowFloor = (x) =>
       300 + Math.sqrt(Math.max(0, radius ** 2 - (x - 300) ** 2));
-    const snowLayers = [
-      { count: 140, depth: 0.35, radius: 1.9, opacity: 0.55, suspended: 0.47 },
-      { count: 150, depth: 0.65, radius: 3, opacity: 0.76, suspended: 0.38 },
-      { count: 70, depth: 1, radius: 4.4, opacity: 0.9, suspended: 0.26 },
-    ].map((layer) => ({
-      ...layer,
-      flakes: Array.from({ length: layer.count }, () => {
-        const settled = Math.random() > layer.suspended,
-          bank = random(3, 32);
-        const x = settled ? random(113, 487) : random(96, 504);
-        const y = settled ? snowFloor(x) - bank : random(139, 482);
-        return {
-          x,
-          y,
-          bank,
-          radius: random(0.8, layer.radius),
-          phase: random(0, Math.PI * 2),
-          vx: 0,
-          vy: 0,
-          settled,
-        };
-      }),
-    }));
+    let snowLayers;
+    function createGlobeSnow() {
+      const layers = [
+        {
+          count: 140,
+          depth: 0.35,
+          radius: 1.9,
+          opacity: 0.55,
+          suspended: 0.47,
+        },
+        { count: 150, depth: 0.65, radius: 3, opacity: 0.76, suspended: 0.38 },
+        { count: 70, depth: 1, radius: 4.4, opacity: 0.9, suspended: 0.26 },
+      ].map((layer) => ({
+        ...layer,
+        settledPath: new Path2D(),
+        flakes: Array.from({ length: layer.count }, () => {
+          const settled = Math.random() > layer.suspended,
+            bank = random(3, 32);
+          const x = settled ? random(113, 487) : random(96, 504);
+          const y = settled ? snowFloor(x) - bank : random(139, 482);
+          const phase = random(0, Math.PI * 2);
+          return {
+            x,
+            y,
+            bank,
+            radius: random(0.8, layer.radius),
+            phaseSin: Math.sin(phase),
+            phaseCos: Math.cos(phase),
+            vx: 0,
+            vy: 0,
+            settled,
+          };
+        }),
+      }));
+      for (const layer of layers) {
+        for (const flake of layer.flakes) {
+          if (flake.settled) addSettledFlake(layer, flake);
+        }
+      }
+      return layers;
+    }
     let frame,
       wobble,
       drag,
@@ -721,8 +798,9 @@
       direction = 1,
       spin = 1;
     let run = { amplitude: 33, phase: 0, jump: 0.55 };
-    let sceneryPainted = false;
     function sizeGlobe() {
+      ctx ??= motion.getContext('2d');
+      if (!ctx) return;
       const side = motion.getBoundingClientRect().width;
       const resolution = Math.min(
         480,
@@ -730,25 +808,31 @@
       );
       if (motion.width === resolution) return;
       motion.width = motion.height = resolution;
-      ctx?.setTransform(resolution / 600, 0, 0, resolution / 600, 0, 0);
+      ctx.setTransform(resolution / 600, 0, 0, resolution / 600, 0, 0);
     }
     function stopGlobeAnimation() {
       cancelAnimationFrame(frame);
       wobble?.cancel();
     }
+    function addSettledFlake(layer, flake) {
+      const r = flake.radius * 0.75;
+      const path = layer.settledPath;
+      path.moveTo(flake.x + r, flake.y);
+      path.arc(flake.x, flake.y, r, 0, Math.PI * 2);
+    }
+
     function paintSnowLayer(layer) {
       ctx.fillStyle = '#f5fbff';
-      for (const settled of [false, true]) {
-        ctx.globalAlpha = layer.opacity * (settled ? 0.62 : 1);
-        ctx.beginPath();
-        for (const flake of layer.flakes) {
-          if (flake.settled !== settled) continue;
-          const r = flake.radius * (settled ? 0.75 : 1);
-          ctx.moveTo(flake.x + r, flake.y);
-          ctx.arc(flake.x, flake.y, r, 0, Math.PI * 2);
-        }
-        ctx.fill();
+      ctx.globalAlpha = layer.opacity;
+      ctx.beginPath();
+      for (const flake of layer.flakes) {
+        if (flake.settled) continue;
+        ctx.moveTo(flake.x + flake.radius, flake.y);
+        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
       }
+      ctx.fill();
+      ctx.globalAlpha = layer.opacity * 0.62;
+      ctx.fill(layer.settledPath);
       ctx.globalAlpha = 1;
     }
     function paintBubble(time) {
@@ -784,19 +868,21 @@
     }
     function updateSnow(time, step) {
       const whirl = spin * 1.65 * Math.exp(-time * 0.95);
+      const gustSin = Math.sin(time * 2.2);
+      const gustCos = Math.cos(time * 2.2);
       let airborne = false;
-      for (const { flakes, depth } of snowLayers) {
-        for (const flake of flakes) {
+      for (const layer of snowLayers) {
+        const gravity = 38 + layer.depth * 50;
+        for (const flake of layer.flakes) {
           if (flake.settled) continue;
           const dx = flake.x - 300,
             dy = flake.y - 315;
           flake.vx +=
             (whirl * dy * 0.48 +
-              Math.sin(time * 2.2 + flake.phase) * 17 -
+              (gustSin * flake.phaseCos + gustCos * flake.phaseSin) * 17 -
               flake.vx * 0.58) *
             step;
-          flake.vy +=
-            (38 + depth * 50 - whirl * dx * 0.6 - flake.vy * 0.36) * step;
+          flake.vy += (gravity - whirl * dx * 0.6 - flake.vy * 0.36) * step;
           flake.x += flake.vx * step;
           flake.y += flake.vy * step;
           const wallX = flake.x - 300,
@@ -817,6 +903,7 @@
             if (flake.y >= floor) {
               flake.y = floor;
               flake.settled = true;
+              addSettledFlake(layer, flake);
               continue;
             }
           }
@@ -827,12 +914,15 @@
     }
     function shakeGlobe(push = -spin, tilt = 0) {
       stopGlobeAnimation();
+      frame = requestAnimationFrame(() => startGlobeMotion(push, tilt));
+    }
+
+    function startGlobeMotion(push, tilt) {
+      if (!dialog.open || document.hidden) return;
       sizeGlobe();
-      if (!sceneryPainted && sceneryContext) {
-        paintMountainPass(sceneryContext);
-        sceneryPainted = true;
-      }
-      if (reduce.matches || !ctx) {
+      if (!ctx) return;
+      snowLayers ??= createGlobeSnow();
+      if (reduce.matches) {
         paintSnow(0, 0.78);
         return;
       }
@@ -855,7 +945,9 @@
         phase: random(-0.42, 0.42),
         jump: random(0.5, 0.58),
       };
-      for (const { flakes, depth } of snowLayers) {
+      for (const layer of snowLayers) {
+        const { flakes, depth } = layer;
+        layer.settledPath = new Path2D();
         for (const flake of flakes) {
           const upward = flake.settled ? 1 : 0.57;
           flake.vx = flake.vx * 0.18 - spin * random(18, 104) + random(-32, 32);
@@ -867,11 +959,19 @@
       const from = plow,
         to = from < 0.54 ? 0.74 : 0.34;
       direction = Math.sign(to - from);
+      const interval = 1000 / 60;
       let firstFrame,
         lastFrame,
+        nextPaint,
         airborne = true;
       function swirl(now) {
         firstFrame ??= now;
+        nextPaint ??= now;
+        if (now + 0.8 < nextPaint) {
+          frame = requestAnimationFrame(swirl);
+          return;
+        }
+        nextPaint = Math.max(nextPaint, now - interval) + interval;
         const time = (now - firstFrame) / 1000;
         const elapsed = (now - (lastFrame ?? now)) / 1000;
         lastFrame = now;
@@ -898,6 +998,7 @@
       globeOpen = true;
       root.setAttribute('data-globe-open', '');
       refresh();
+      primeGlobeScenery();
       shakeGlobe();
     });
     globeObject.addEventListener('click', (event) => {
@@ -953,7 +1054,8 @@
     document.addEventListener('visibilitychange', () => {
       if (!dialog.open) return;
       if (document.hidden) stopGlobeAnimation();
-      else paintSnow(0, 0.78);
+      else if (snowLayers) paintSnow(0, 0.78);
+      else shakeGlobe();
     });
   }
 

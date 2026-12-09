@@ -273,7 +273,7 @@
     0 0 32px #84cddc42,
     0 15px 28px #07141fcc;
 }
-.globe-glass canvas {
+.globe-glass :is(canvas, img) {
   position: absolute;
   inset: 0;
   width: 100%;
