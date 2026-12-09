@@ -48,3 +48,33 @@ test('name tags and leaders expire and return when a plow receives focus', async
   await page.getByRole('button', {name: 'Play replay', exact: true}).focus();
   await expect(page.locator('.plow-name-tag[data-placed="true"]')).toHaveCount(0);
 });
+
+test('pilot shows timestamped CDOT positions and distinguishes stale, unavailable and zero', async ({page, dashboard}) => {
+  let snapshot = {status: 'FRESH', completedAt: OBSERVED_AT as string | null, staleCorridors: [] as string[], reports: [{
+    id: '0123456789abcdef0123456789abcdef', route: 'I70', direction: 'WESTBOUND', longitude: -105.72,
+    latitude: 39.72, speed: 32, bearing: 270, observedAt: OBSERVED_AT,
+  }]};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: snapshot}));
+  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch/?live=1`);
+  await expect(page.getByText('CDOT reports current', {exact: true}).first()).toBeVisible();
+  await expect(page.locator('#total')).toHaveText('1');
+  await expect(page.getByRole('button', {name: 'Pause replay', exact: true})).toBeHidden();
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await page.getByRole('button', {name: 'Report 1 · Locate on map', exact: true}).click();
+  await expect(page.locator('#selection')).toContainText(/Westbound.*32 mph.*Oct 14/s);
+
+  snapshot = {...snapshot, status: 'STALE'};
+  await page.locator('#refreshButton').click();
+  await expect(page.locator('#source-state')).toHaveText('CDOT reports stale');
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  snapshot = {...snapshot, status: 'UNAVAILABLE', completedAt: null, reports: []};
+  await page.locator('#refreshButton').click();
+  await expect(page.locator('#source-state')).toHaveText('CDOT reports unavailable');
+  await expect(page.locator('.plow-marker')).toHaveCount(0);
+
+  snapshot = {...snapshot, status: 'FRESH', completedAt: OBSERVED_AT};
+  await page.getByRole('button', {name: 'Both Corridors', exact: true}).click();
+  await page.locator('#refreshButton').click();
+  await expect(page.locator('#total')).toHaveText('0');
+});

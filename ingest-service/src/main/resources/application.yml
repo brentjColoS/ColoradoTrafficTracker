@@ -43,6 +43,12 @@ traffic:
         enabled: ${CDOT_VSL_ENABLED:false}
         refreshSeconds: ${CDOT_VSL_REFRESH_SECONDS:21600}
         history-enabled: ${CDOT_VSL_HISTORY_ENABLED:false}
+    cdot-snowplows:
+        enabled: ${CDOT_SNOWPLOWS_ENABLED:false}
+        poll-seconds: ${CDOT_SNOWPLOWS_POLL_SECONDS:0}
+        page-size: ${CDOT_SNOWPLOWS_PAGE_SIZE:2500}
+        max-pages: ${CDOT_SNOWPLOWS_MAX_PAGES:3}
+        daily-request-budget: ${CDOT_SNOWPLOWS_DAILY_REQUEST_BUDGET:0}
     http-client:
         connectTimeoutSeconds: ${TRAFFIC_HTTP_CONNECT_TIMEOUT_SECONDS:3}
         responseTimeoutSeconds: ${TRAFFIC_HTTP_RESPONSE_TIMEOUT_SECONDS:10}

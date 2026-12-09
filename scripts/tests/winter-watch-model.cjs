@@ -130,10 +130,10 @@ function createWinterWatchModel() {
     };
   }
 
-  function view(reports, { corridor = "both", direction = "all", scenario = "fresh" } = {}) {
+  function view(reports, { corridor = "both", direction = "all", scenario = "fresh", retainStale = false } = {}) {
     const fresh = scenario === "fresh", known = fresh || scenario === "empty";
     const codes = corridor === "both" ? Object.keys(routes) : [corridor];
-    const items = fresh ? reports.filter(report => codes.includes(report.route)) : [];
+    const items = fresh || (scenario === "stale" && retainStale) ? reports.filter(report => codes.includes(report.route)) : [];
     const byRoute = codes.map(code => {
       const list = items.filter(report => report.route === code);
       const directions = [...routes[code].directions];

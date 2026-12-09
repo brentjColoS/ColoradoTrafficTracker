@@ -6,6 +6,7 @@ const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createWinterWatchModel } = require("./winter-watch-model.cjs");
+const { createWinterWatchLiveClient } = require("./winter-watch-live-client.cjs");
 
 const root = path.resolve(__dirname, "../..");
 const staticRoot = "api-service/src/main/resources/static/dashboard/";
@@ -187,6 +188,8 @@ body[data-focus="I70"] .chart-placement .chart-lane[data-corridor="I70"] { borde
 .demo-controls label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .demo-controls select { background: var(--panel); border: 1px solid var(--line-strong); padding: 6px; color: var(--ink); border-radius: 8px; }
 .demo-controls .refresh-button { font-size: var(--read-small); }
+body[data-live-watch] :is(.demo-controls, .chart-placement, .map-controls, .corridor-map-key .corridor-map-flow-swatch) { display: none; }
+body[data-live-watch] .corridor-map-key > span:has(.corridor-map-flow-swatch) { display: none; }
 @media (max-width: 64rem) {
   .watch { grid-template-columns: minmax(275px, 300px) minmax(0, 1fr); }
   .sightings { grid-template-columns: 155px repeat(3, minmax(0, 1fr)); }
@@ -254,7 +257,7 @@ __DASHBOARD_HEADER__
      https://www.svgrepo.com/svg/490222/snow-plow-truck -->
 <svg class="icon-sprite" aria-hidden="true"><symbol id="snowplow" viewBox="0 0 50 50"><path fill="currentColor" d="M23.8125 5C22.863281 5 22.058594 5.664063 21.875 6.59375L21.375 9L14.46875 9C11.996094 9 9.882813 10.835938 9.53125 13.28125L8.125 23.09375C6.34375 23.496094 5 25.097656 5 27L5 30L10 30L10 28C10 27.449219 10.449219 27 11 27L15 27C15.550781 27 16 27.449219 16 28L16 30L34 30L34 28C34 27.449219 34.449219 27 35 27L39 27C39.550781 27 40 27.449219 40 28L40 30L45 30L45 27C45 25.097656 43.65625 23.496094 41.875 23.09375L40.46875 13.28125C40.117188 10.832031 38.003906 9 35.53125 9L28.625 9L28.15625 6.59375C27.96875 5.664063 27.136719 5 26.1875 5 Z M 14.46875 11L35.53125 11C37.011719 11 38.289063 12.09375 38.5 13.5625L39.40625 20L10.59375 20L11.5 13.5625C11.710938 12.09375 12.984375 11 14.46875 11 Z M 7 14C5.898438 14 5 14.898438 5 16L5 20C5 20.773438 5.449219 21.449219 6.09375 21.78125C6.167969 21.742188 6.238281 21.695313 6.3125 21.65625L7.40625 14 Z M 42.59375 14L43.6875 21.65625C43.761719 21.695313 43.832031 21.742188 43.90625 21.78125C44.550781 21.449219 45 20.773438 45 20L45 16C45 14.898438 44.101563 14 43 14 Z M 2 32C1.710938 32 1.441406 32.125 1.25 32.34375C1.058594 32.5625 0.957031 32.871094 1 33.15625C1.953125 39.769531 0.0820313 43.574219 0.0625 43.625C-0.0585938 43.933594 0 44.289063 0.1875 44.5625C0.375 44.835938 0.667969 45 1 45L49 45C49.328125 45 49.625 44.835938 49.8125 44.5625C50 44.289063 50.054688 43.933594 49.9375 43.625C49.917969 43.578125 48.085938 39.746094 49 33.125C49.039063 32.839844 48.941406 32.5625 48.75 32.34375C48.558594 32.125 48.289063 32 48 32Z"/></symbol></svg>
 <script id="winter-watch-geometry" type="application/json">__ROUTE_GEOMETRY__</script>
-<script type="module">const createModel = (${createWinterWatchModel.toString()}); const app = (${browserApp.toString()}); const module=await import("${assetHref}${renderer}maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null,createModel());</script>
+<script type="module">const createModel = (${createWinterWatchModel.toString()}); const createLiveClient = (${createWinterWatchLiveClient.toString()}); const app = (${browserApp.toString()}); const module=await import("${assetHref}${renderer}maplibre-gl.mjs").catch(()=>null); app(module?(module.default||module):null,createModel(),createLiveClient);</script>
 </body></html>`;
 
 function dashboardFragment(source, pattern, label) {
@@ -316,7 +319,7 @@ function createSidecarPage() {
   return createPage({ dashboardHref: "../", assetHref: "../" });
 }
 
-async function browserApp(renderer, model) {
+async function browserApp(renderer, model, createLiveClient) {
   const $ = id => document.getElementById(id);
   const initialReports = [
     {id:"demo-1",route:"I25",fraction:.20,direction:"SB",speed:32,name:"Fresh Plowder"},
@@ -331,10 +334,15 @@ async function browserApp(renderer, model) {
   const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const reportInterval = 5200, manualTravelTime = 1300;
-  let reports = initialReports;
-  let corridor = "both", direction = "all", layer = "both", scenario = "fresh", step = 0, selected = null;
+  const live = location.pathname.startsWith("/dashboard-experimental/") && new URLSearchParams(location.search).get("live") === "1";
+  const liveClient = live ? createLiveClient(window.fetch.bind(window)) : null;
+  const observationTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"});
+  let liveSnapshot = null, liveTimer = 0, liveBusy = false;
+  let reports = live ? [] : initialReports;
+  let corridor = "both", direction = "all", layer = live ? "plows" : "both", scenario = live ? "unavailable" : "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
-  let replayEnabled = !reduceMotion.matches, replayFinished = false, reportTimer = 0, replayRate = 16;
+  let replayEnabled = !live && !reduceMotion.matches, replayFinished = false, reportTimer = 0, replayRate = 16;
+  if (live) document.body.dataset.liveWatch = "";
   let transition = null, animationFrame = 0, resumeOnVisible = false;
   const routes = JSON.parse($("winter-watch-geometry").textContent);
   const measuredRoutes = {}, markers = new Map();
@@ -356,7 +364,11 @@ async function browserApp(renderer, model) {
   }
   document.querySelectorAll("[data-winter-symbol]").forEach(el=>el.appendChild(window.IncidentTypes.svg(document,"Snow")));
   const routeName = code => model.routes[code].name;
-  const currentView = () => model.view(reports, { corridor, direction, scenario });
+  function liveScenario() {
+    const stale = liveSnapshot?.staleCorridors ?? [];
+    return scenario === "fresh" && (corridor === "both" ? stale.length > 0 : stale.includes(corridor)) ? "stale" : scenario;
+  }
+  const currentView = () => model.view(reports, { corridor, direction, scenario: live ? liveScenario() : scenario, retainStale: live });
   const activeRoutes = () => currentView().codes;
   const visible = () => currentView().shown;
   const displaySpeed = value => value == null ? "Speed unknown" : value + " mph";
@@ -366,7 +378,7 @@ async function browserApp(renderer, model) {
     return '<span class="plow-report-name">' + name + '</span>';
   }
   const value = number => number == null ? "–" : number;
-  const observationLabel = () => "Demo report " + (step + 1);
+  const observationLabel = report => live ? observationTime.format(new Date(report.observedAt)) : "Demo report " + (step + 1);
   const stat = (name, count) => '<div><strong>'+value(count)+'</strong><span>'+name+'</span></div>';
   const bar = (count, total) => '<div class="bar" aria-hidden="true"><i style="width:'+(total?100*count/total:0)+'%"></i></div>';
   const directionBadge = dir => '<span class="incident-direction" data-direction="'+(dir==="Unknown"?"U":dir[0])+'" title="'+model.directionNames[dir]+'">'+(dir==="Unknown"?"?":'<svg aria-hidden="true"><use href="#icon-arrow"/></svg>'+dir)+'</span>';
@@ -374,17 +386,18 @@ async function browserApp(renderer, model) {
   function renderOverview(view) {
     $("total").textContent=value(view.totals.count);
     $("total-label").textContent=view.known?"Across both tracked corridors":"No current count";
-    $("corridor-stats").innerHTML=view.byRoute.map(route=>'<div class="corridor-stat"><div class="stat-head"><span><img class="shield" src="/interstate-'+route.code.slice(1)+'.svg" alt=""> '+route.name+'</span><strong>'+value(route.count)+'</strong></div>'+route.directions.map(d=>'<div class="direction"><span>'+(d.direction==="Unknown"?"Unk.":d.direction)+'</span><b>'+value(d.count)+'</b>'+bar(d.count,route.count)+'</div>').join("")+'</div>').join("");
+    const assetPrefix = /\/winter-watch\/(?:index\.html)?$/.test(location.pathname) ? "../" : "./";
+    $("corridor-stats").innerHTML=view.byRoute.map(route=>'<div class="corridor-stat"><div class="stat-head"><span><img class="shield" src="'+assetPrefix+'interstate-'+route.code.slice(1)+'.svg" alt=""> '+route.name+'</span><strong>'+value(route.count)+'</strong></div>'+route.directions.map(d=>'<div class="direction"><span>'+(d.direction==="Unknown"?"Unk.":d.direction)+'</span><b>'+value(d.count)+'</b>'+bar(d.count,route.count)+'</div>').join("")+'</div>').join("");
     $("motion-stats").innerHTML=stat("Moving",view.totals.moving)+stat("Stationary",view.totals.stationary)+stat("Unknown speed",view.totals.unknownSpeed);
     // Show reports from both corridors before adding a third sample.
     const sample = view.byRoute.map(route=>view.items.find(p=>p.route===route.code)).filter(Boolean);
     const sightings = [...sample,...view.items.filter(p=>!sample.includes(p))].slice(0,3);
-    $("sightings").innerHTML='<h2>Recent sightings<br><span class="eyebrow">Illustrative sample</span></h2>'+sightings.map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'" aria-pressed="'+(p.id===selected)+'">'+icon+'<span><strong>'+reportTitle(p, routeName(p.route)+' '+p.direction)+'</strong><small>'+displaySpeed(p.speed)+' · Demo</small></span></button>').join("")+(sightings.length?"":'<div class="sighting">No recent usable fixture reports</div>');
+    $("sightings").innerHTML='<h2>Recent sightings'+(live?'':'<br><span class="eyebrow">Illustrative sample</span>')+'</h2>'+sightings.map(p=>'<button class="sighting" data-id="'+p.id+'" data-selected="'+(p.id===selected)+'" aria-pressed="'+(p.id===selected)+'">'+icon+'<span><strong>'+reportTitle(p, routeName(p.route)+' '+p.direction)+'</strong><small>'+displaySpeed(p.speed)+' · '+(live?observationLabel(p):'Demo')+'</small></span></button>').join("")+(sightings.length?"":'<div class="sighting">No recent usable reports</div>');
   }
   function renderFocused(view) {
     const focus=view.focus, titles=model.directionNames;
     $(focus.code.toLowerCase()+"-winter-metrics").innerHTML=
-      metric("Reported snowplows",focus.count,"snowplow","Tracked extent · Demo")+
+      metric("Reported snowplows",focus.count,"snowplow",live ? "Tracked extent · CDOT" : "Tracked extent · Demo")+
       metric("Mean reported plow speed",focus.meanSpeed,"icon-speed",view.known?focus.speedCount+" known speeds · includes stops":"No usable speeds","mph")+
       metric("Moving",focus.moving,"icon-arrow","Reported speed > 0")+
       metric("Stationary",focus.stationary,"icon-clock","Speed unknown: "+value(focus.unknownSpeed));
@@ -392,9 +405,24 @@ async function browserApp(renderer, model) {
       '<button type="button" class="direction-card" data-direction-filter="'+d.direction+'" aria-pressed="'+(view.filter===d.direction)+'"><div class="stat-head"><span>'+directionBadge(d.direction)+d.name+'</span><strong>'+value(d.count)+'</strong></div>'+bar(d.count,focus.count)+'<div class="details"><span><strong>'+value(d.moving)+'</strong> moving · <strong>'+value(d.stationary)+'</strong> stopped</span><span><strong>'+value(d.meanSpeed)+'</strong>'+(d.meanSpeed==null?'':' mph')+' mean</span></div><div class="details"><span>'+value(d.unknownSpeed)+' unknown speed</span></div></button>').join("")+'</div><p>Choose a direction to filter the map and report list. The summary above stays corridor-wide.</p>';
     $("roster-title").textContent=focus.name+" · Current reported plows";
     $("roster-count").textContent=view.known?view.shown.length+" of "+focus.count+" reports · "+(view.filter==="all"?"All directions":titles[view.filter]):"Current reports unavailable";
-    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><span>'+reportTitle(p, 'Report '+(reports.indexOf(p)+1))+' · Locate on map</span></button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel()+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports; expired positions are not shown.")+'</td></tr>';
+    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><span>'+reportTitle(p, 'Report '+(reports.indexOf(p)+1))+' · Locate on map</span></button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel(p)+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports.")+'</td></tr>';
+  }
+  function renderLiveState() {
+    const state = liveScenario();
+    const label = {fresh: "CDOT reports current", stale: "CDOT reports stale", unavailable: "CDOT reports unavailable"}[state];
+    const last = liveSnapshot?.completedAt;
+    $("source-state").textContent = label;
+    $("source-dot").classList.toggle("degraded", state !== "fresh");
+    $("age").textContent = last ? observationTime.format(new Date(last)) : "Awaiting a complete snapshot";
+    $("statusText").textContent = "Winter Watch · " + label;
+    $("refreshButton").disabled = liveBusy;
+    $("refreshButton").title = "Refresh the latest stored CDOT snapshot";
+    $("map-note-title").textContent = mapFailed ? "Map unavailable" : label;
+    $("map-note-detail").textContent = mapFailed ? "Use the report list for observations." : state === "fresh"
+      ? "Positions from CDOT via COtrip" : "Check again after the next CDOT refresh.";
   }
   function renderReplayState() {
+    if (live) return renderLiveState();
     const fresh = scenario === "fresh";
     const replayState = mapFailed ? "Map unavailable" : !mapReady ? "Loading replay" :
       replayFinished ? "Replay complete" : replayEnabled ? "Replay running" : "Replay paused";
@@ -429,19 +457,20 @@ async function browserApp(renderer, model) {
     $("winter-roster").hidden=!focus;
     ["total-box","overview-stats","motion-stats","sightings"].forEach(id=>$(id).hidden=!!focus);
     $("watch-title").textContent=focus?focus.name+" Winter Watch":"Winter Watch";
-    $("watch-subtitle").textContent=focus?focus.subtitle+" · Synthetic observations":"Reported plows on tracked corridors · Synthetic observations";
+    $("watch-subtitle").textContent=(focus?focus.subtitle:"Reported plows on tracked corridors")+(live ? " · CDOT via COtrip" : " · Synthetic observations");
     if(!items.some(p=>p.id===selected))selected=null;
     if(focus)renderFocused(view);else renderOverview(view);
     renderReplayState();
     $("map-title").textContent=(corridor==="both"?"I-25 & I-70":routeName(corridor))+" · Winter operations";
-    $("map-subtitle").textContent=focus?(view.filter==="all"?"All directions":model.directionNames[view.filter])+" · "+(known?items.length+" fixture reports":"Reports unavailable")+" · Illustrative traffic":"Actual tracked route geometry · Illustrative traffic and snowplows";
+    $("map-subtitle").textContent=live ? (focus ? (view.filter==="all"?"All directions":model.directionNames[view.filter])+" · " : "") + (known ? items.length+" reported plows" : "Current count unavailable")
+      : focus?(view.filter==="all"?"All directions":model.directionNames[view.filter])+" · "+(known?items.length+" fixture reports":"Reports unavailable")+" · Illustrative traffic":"Actual tracked route geometry · Illustrative traffic and snowplows";
     const picked=items.find(p=>p.id===selected);
     const selection = $("selection");
     selection.dataset.selected = String(Boolean(picked));
     if (picked) {
       const route = routeName(picked.route) + " · " + model.directionNames[picked.direction];
-      const details = [picked.name && route, displaySpeed(picked.speed), picked.speed != null && model.motion(picked)];
-      selection.innerHTML = '<div class="eyebrow">Selected report · Fixture only</div><strong>' + reportTitle(picked, route) +
+      const details = [picked.name && route, displaySpeed(picked.speed), picked.speed != null && model.motion(picked), live && observationLabel(picked)];
+      selection.innerHTML = '<div class="eyebrow">Selected report'+(live?'':' · Fixture only')+'</div><strong>' + reportTitle(picked, route) +
         '</strong><div class="details">' + details.filter(Boolean).join(" · ") + '</div>';
     } else {
       selection.innerHTML='<div class="eyebrow">Selected report</div><strong>'+(known?(items.length?"Select a plow":"No reported plows"):"Current reports unavailable")+'</strong><div class="details">'+(known?(items.length?"Choose an icon on the map or a report below.":"No reports in this view."):"No expired or invented positions are shown.")+'</div>';
@@ -486,12 +515,19 @@ async function browserApp(renderer, model) {
   }
   function placeMarker(marker, report, progress, now) {
     const route = measuredRoutes[report.route];
-    const distance = displayedDistance(report, progress);
     const previous = markerPoses.get(marker);
-    if (previous?.distance !== distance) marker.setLngLat(mapData.pointAtRouteDistance(route, distance));
+    const distance = live ? null : displayedDistance(report, progress);
+    let position;
+    if (live) {
+      const from = transition?.from.get(report.id);
+      position = from ? [model.interpolateDistance(from.lng, report.longitude, progress),
+        model.interpolateDistance(from.lat, report.latitude, progress)] : [report.longitude, report.latitude];
+      if (previous?.position?.[0] !== position[0] || previous?.position?.[1] !== position[1]) marker.setLngLat(position);
+    } else if (previous?.distance !== distance) marker.setLngLat(mapData.pointAtRouteDistance(route, distance));
     const element = marker.getElement();
-    const moving = report.speed > 0 || Math.abs(distance - report.distance) > .0001;
-    const target = moving ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
+    const target = live ? (report.speed > 0 ? report.bearing : null)
+      : (report.speed > 0 || Math.abs(distance - report.distance) > .0001)
+        ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
     const bearing = reduceMotion.matches ? target : model.smoothBearing(previous?.bearing, target, now - (previous?.time ?? now));
     const screenHeading = bearing == null ? null : bearing - map.getBearing();
     const hasHeading = String(screenHeading != null);
@@ -499,7 +535,7 @@ async function browserApp(renderer, model) {
     if (screenHeading != null && previous?.screenHeading !== screenHeading) {
       element.style.setProperty("--heading", screenHeading + "deg");
     }
-    markerPoses.set(marker, { distance, bearing, screenHeading, time: now });
+    markerPoses.set(marker, { distance, position, bearing, screenHeading, time: now });
   }
   function createNameTag(report, markerElement) {
     const element = document.createElement("div");
@@ -646,7 +682,7 @@ async function browserApp(renderer, model) {
         placeMarker(marker, report, progress, now);
       }
       const name = report.name ? report.name + ", " : "";
-      marker.getElement().setAttribute("aria-label", name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) + " simulated plow");
+      marker.getElement().setAttribute("aria-label", name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) + (live ? " reported plow" : " simulated plow"));
       markSelected(marker, report.id);
     }
     nameMapLayout = undefined;
@@ -736,6 +772,45 @@ async function browserApp(renderer, model) {
     step = 0;
     replayFinished = false;
   }
+  async function refreshLive() {
+    if (liveBusy || document.hidden) return;
+    clearTimeout(liveTimer);
+    liveBusy = true;
+    renderLiveState();
+    try {
+      const snapshot = await liveClient.read();
+      if (document.hidden) return;
+      freezeAnimation();
+      const previous = new Map(reports.map(report => [report.id, report]));
+      const from = new Map();
+      if (mapReady && !reduceMotion.matches) for (const report of snapshot.reports) {
+        const old = previous.get(report.id);
+        const marker = markers.get(report.id);
+        if (old?.route === report.route && marker && Date.parse(report.observedAt) > Date.parse(old.observedAt)) {
+          const start = marker.getLngLat();
+          const miles = Math.hypot((start.lng-report.longitude)*Math.cos(report.latitude*Math.PI/180), start.lat-report.latitude)*69;
+          if (miles <= .15 && miles > 0) from.set(report.id, start);
+        }
+      }
+      transition = from.size ? {from, duration: 900, elapsed: 0, startedAt: null} : null;
+      liveSnapshot = snapshot;
+      reports = snapshot.reports;
+      scenario = snapshot.status.toLowerCase();
+    } catch {
+      freezeAnimation();
+      transition = null;
+      reports = [];
+      scenario = liveSnapshot?.completedAt ? "stale" : "unavailable";
+    } finally {
+      liveBusy = false;
+      if (!document.hidden) {
+        render();
+        syncMarkers();
+        resumeAnimation();
+        liveTimer = setTimeout(refreshLive, 30_000);
+      }
+    }
+  }
   $("scenario").addEventListener("change", event => {
     scenario = event.target.value;
     direction = "all";
@@ -763,7 +838,7 @@ async function browserApp(renderer, model) {
     scheduleReplay(replayEnabled && !transition ? 1200 : reportInterval);
   });
   for (const id of ["advance", "refreshButton"]) {
-    $(id).addEventListener("click", () => advanceObservation(manualTravelTime));
+    $(id).addEventListener("click", () => live ? refreshLive() : advanceObservation(manualTravelTime));
   }
   document.querySelectorAll("[data-replay-rate]").forEach(button => {
     button.addEventListener("click", () => {
@@ -775,11 +850,13 @@ async function browserApp(renderer, model) {
     if (document.hidden) {
       resumeOnVisible = animationFrame !== 0;
       freezeAnimation();
+      clearTimeout(liveTimer);
     } else if (resumeOnVisible) {
       resumeOnVisible = false;
       resumeAnimation();
     }
     scheduleReplay();
+    if (live && !document.hidden) refreshLive();
   });
   reduceMotion.addEventListener("change", () => {
     if (reduceMotion.matches) {
@@ -792,6 +869,7 @@ async function browserApp(renderer, model) {
     scheduleReplay();
   });
   render();
+  if (live) refreshLive();
   try {
     for(const code of ["I25","I70"]){
       measuredRoutes[code]=mapData.measuredRoute(mapData.lineCoordinates(routes[code]));
@@ -803,7 +881,7 @@ async function browserApp(renderer, model) {
     map.once("load", () => {
       mapReady = true;
       namesUntil = performance.now() + 30000;
-      resetReports();
+      if (!live) resetReports();
       applyTheme(document.documentElement.dataset.theme);
       renderReplayState();
       applyMap(true);

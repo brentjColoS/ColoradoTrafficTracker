@@ -5,6 +5,9 @@ dashboard:
         enabled: ${DASHBOARD_STARTUP_PREPARATION_ENABLED:false}
     public-data-enabled: ${DASHBOARD_PUBLIC_DATA_ENABLED:false}
     replay-enabled: ${DASHBOARD_REPLAY_ENABLED:false}
+    winter-watch-live:
+        enabled: ${DASHBOARD_WINTER_WATCH_LIVE_ENABLED:false}
+        max-age-seconds: ${DASHBOARD_WINTER_WATCH_MAX_AGE_SECONDS:0}
     provider-status-stale-after-minutes: ${DASHBOARD_PROVIDER_STATUS_STALE_AFTER_MINUTES:20}
     map:
         tracestrack-api-key: ${DASHBOARD_TRACESTRACK_API_KEY:}

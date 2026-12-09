@@ -43,8 +43,8 @@ The build runs this script from the selected Git archive using the repository's
 Node version on the build machine. It writes the synthetic fixture into the
 experimental image at `/dashboard/winter-watch/index.html`. Spring forwards the
 directory URL when this asset is packaged, so the existing proxy exposes
-`/dashboard-experimental/winter-watch/`. The page uses the shared static assets
-and makes no traffic API requests. Activation verifies the fixture route and
+`/dashboard-experimental/winter-watch/`. The fixture uses the shared static assets. The opt-in [Winter Watch live pilot](winter-watch-pilot.md)
+reads the current snapshot through the existing API proxy. Activation verifies the fixture route and
 uses the existing image rollback on failure. Previous revisions retain their
 original image names, and activation only needs the built image.
 

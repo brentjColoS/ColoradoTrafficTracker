@@ -178,7 +178,9 @@ test('API page describes verified public routes and deployment-controlled access
   assert.doesNotMatch(informationPages.api, /300\/min|300 reads/);
   const root=path.join(testDirectory,'../../api-service/src/main/java/com/example/api_service');
   const controllers=require('node:fs').readdirSync(root).filter(file=>file.endsWith('Controller.java'));
-  const count=controllers.filter(file=>!['IncidentModelParityController.java','DashboardPageController.java'].includes(file))
+  // The opt-in Winter Watch sidecar endpoint is documented in the pilot runbook.
+  const excluded = ['IncidentModelParityController.java', 'DashboardPageController.java', 'WinterWatchSnapshotController.java'];
+  const count=controllers.filter(file=>!excluded.includes(file))
     .reduce((total,file)=>total+new Set((readFileSync(path.join(root,file),'utf8').match(/@GetMapping(?:\([^)]*\))?/g)||[])
       .map(mapping=>mapping.match(/@GetMapping\((?:value\s*=\s*)?"([^"]+)"/)?.[1]||mapping)).size,0);
   const advertised = Number(informationPages.api.match(/<dt>(\d+)<\/dt><dd>public GET routes/)[1]);
