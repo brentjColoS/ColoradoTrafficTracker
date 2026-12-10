@@ -98,10 +98,14 @@ test('overlay snow keeps falling while heavier effects yield to map movement', a
   const flurry = snow.locator('.holiday-snow-flurry');
   const root = page.locator('html');
   const expand = page.locator('#zoneMapExpand');
-  await expect(map.locator('.maplibregl-canvas')).toBeVisible();
+  const bitmap = map.locator('canvas.maplibregl-canvas');
+  const mapLayer = map.locator('.maplibregl-canvas-container');
+  const bitmapWidth = () => bitmap.evaluate((canvas: HTMLCanvasElement) => canvas.width);
+  await expect(bitmap).toBeVisible();
   await expect(snow).toHaveAttribute('data-snow-active', '');
 
   for (const pressed of ['true', 'false']) {
+    const before = await bitmapWidth();
     await expand.click();
     await expect(expand).toHaveAttribute('aria-pressed', pressed);
     const panel = page.locator('#corridorMapPanel.zone-layout-moving');
@@ -118,10 +122,16 @@ test('overlay snow keeps falling while heavier effects yield to map movement', a
       await expect(flurry).toHaveCSS('animation-play-state', 'paused');
       await expect(flurry).toBeHidden();
       await expect(drift).not.toHaveCSS('transform', firstTransform);
+      expect(await bitmapWidth()).toBe(before);
+      await expect(mapLayer).not.toHaveCSS('transform', 'none');
+      await expect(map).toHaveAttribute('inert', '');
     } finally {
       await panel.evaluate((node) => node.getAnimations().forEach(animation => animation.finish()));
     }
     await expect(comparison).not.toHaveAttribute('data-map-layout-moving');
+    await expect.poll(bitmapWidth).not.toBe(before);
+    await expect(mapLayer).toHaveCSS('transform', 'none');
+    await expect(map).not.toHaveAttribute('inert');
     await expect(snow).not.toHaveAttribute('data-snow-drift-only');
     await expect(drift).toHaveCSS('animation-play-state', 'running');
   }

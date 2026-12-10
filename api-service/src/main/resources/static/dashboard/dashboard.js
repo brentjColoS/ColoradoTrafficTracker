@@ -759,7 +759,10 @@ function animateI70MapWrap(before, ghost, expanding) {
       if(node===map.node)clearMapControlMotion();
       node.classList.remove("zone-layout-moving");
       zoneLayoutAnimations = zoneLayoutAnimations.filter(item=>item!==motion);
-      if (!zoneLayoutAnimations.length) clearMapLayoutGhost();
+      if (!zoneLayoutAnimations.length) {
+        clearMapLayoutGhost();
+        window.CorridorMapPanel?.resize();
+      }
       syncMapLayoutMotion();
     };
     return animation;
@@ -1110,9 +1113,12 @@ function resizeZoneMap() {
     const outgoingBounds = wrapping ? outgoing.getBoundingClientRect() : null;
     stopZoneLayoutMotion();
     const ghost = wrapping ? createMapLayoutGhost(outgoing,outgoingBounds) : null;
+    // Keep the existing map bitmap through the handoff; resize WebGL once the panel lands.
+    if (ghost) window.CorridorMapPanel?.beginResize();
     state.mapExpanded = !state.mapExpanded;
     updateZoneMapLayout(); updateExpandedZoneMapSize(); drawAllCharts();
-    window.CorridorMapPanel?.resize();
+    if (ghost) window.CorridorMapPanel?.beginResize();
+    else window.CorridorMapPanel?.resize();
     window.scrollTo({top:scrollBefore,behavior:"instant"});
     // Reparenting a focused control can move the page before its scroll event runs.
     const scrollShift = scrollBefore-window.scrollY;
