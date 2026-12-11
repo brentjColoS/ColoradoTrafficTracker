@@ -20,7 +20,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   const snowSurface = page.locator('.snow-preview-viewport[data-snow-active]');
   const headerControls = page.locator('.holiday-buttons');
 
-  await page.goto(`${dashboard.url}/dashboard/?holidays=1`);
+  await page.goto(`${dashboard.url}/dashboard/?snow=1`);
   await expect(tree).toHaveCount(0);
   await expect(openGlobe).toHaveCount(0);
 
@@ -145,11 +145,33 @@ test('overlay snow keeps falling while heavier effects yield to map movement', a
   await expect(drift).toHaveCSS('animation-play-state', 'running');
 });
 
-test('holiday mode follows the shared motion setting at phone width', async ({page, dashboard}) => {
+test('a snow-off link keeps the other holiday effects and does not change the saved setting', async ({page, dashboard}) => {
+  const experimental = `${dashboard.url}/dashboard-experimental/`;
+  const tree = page.getByRole('button', {name: 'Holiday mode'});
+  const snow = page.locator('.snow-preview-viewport');
+  await page.goto(`${experimental}?snow=0&corridor=I70`);
+  await expect(tree).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', {name: 'Open the snow globe'})).toBeVisible();
+  await expect(page.locator('.ice-toolbar[data-ice-ready]')).toBeVisible();
+  await expect(page.locator('.postcard-decoration').first()).toBeVisible();
+  await expect(snow).toHaveCount(0);
+  await page.reload();
+  await expect(tree).toHaveAttribute('aria-pressed', 'true');
+  await expect(snow).toHaveCount(0);
+
+  await page.goto(`${experimental}?snow=1&corridor=I70`);
+  await expect(snow).toBeVisible();
+  await tree.click();
+  await page.reload();
+  await expect(tree).toHaveAttribute('aria-pressed', 'false');
+  await expect(snow).toHaveCount(0);
+});
+
+test('an explicit snow-on link still follows the shared motion setting at phone width', async ({page, dashboard}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.emulateMedia({reducedMotion: 'reduce'});
   const holidayRequests = watchHolidayRequests(page);
-  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  await page.goto(`${dashboard.url}/dashboard-experimental/?snow=1`);
   const tree = page.getByRole('button', {name: 'Holiday mode'});
   await expect(tree).toBeInViewport();
   await expect(tree).toHaveCSS('transition-property', 'none');

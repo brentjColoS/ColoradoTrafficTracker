@@ -170,6 +170,11 @@ header lights, postcard trim, snow, and ice effects. The browser remembers the
 visitor's choice and follows the existing motion setting. The effects render
 entirely in the browser.
 
+On the experimental dashboard, `?snow=0` skips falling flakes for that URL
+without changing the other holiday effects or saving a preference. Use
+`?snow=1` or omit the parameter to allow snow when holiday mode and the
+shared motion setting permit it.
+
 During map movement, the lighter foreground snowfall continues while the
 heavier flurry, ice buildup, and light twinkles yield. The holiday release
 does not change traffic collection or the dashboard's API request policy.

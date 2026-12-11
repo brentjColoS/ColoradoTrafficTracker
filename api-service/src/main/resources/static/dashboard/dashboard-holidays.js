@@ -12,6 +12,7 @@
   if (!themeButton) return;
 
   const holidayPreference = 'ctt-holiday-mode';
+  const snowfallAllowed = new URLSearchParams(location.search).get('snow') !== '0';
   let holidayEnabled = false;
   let holidayStartsOn = true;
   try {
@@ -400,11 +401,13 @@
   function refresh() {
     syncTwinkles();
     syncIceGrowth();
-    const active = holidayEnabled && !snowPaused && !globeOpen &&
+    const decorationsVisible = holidayEnabled && !snowPaused && !globeOpen &&
       !reduce.matches && !document.hidden;
+    const active = snowfallAllowed && decorationsVisible;
     if (active && (!snowLayer.isConnected || snowTheme !== root.dataset.theme)) prepareSnow();
     snowLayer.toggleAttribute('data-snow-active', active);
-    if (active && snowSettling === undefined && !snowLayer.hasAttribute('data-snow-settled')) {
+    // Keep the normal light-twinkle settling cadence even when the flakes are disabled.
+    if (decorationsVisible && snowSettling === undefined && !snowLayer.hasAttribute('data-snow-settled')) {
       snowSettling = setTimeout(settleSnow, 14000);
     }
   }
