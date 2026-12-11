@@ -100,4 +100,4 @@ explains job selection, artifact checks and gates. CI evidence belongs to its
 exact revision. [Operations and reliability](Operations-Runbook) covers the
 separate checks needed to verify a deployed release and its incoming data.
 
-[← Data and interpretation](FAQ) · [Operations and reliability →](Operations-Runbook)
+[← Data and interpretation](Data-and-interpretation) · [Operations and reliability →](Operations-Runbook)

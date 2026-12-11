@@ -93,7 +93,7 @@ details travel fallbacks and the incident-history seam.
 ## Interpretation and source
 
 Use observation timestamps to judge traffic freshness and `fetchedAt` for the
-API cache's successful fetch time. [Data and interpretation](FAQ) explains
+API cache's successful fetch time. [Data and interpretation](Data-and-interpretation) explains
 geographic coverage, source limits and aggregation, while
 [Historical storage](Historical-Storage) explains identity and provenance.
 

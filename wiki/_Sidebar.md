@@ -6,7 +6,7 @@
 
 - [Wiki home](Home)
 - [Architecture](Architecture)
-- [Data and interpretation](FAQ)
+- [Data and interpretation](Data-and-interpretation)
 - [Testing and verification](Testing-Strategy)
 - [Operations and reliability](Operations-Runbook)
 
