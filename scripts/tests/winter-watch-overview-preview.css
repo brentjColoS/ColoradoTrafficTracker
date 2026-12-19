@@ -71,11 +71,12 @@
   font-size: var(--read-heading); font-weight: 750; line-height: 1.25;
 }
 .winter-section-links { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; }
-.winter-section-links a {
+.winter-section-links :is(a, button) {
+  cursor: pointer; background: transparent; font: inherit;
   padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px;
   color: var(--control-link, var(--ink)); font-size: var(--read-small); text-decoration: none;
 }
-.winter-section-links a:hover { background: var(--panel-muted); text-decoration: underline; }
+.winter-section-links :is(a, button):hover { background: var(--panel-muted); text-decoration: underline; }
 .winter-overview-controls {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px;
 }

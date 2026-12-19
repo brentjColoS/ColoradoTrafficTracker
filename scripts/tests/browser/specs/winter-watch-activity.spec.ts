@@ -1,0 +1,88 @@
+import {test, expect} from '../fixtures/dashboard';
+
+const watch = '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70';
+const api = '/dashboard-experimental-api/winter-watch/';
+const now = '2026-12-14T18:00:00Z';
+const empty = {status: 'FRESH', completedAt: now, reports: [], staleCorridors: []};
+
+test('shows a dated, count-only recap on a quiet phone without changing the live map', async ({page, dashboard}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.clock.setFixedTime(new Date(now));
+  let reads = 0;
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: empty}));
+  await page.route(dashboard.url + api + 'history?*', route => {
+    reads++;
+    return route.fulfill({json: {status: 'UNAVAILABLE', frames: []}});
+  });
+  await page.goto(dashboard.url + watch);
+  const card = page.locator('#winter-activity');
+  await expect(card).toContainText('15 plows at peak');
+  await expect(card).toContainText('2026');
+  await expect(page.locator('#winter-roster')).toBeHidden();
+  await expect(page.locator('#winter-overview-check')).toContainText('Dec 14');
+  await card.getByRole('button', {name: 'Review plow activity'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('48 recorded checks');
+  await expect(dialog).toContainText('6 plows reported');
+  await expect(dialog.locator('#history-road')).toBeEmpty();
+  await dialog.locator('#history-bars span').last().click();
+  await expect(dialog.locator('#history-time')).toContainText('Dec 12');
+  await expect(dialog.locator('#history-step')).toHaveText('48 / 48');
+  await dialog.getByRole('button', {name: 'Jump to peak'}).click();
+  await expect(dialog.locator('#history-total')).toHaveText('15 plows reported');
+  const step = await dialog.locator('#history-step').textContent();
+  await dialog.getByRole('button', {name: 'Play'}).click();
+  await expect(dialog.getByRole('button', {name: 'Pause'})).toBeVisible();
+  await expect(dialog.locator('#history-step')).not.toHaveText(step!);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#history-play')).toHaveText('Play');
+  await expect(page.locator('.plow-marker')).toHaveCount(0);
+  await expect(page.locator('#statusText')).toHaveText('No recent plow reports');
+  expect(reads).toBe(1);
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(card).toContainText('High winds on I-25');
+  await expect(card.locator('a')).toHaveAttribute('href', 'dec9.html?corridor=I25');
+  await expect(card.locator('#activity-mini')).toBeHidden();
+  await expect(page.locator('#activity-title')).not.toContainText('15 plows');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('reads history on demand with active plows and never carries a position through missing or stale checks', async ({page, dashboard}) => {
+  await page.clock.setFixedTime(new Date(now));
+  const report = {route: 'I70', observedAt: now, id: '1'.repeat(32), direction: 'EASTBOUND',
+    latitude: 39.73, longitude: -105.67, speed: 25, bearing: 90};
+  const live = {...empty, reports: [report]};
+  const start = '2026-12-14T17:30:00Z';
+  const frames = [
+    {...empty, completedAt: start, reports: [{...report, observedAt: start, speed: 0}]},
+    {...empty, completedAt: '2026-12-14T17:50:00Z'},
+    {...empty, completedAt: '2026-12-14T17:55:00Z', staleCorridors: ['I70']}, live
+  ];
+  let reads = 0;
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: live}));
+  await page.route(dashboard.url + api + 'history?corridor=I70', route => {
+    reads++;
+    return route.fulfill({json: {status: 'AVAILABLE', frames}});
+  });
+  await page.goto(dashboard.url + watch);
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await expect(page.locator('#winter-activity')).toBeHidden();
+  expect(reads).toBe(0);
+  await page.getByRole('button', {name: 'Plow history'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.history-track .stopped')).toHaveCount(1);
+  const slider = dialog.getByRole('slider');
+  for (const label of ['Missing check', '0 plows reported', 'Missing check', '1 plow reported']) {
+    await slider.press('ArrowRight');
+    await expect(dialog.locator('#history-total')).toHaveText(label);
+    await expect(dialog.locator('.history-track i')).toHaveCount(label === '1 plow reported' ? 1 : 0);
+  }
+  await expect(dialog.locator('.history-track .moving')).toHaveCount(1);
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'Plow history'}).click();
+  await expect(dialog.locator('#history-step')).toHaveText('1 / 5');
+  expect(reads).toBe(1);
+});

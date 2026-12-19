@@ -44,6 +44,11 @@ page memory for that plow. Rechecking an unchanged timestamp adds no sample.
 The chart is not a stored track. Reloading starts a new session, and neither
 storm replay fills missing positions with live or simulated plows.
 
+The optional [plow history reader](winter-watch-conditions-replay.md#plow-history)
+is independent of that chart. The live pilot alone does not grant archive
+access or enable retention. See the [reader gates](dashboard-sidecar-operations.md)
+before enabling it.
+
 ## Pilot cadence
 
 Start with a supervised two-hour window. Use a five-minute collection interval,

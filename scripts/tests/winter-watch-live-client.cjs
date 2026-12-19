@@ -35,7 +35,7 @@ function createWinterWatchLiveClient(fetch) {
     return parse(await response.json());
   }
 
-  return {read};
+  return {read, parse};
 }
 
 module.exports = {createWinterWatchLiveClient};

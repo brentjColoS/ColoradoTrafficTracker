@@ -5,6 +5,37 @@ I‑25 or I‑70, then choose **Storm replay** to see the same corridor on a
 recorded date. The date links and **Back to live Winter Watch** preserve
 that choice. No query flag is required.
 
+## Plow history
+
+On a fresh check with no recent positions, the map stays live and the empty
+speed board steps aside for a dated activity card. No plows reported does
+**not** mean clear pavement. Stale or unavailable feeds retain their warnings.
+Open **Plow history** at any time, including during active operations.
+Playing, scrubbing or jumping to the peak never changes the live counts,
+positions or radar. Playback stops on close or when the tab is hidden.
+
+The optional [reader](dashboard-sidecar-operations.md) serves
+`/dashboard-experimental-api/winter-watch/history?corridor=I70` for
+`I25`, `I70` or `both`. It looks back 30 days for the latest eligible
+plow check and returns up to six hours ending at that check. This is an
+activity window, not an estimate of when a storm started or ended.
+The browser requests history only for a quiet corridor or on demand, and
+reuses the result in memory for five minutes. Each step is one check;
+a gap longer than 7½ minutes at the five-minute cadence gets a separate
+missing step. Stale checks are also gaps. Zero means a completed check
+with no matching reports. The strip shows reported positions along the
+corridor, never an inferred path or proof of plowing.
+
+Without usable history, I‑70 and the combined view have a dated **I‑70**
+example: 48 checks from Dec 11–12, 2026, peaking at 15 plows. The chart
+uses snapshot completion times. These recordings held counts only. To
+verify the small published fixture from the two private local recordings,
+run `node scripts/geometry/build-winter-plow-recap.cjs observations.ndjson winter-weather.ndjson`
+and compare stdout with `scripts/tests/fixtures/winter-watch-radar/dec11-plows.json`.
+For repeated snapshots the earliest available capture wins; capture time
+is distinct from CDOT observation time. I‑25 instead links to the Dec 9
+high wind report. Neither example is presented as the latest storm.
+
 ## Reading the live map
 
 **Radar**, **Road conditions**, **Plows** and **Stations** are separate
@@ -64,7 +95,10 @@ weather ingestion or database history.
   Only one HTTP 302 to that exact HTTPS host and the same N0Q file is
   accepted, within the original timeout. Station reads never redirect.
   The reader crops the mosaic server-side. With no usable frame,
-  metadata returns HTTP 503. A request for `radar/{file}` can only read the
+  metadata returns HTTP 503. A visible page reuses the current PNG until
+  a newer frame arrives or it expires. A failed refresh does not extend
+  the lifetime of either radar or station readings. A request for
+  `radar/{file}` can only read the
   current or previous unexpired image; a miss returns 404 without fetching
   an archive file.
 

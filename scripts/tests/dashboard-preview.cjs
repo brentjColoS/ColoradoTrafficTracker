@@ -125,6 +125,11 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-api(?=\/|$)/, '/dashboard-api')
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
+  if (applicationPath === '/dashboard-api/winter-watch/history') {
+    response.writeHead(200, {'Content-Type': 'application/json'});
+    response.end(JSON.stringify({status: 'UNAVAILABLE', frames: []}));
+    return;
+  }
   const stormPage = /^\/dashboard\/winter-watch\/(dec5|dec9)\.html$/.exec(applicationPath)?.[1];
   const winterWatchSidecarPath = Boolean(stormPage) || applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
   if (applicationPath.startsWith('/dashboard/winter-watch/storm-radar/')) {

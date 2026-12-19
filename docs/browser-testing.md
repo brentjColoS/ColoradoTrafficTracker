@@ -46,12 +46,15 @@ origin. The preview server is not a live weather or plow collector.
 Run the focused checks after installing the locked browser dependencies:
 
 ```bash
-node --test scripts/tests/winter-watch-entry.test.cjs scripts/tests/winter-watch-model.test.cjs scripts/tests/winter-watch-condition-model.test.cjs
-./scripts/ci/browser-checks.sh ui winter-watch.spec.ts
+node --test scripts/tests/winter-watch-entry.test.cjs scripts/tests/winter-watch-model.test.cjs scripts/tests/winter-watch-condition-model.test.cjs scripts/tests/winter-plow-recap.test.cjs
+./scripts/ci/browser-checks.sh ui 'specs/winter-watch.*\.spec\.ts'
 ```
 
 The checks distinguish stale, unavailable and fresh empty reports, exercise
 selection and synchronized map layers, and scrub across recorded road changes.
+The activity tests use the December counts on a phone and a controlled
+position series for the gap and zero cases. Weather tests also check failed
+refreshes, image reuse and expiry after returning to a hidden tab.
 Use the [sidecar checks](dashboard-sidecar-operations.md) for the actual
 packaged navigation and public API prefixes.
 

@@ -8,6 +8,9 @@ const path = require("node:path");
 const { createWinterWatchModel } = require("./winter-watch-model.cjs");
 const { createWinterWatchLiveClient } = require("./winter-watch-live-client.cjs");
 const { reportPanel: liveReportPanel, createWinterWatchReport } = require("./winter-watch-report-preview.cjs");
+const { activityCard, activityDialog, createActivity } = require("./winter-watch-activity.cjs");
+const { historyWindow } = require("./winter-watch-history.cjs");
+const plowRecap = require("./fixtures/winter-watch-radar/dec11-plows.json");
 const { speedBoard: liveSpeedBoard, createWinterWatchSpeedBoard } = require("./winter-watch-speed-board.cjs");
 const { conditionsMarkup, conditionSummaryMarkup, createConditionPanel } = require("./winter-watch-conditions.cjs");
 const { createConditionModel } = require("./winter-watch-condition-model.cjs");
@@ -239,6 +242,7 @@ __DASHBOARD_HEADER__
       ${overview?.live ? "" : '<section class="winter-direction-detail" id="direction-detail" aria-label="Direction breakdown" hidden></section>'}
       <div class="source"><span><i class="source-dot" id="source-dot"></i><span id="source-state">Checking reports</span></span><span id="age">—</span></div>
       ${overview?.live ? liveReportPanel : `<div class="selection" aria-live="polite" id="selection"><div class="eyebrow">Selected report</div><strong>Select a plow</strong><div class="details">Choose an icon on the map or a sighting below.</div></div>`}
+      ${overview?.live && !overview.archive ? activityCard : ""}
       ${overview?.live ? overview.rail : ""}
       ${overview?.live && !overview.archive ? liveStationPanel : ""}
       <p>A reported position does not establish that a lane has been plowed or is safe to travel.</p>
@@ -275,6 +279,7 @@ __DASHBOARD_HEADER__
   </section>
   ${overview?.live ? conditionsMarkup + liveSpeedBoard : ""}
   ${overview?.live && !overview.archive ? roadsidePanel : ""}
+  ${overview?.live && !overview.archive ? activityDialog : ""}
   ${overview?.brief ?? ""}
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"${overview?.live ? " hidden" : ""}><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
   ${overview?.live ? "" : `<section class="winter-roster incident-panel" id="winter-roster" aria-labelledby="roster-title" hidden>
@@ -307,10 +312,12 @@ const conditionRoutes = ${JSON.stringify(overview?.conditionRoutes ?? null)};
 const replay = ${overview?.archive ? '(...options) => (' + createStormReplay.toString() + ')(' + JSON.stringify(overview.archive) + ', ...options)' : "null"};
 const radarLayer = ${overview?.live ? '(' + createRadarLayer.toString() + ')' : "null"};
 const liveWeather = ${overview?.live && !overview.archive ? '(' + createLiveWeather.toString() + ')' : "null"};
+const activity = ${overview?.live && !overview.archive ? 'options => (' + createActivity.toString() + ')(' +
+  JSON.stringify(plowRecap) + ', ' + historyWindow.toString() + ', options)' : "null"};
 const module = await import("${assetHref}${renderer}maplibre-gl.mjs").catch(() => null);
 app(module ? (module.default || module) : null, createModel(), createLiveClient, overview, createReportPanel, createSpeedBoard,
   conditionRoutes ? (mapData, observationTime) => createConditions(conditionModel(mapData, conditionRoutes), observationTime) : null,
-  replay, radarLayer, liveWeather, examples);
+  replay, radarLayer, liveWeather, examples, activity);
 </script>
 </body></html>`;
 
@@ -383,7 +390,7 @@ async function createPage({ dashboardHref = "https://coloradotraffictracker.net/
     overview = {
       ...page,
       live: liveOverview,
-      header: liveOverview ? page.liveHeader : page.header,
+      header: liveOverview ? page.liveHeader(Boolean(archive)) : page.header,
       returnBar: page.returnShortcut(returnPath),
       rail: liveOverview ? page.liveRail : page.rail,
       brief: liveOverview ? page.liveBrief : page.brief,
@@ -395,6 +402,7 @@ async function createPage({ dashboardHref = "https://coloradotraffictracker.net/
         fs.readFile(path.join(__dirname, "winter-watch-return-scene.css"), "utf8"),
         liveOverview ? fs.readFile(path.join(__dirname, "winter-watch-report-preview.css"), "utf8") : "",
         liveOverview ? fs.readFile(path.join(__dirname, "winter-watch-speed-board.css"), "utf8") : "",
+        liveOverview && !archive ? fs.readFile(path.join(__dirname, "winter-watch-activity.css"), "utf8") : "",
         liveOverview ? fs.readFile(path.join(__dirname, "winter-watch-conditions.css"), "utf8") : ""
       ])].join("\n")
     };
@@ -425,7 +433,7 @@ const demoReports = [
     {id:"demo-8",route:"I70",fraction:.83,direction:"Unknown",speed:null}
   ];
 async function browserApp(renderer, model, createLiveClient, createOverview, createReportPanel, createSpeedBoard,
-  createConditions, createReplay, createRadar, createWeather, initialReports) {
+  createConditions, createReplay, createRadar, createWeather, initialReports, createActivity) {
   const $ = id => document.getElementById(id);
   const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
   const reduceMotion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
@@ -464,6 +472,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const conditions = createConditions?.(mapData, observationTime);
+  const updateActivity = createActivity?.({parse: liveClient.parse, mapData, routes: measuredRoutes});
   const radar = createRadar?.(reduceMotion);
   const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>
@@ -662,6 +671,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       b.setAttribute("aria-pressed",String(active));b.classList.toggle("active",active);
     });
     overview?.render({ scenario, corridor, view, mapFailed, snapshot: liveSnapshot, reports });
+    updateActivity?.(corridor, document.body.dataset.winterOverviewState);
     conditions?.setScope(corridor, {NB:"NORTHBOUND", SB:"SOUTHBOUND", EB:"EASTBOUND", WB:"WESTBOUND"}[direction]);
     replay?.setScope(corridor);
     weather?.setScope(corridor);
