@@ -1,12 +1,17 @@
 # Winter Watch live pilot
 
-Winter Watch shows snowplows reported by CDOT via COtrip on the monitored I‑25
-and I‑70 segments. The experimental pilot uses
-`/dashboard-experimental/winter-watch/?live=1`. The existing fixture link keeps
-its synthetic label. The pilot retrieves the current snapshot from
-`/dashboard-experimental-api/winter-watch/current` through the existing sidecar
-proxy. It refreshes every 30 seconds while visible and on manual sync. Visitors
-never contact CDOT directly.
+Open `/dashboard-experimental/winter-watch/` for the current I‑25 and I‑70
+overview. No preview flag is needed. The dashboard shortcut preserves the
+selected corridor. It opens into a larger banner for fresh snow, ice,
+avalanche, traction or chain reports already on the dashboard. A quiet or
+historical view keeps a compact link. The shortcut makes no requests.
+
+The overview reads `/dashboard-experimental-api/winter-watch/current` every
+30 seconds while visible and on manual sync. This checks the **stored** CDOT
+snapshot, not the provider. A fresh collection with no matches can show zero.
+Stale or unavailable readings are not zero. Check the individual corridor
+status as well as the overall snapshot. See [road reports, weather and storm
+replay](winter-watch-conditions-replay.md) for the independent layer clocks.
 
 ## Feed verification and matching
 
@@ -33,6 +38,12 @@ time. The raw statewide payload is discarded. The API omits provider inventory
 IDs and credentials. Winter Watch displays an opaque report label because
 vehicle names were absent from the sampled feed.
 
+Select a marker or report to see its observation time, speed and nearby
+conditions. The speed chart compares up to six distinct observations held in
+page memory for that plow. Rechecking an unchanged timestamp adds no sample.
+The chart is not a stored track. Reloading starts a new session, and neither
+storm replay fills missing positions with live or simulated plows.
+
 ## Pilot cadence
 
 Start with a supervised two-hour window. Use a five-minute collection interval,
@@ -47,6 +58,10 @@ collection interval. Disable the collector if CDOT returns HTTP 429 or the
 existing CDOT feeds lose freshness during the trial.
 
 ## Activation and verification
+
+The collector and snapshot schema are prerequisites, **not** steps to repeat
+for a dashboard release. When they already exist, verify the read-only role
+and continue at step 4. Changing ingestion requires separate production approval.
 
 1. Record the pilot request allocation alongside the subscription's other
    feeds. Confirm attribution and current-only retention using the
@@ -74,11 +89,9 @@ existing CDOT feeds lose freshness during the trial.
    Cross-check production traffic freshness, service container IDs and
    provider status with the pre-release baseline.
 
-For a disposable pilot, apply the scheduler lease and snapshot migrations
-to a local database, run the collector once against the routes catalog and
-use a read-only API role. Verify the three response states before connecting
-the UI. The repository includes an opt-in PostgreSQL snapshot test and a
-browser test for freshness, selection and zero.
+Use the opt-in PostgreSQL snapshot test and the [browser fixtures](browser-testing.md)
+to exercise failure, expiry and empty results without requesting a collection
+or pausing the live one.
 
 If the sidecar check fails, restore the previous experimental image with the
 existing rollback procedure. An ingest or provider issue is handled through

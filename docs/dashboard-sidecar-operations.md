@@ -40,13 +40,13 @@ prefix is `/dashboard-old-api/`; Caddy forwards it to `/dashboard-api/` internal
 The `sidecar1` tag suffix identifies the original adaptation recipe. Experimental
 revisions containing `scripts/prepare-winter-watch-sidecar.cjs` use `sidecar2`.
 The build runs this script from the selected Git archive using the repository's
-Node version on the build machine. It writes the synthetic fixture into the
-experimental image at `/dashboard/winter-watch/index.html`. Spring forwards the
-directory URL when this asset is packaged, so the existing proxy exposes
-`/dashboard-experimental/winter-watch/`. The fixture uses the shared static assets. The opt-in [Winter Watch live pilot](winter-watch-pilot.md)
-reads the current snapshot through the existing API proxy. Activation verifies the fixture route and
-uses the existing image rollback on failure. Previous revisions retain their
-original image names, and activation only needs the built image.
+Node version on the build machine. In the current recipe it adds a Winter Watch
+shortcut to the archived dashboard and writes the live overview, two dated
+storm pages and their radar images under `/dashboard/winter-watch/`. Spring
+forwards the directory URL when the index is packaged. The existing proxy
+exposes `/dashboard-experimental/winter-watch/`. No fixture switch, runtime
+Node process or change to the production dashboard is needed. Previous
+revisions retain their original image names and behavior.
 
 ## Database access and private configuration
 
@@ -84,11 +84,20 @@ file may override it without changing production. The worker cap does not raise
 the database, memory, or CPU limits.
 
 The experimental reader also prepares its initial current view before readiness
-using its existing read-only connections. It does not start ingestion or make
-provider requests. Failed preparation keeps the candidate unready so deployment
+using its existing read-only connections. Startup does not start ingestion or
+make provider requests. Failed preparation keeps the candidate unready so deployment
 can roll back. Both settings are specific to the preview: use
 `EXPERIMENT_HTTP_THREADS_MAX` to tune the worker cap or
 `EXPERIMENT_STARTUP_PREPARATION_ENABLED=false` to keep startup cold.
+
+The [live pilot](winter-watch-pilot.md) uses
+`EXPERIMENT_WINTER_WATCH_LIVE_ENABLED=true` and
+`EXPERIMENT_WINTER_WATCH_MAX_AGE_SECONDS=900`. The flag enables the snapshot
+reader and [weather endpoints](winter-watch-conditions-replay.md). These read
+stored CDOT data and cache public Iowa Environmental Mesonet (IEM) weather
+on demand. Live weather requires outbound HTTPS to `mesonet.agron.iastate.edu`.
+It does not require provider keys, a database writer or a scheduled collector.
+The two replays use packaged road and radar records.
 
 ## Build and lifecycle
 
@@ -183,6 +192,22 @@ After activation, verify readiness, the public HTML/assets and the corresponding
 public API prefix. Compare I25/I70 observation times and CDOT metadata with
 primary; polls can finish between reads. Inspect resource use and actual reader
 permissions. No provider diagnostics or ingestion startup is needed.
+
+For a Winter Watch release, automatic activation checks that the packaged
+directory serves the map geometry. Also verify the following through the public
+experimental proxy:
+
+1. Follow the shortcut with I‑70 selected. Verify the selection survives the
+   return trip and check I‑25 separately.
+2. Compare the page with `/dashboard-experimental-api/winter-watch/current`.
+   Check the road timestamps separately. A stale or unavailable plow feed must
+   not appear as a fresh count of zero.
+3. Check the roadside readings and radar time. If either is unavailable, check
+   its endpoint and reader logs before retrying. An IEM outage should leave
+   stored CDOT reports usable. Do not trigger a CDOT poll.
+4. Open both storm dates, scrub across a recorded change and return to live.
+   Confirm archived frames load from `winter-watch/storm-radar/` and no
+   current plows appear in the archive.
 
 Historical navigation reads retained observations, including archive-inclusive
 datasets. It neither reconstructs missing coverage nor freezes the whole database
