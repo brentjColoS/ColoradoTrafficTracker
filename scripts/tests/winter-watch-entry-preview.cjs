@@ -168,4 +168,146 @@ function addEntryPreview(html, { mode = null, corridor, previewConditions = !mod
       initializeEntryPreview.toString() + ')(' + JSON.stringify(mode) + '), {once:true});</script></body>');
 }
 
-module.exports = { addEntryPreview };
+// The live entry reads only the same current CDOT matches as the dashboard.
+// A failed sync can leave previously rendered incidents in state.routeData.
+function winterEntryReport(dashboard, corridor, types, now) {
+  if (!types || dashboard.incidentSyncFailed) return null;
+  const check = dashboard.health?.operational?.checks?.find(item => item?.component === "incidents:cdot");
+  const checked = Date.parse(check?.observedAt);
+  const hour = 60 * 60_000;
+  if (check?.status !== "HEALTHY" || !(checked <= now && checked + hour > now)) return null;
+  const routes = new Set();
+  const labels = new Set();
+  let expires = checked + hour;
+  for (const code of corridor ? [corridor] : ["I25", "I70"]) {
+    const route = dashboard.routeData.get(code);
+    if (!route?.incidentFeedConfirmed || !route.incidentsAvailable || !route.syncAvailability?.incidents
+        || route.incidentsTruncated || route.dataAnchor) continue;
+    for (const feature of route.incidentFeatures || []) {
+      const p = feature?.properties;
+      if (p?.incidentProvider !== "cdot" || p.corridor !== code || p.isOffCorridor
+          || !p.eventActive || !p.corridorActive || p.active === false || p.normalizedStatus !== "active") continue;
+      const matched = Date.parse(p.lastMatchedAt);
+      const end = p.sourceEndedAt == null ? Infinity : Date.parse(p.sourceEndedAt);
+      if (!(matched <= now && matched + hour > now && end > now) || Date.parse(p.sourceStartedAt) > now
+          || /\b(lifted|rescinded|cancelled|canceled|cleared)\b/i.test([p.sourceType, p.incidentTypeLabel].join(" "))) continue;
+      const law = types.chainLaw(p);
+      const type = law ? law.rowLabel : types.classify(p);
+      if (!law && type !== "Snow" && type !== "Ice" && type !== "Avalanche") continue;
+      labels.add(type);
+      routes.add(code);
+      expires = Math.min(expires, matched + hour, end);
+    }
+  }
+  if (!routes.size) return null;
+  const where = routes.size === 2 ? "both corridors" : routes.has("I25") ? "I-25" : "I-70";
+  const label = labels.size === 1 ? [...labels][0] + " reported" : "Winter reports";
+  return { reason: label + " on " + where, expires };
+}
+
+function initializeLiveEntry(report) {
+  const quiet = document.getElementById("winter-entry-quiet");
+  const drawer = document.getElementById("winter-entry-shortcut");
+  const link = document.getElementById("winter-entry-link");
+  const reason = document.getElementById("winter-entry-reason");
+  const scene = document.getElementById("winter-entry-scene");
+  const motion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
+  const current = document.getElementById("historyCurrent");
+  let timer, visible = false;
+  if (window.IncidentTypes?.svg) {
+    const snow = window.IncidentTypes.svg(document, "Snow");
+    quiet.prepend(snow);
+    document.getElementById("winter-entry-icon").append(snow.cloneNode(true));
+  }
+
+  function stop() { scene.removeAttribute("data-clearing"); }
+  function play() {
+    if (visible && !drawer.inert && !document.hidden && !motion.matches) scene.setAttribute("data-clearing", "");
+  }
+  function update() {
+    clearTimeout(timer);
+    if (document.hidden) { stop(); return; }
+    const code = document.body.dataset.focus;
+    const corridor = code === "I25" || code === "I70" ? code : "";
+    const href = "./winter-watch/" + (corridor ? "?corridor=" + corridor : "");
+    if (quiet.getAttribute("href") !== href) {
+      quiet.setAttribute("href", href);
+      link.setAttribute("href", href);
+    }
+    const now = Date.now();
+    const alert = current.disabled && typeof state !== "undefined"
+      ? report(state, corridor, window.IncidentTypes, now) : null;
+    if (alert) {
+      timer = setTimeout(update, alert.expires - now);
+      if (reason.textContent !== alert.reason) reason.textContent = alert.reason;
+    }
+    if (Boolean(alert) === quiet.hidden) return;
+    const keepFocus = document.activeElement === (alert ? quiet : link);
+    quiet.hidden = !!alert;
+    drawer.inert = !alert;
+    drawer.toggleAttribute("data-expanded", !!alert);
+    drawer.setAttribute("aria-hidden", String(!alert));
+    if (keepFocus) (alert ? link : quiet).focus({ preventScroll: true });
+    if (alert) play();
+    else stop();
+  }
+
+  // Only updates to the selected corridor, sync status or live/history mode matter.
+  // The graph and holiday effects can change every frame without touching these.
+  const changes = new MutationObserver(update);
+  changes.observe(document.body, {attributeFilter: ["data-focus"]});
+  changes.observe(document.getElementById("statusText"), {childList: true});
+  changes.observe(current, {attributeFilter: ["disabled"]});
+  new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= .1;
+    if (visible) play();
+    else stop();
+  }, { threshold: .1 }).observe(link);
+  motion.addEventListener("change", () => motion.matches ? stop() : play());
+  scene.addEventListener("animationend", event => {
+    if (event.animationName === "winter-entry-drive") stop();
+  });
+  link.addEventListener("pointerenter", play);
+  link.addEventListener("focus", play);
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("pageshow", update);
+  update();
+}
+
+const liveEntryStyle = `
+.winter-entry-quiet:not([hidden]) {
+  display: inline-flex; flex: none; align-items: center; gap: 6px;
+  min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+  font: 700 var(--read-small)/1.15 var(--font-sans); color: var(--ink);
+  background: color-mix(in srgb, var(--incident-weather) 9%, var(--panel)); text-decoration: none;
+}
+.winter-entry-quiet:hover { border-color: var(--incident-weather); }
+.winter-entry-quiet svg { width: 17px; height: 17px; color: var(--incident-weather); }
+#winter-entry-scene { min-height: 31px; }
+#winter-entry-scene .winter-entry-landscape { --plow-duration: 4.8s; }
+@media (max-width: 32rem) {
+  .winter-entry-quiet:not([hidden]) { max-width: 62px; padding: 0 6px; text-align: center; }
+  .winter-entry-quiet svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion="full"] #winter-entry-shortcut { transition: grid-template-rows 340ms cubic-bezier(.24,.7,.32,1); }
+  :root[data-motion="full"] #winter-entry-shortcut > .winter-shortcut-clip { transition: opacity 210ms ease; }
+}`;
+
+function addLiveEntry(html) {
+  const status = '<div class="toolbar-status">';
+  const summary = '<section class="corridor-summary-grid"';
+  if (![status, summary, 'id="historyCurrent"', 'id="statusText"', "</head>", "</body>"].every(part => html.includes(part))
+      || html.includes('id="winter-entry-shortcut"')) throw new Error("Unexpected Winter Watch dashboard entry layout");
+  const quiet = '<a class="winter-entry-quiet" id="winter-entry-quiet" href="./winter-watch/">Winter Watch</a>';
+  const shortcut = renderShortcut({ id: "winter-entry", href: "./winter-watch/", title: "Winter Watch",
+    description: "", scene: plowScene, expanded: false });
+  return html
+    .replace("</head>", () => "<style>" + shortcutStyle + sceneStyle + liveEntryStyle + "</style></head>")
+    .replace(status, () => status + quiet)
+    .replace(summary, () => shortcut + summary)
+    .replace("</body>", () => '<script>document.addEventListener("DOMContentLoaded", () => (' +
+      initializeLiveEntry.toString() + ')(' + winterEntryReport.toString() + '), {once:true});</script></body>');
+}
+
+module.exports = { addEntryPreview, addLiveEntry, winterEntryReport };

@@ -209,5 +209,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .winter-entry-scene[data-clearing] [class] { animation: none; }
+  :root:not([data-motion="full"]) .winter-entry-scene[data-clearing] [class] { animation: none; }
 }
