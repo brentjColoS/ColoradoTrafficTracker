@@ -56,6 +56,26 @@ class IemHttpTest {
     }
 
     @Test
+    void acceptsOnlyTheIdenticalRadarObjectOnTheIemMirror() {
+        String primary = "https://mesonet.agron.iastate.edu";
+        String mirror = "https://iem.weather.im";
+        String base = "/archive/data/2026/12/19/GIS/uscomp/n0q_202612192225";
+        for (String file : new String[]{base + ".wld", base + ".png"}) {
+            URI from = URI.create(primary + file);
+            URI to = URI.create(mirror + file);
+            assertThat(IemHttp.radarMirror(from, to.toString())).isEqualTo(to);
+            assertThat(IemHttp.radarMirror(to, to.toString())).isNull();
+            for (String other : new String[]{"", mirror + file + "?new=1", "http://iem.weather.im" + file,
+                mirror + ".example.org" + file, mirror + file.replace("2225", "2220"), mirror + ":443" + file}) {
+                assertThat(IemHttp.radarMirror(from, other)).isNull();
+            }
+        }
+        for (String path : new String[]{"/cgi-bin/request/rwis.py", base + ".txt", "/archive/data/other.png"}) {
+            assertThat(IemHttp.radarMirror(URI.create(primary + path), mirror + path)).isNull();
+        }
+    }
+
+    @Test
     void boundsChunkedBodiesEvenWithoutContentLength() throws Exception {
         byte[] payload = new byte[]{1, 2, 3, 4};
         server.createContext("/", exchange -> {

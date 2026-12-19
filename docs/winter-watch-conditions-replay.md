@@ -60,7 +60,10 @@ weather ingestion or database history.
   A successful empty result is distinct from a failed read.
 - `radar` returns the frame time, expiry, bounds and PNG filename. The
   reader tries the preceding five-minute slot and, if not yet published,
-  one earlier slot. It crops the mosaic server-side. With no usable frame,
+  one earlier slot. Some IEM archive edges redirect to `iem.weather.im`.
+  Only one HTTP 302 to that exact HTTPS host and the same N0Q file is
+  accepted, within the original timeout. Station reads never redirect.
+  The reader crops the mosaic server-side. With no usable frame,
   metadata returns HTTP 503. A request for `radar/{file}` can only read the
   current or previous unexpired image; a miss returns 404 without fetching
   an archive file.
