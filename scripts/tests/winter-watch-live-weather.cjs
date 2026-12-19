@@ -40,7 +40,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
   const number = new Intl.NumberFormat("en-US", {maximumFractionDigits: 2});
   const reading = new Intl.NumberFormat("en-US", {maximumFractionDigits: 1});
   let ready = false, scope = "both", stations = [], stationTimer, frame, radarTimer;
-  let observationsRead, radarRead, nextObservations = 0, nextRadar = 0, isVisible = false;
+  let observationsRead, radarRead, nextObservations = 0, nextRadar = 0, displayedFrame;
   let map, Marker, selectedStation;
   const stationMarkers = new Map();
 
@@ -231,22 +231,34 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
 
   function renderRadar() {
     clearTimeout(radarTimer);
+    if (document.hidden) return;
     const enabled = toggle.getAttribute("aria-pressed") === "true";
-    const current = frame && frame.expiresAt > Date.now();
-    const visible = Boolean(ready && enabled && current);
-    const changed = isVisible !== visible;
-    isVisible = visible;
-    if (visible) radar.show(frame.image, frame.bounds, {strength: .78});
-    else radar.hide();
+    if (frame && frame.expiresAt <= Date.now()) frame = undefined;
+    const next = ready && enabled ? frame : undefined;
+    if (displayedFrame !== next) {
+      const changed = Boolean(displayedFrame) !== Boolean(next);
+      if (next) radar.show(next.image, next.bounds, {strength: .78});
+      else radar.hide();
+      displayedFrame = next;
+      if (changed) onRadarVisibility();
+    }
     radarTime.hidden = !enabled;
-    radarTime.dataset.state = current ? "ready" : radarState === "loading" ? "loading" : "unavailable";
-    radarTime.textContent = radarState === "loading" ? "Checking radar…" : "Radar unavailable · Try Sync now";
-    if (current) {
-      radarTime.textContent = "Radar · " + formatTime.format(new Date(frame.at)) + " · IEM";
+    radarTime.dataset.state = frame ? "ready" : radarState === "loading" ? "loading" : "unavailable";
+    const label = frame ? "Radar · " + formatTime.format(new Date(frame.at)) + " · IEM" :
+      radarState === "loading" ? "Checking radar…" : "Radar unavailable · Try Sync now";
+    if (radarTime.textContent !== label) radarTime.textContent = label;
+    if (frame) {
       radarTimer = setTimeout(renderRadar, Math.max(0, frame.expiresAt - Date.now()));
     }
-    if (changed) onRadarVisibility();
   }
+
+  // Browsers can suspend the expiry timers while this tab is in the background.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      renderStations();
+      renderRadar();
+    }
+  });
 
   function refresh(force = false) {
     if (document.hidden) return;
@@ -257,10 +269,12 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
         if (Array.isArray(result.surface)) conditions.setSurfaceReports(result.surface);
         if (!Array.isArray(result.stations)) throw new Error("Missing stations");
         observationState = result.failed ? "failed" : "ready";
-        stations = result.stations.filter(s => Object.hasOwn(labels, s.code) && Date.parse(s.at) <= Date.now()
+        const readings = result.stations.filter(s => Object.hasOwn(labels, s.code) && Date.parse(s.at) <= Date.now()
           && Number.isFinite(s.expiresAt) && s.expiresAt > Date.now()).map(station => ({
             ...station, marker: station.marker ?? conditions.milepostForStation(station)
           }));
+        // A cold reader can fail with no cached readings while this tab still has valid ones.
+        if (!result.failed || readings.length) stations = readings;
         renderStations();
       }).catch(() => {
         observationState = "failed";
@@ -276,11 +290,21 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
         if (!Number.isFinite(at) || at > Date.now() || !Number.isFinite(result.expiresAt) || result.expiresAt <= Date.now() ||
             !Array.isArray(result.bounds) || result.bounds.length !== 4 || !result.bounds.every(Number.isFinite) ||
             !/^n0q_\d{12}\.png$/.test(file)) throw new Error("Invalid radar frame");
-        if (frame?.at === result.at) return;
+        if (frame && (at <= frame.at || file === frame.file)) return;
+        if (document.hidden || toggle.getAttribute("aria-pressed") !== "true") {
+          nextRadar = 0;
+          return;
+        }
         const image = new Image();
         image.src = endpoint + "/radar/" + file;
-        await image.decode();
-        frame = {...result, image};
+        const timeout = setTimeout(() => image.removeAttribute("src"), 12_000);
+        try {
+          await image.decode();
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (result.expiresAt <= Date.now()) throw new Error("Expired radar frame");
+        frame = {at, file, bounds: result.bounds, expiresAt: result.expiresAt, image};
         radarState = "ready";
         renderRadar();
       }).catch(() => {
@@ -299,7 +323,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
 
   return {
     refresh,
-    visible: () => isVisible,
+    visible: () => Boolean(displayedFrame),
     locateStation: key => selectStation(key, true),
     setScope(value) { if (value !== scope) {scope = value; renderStations();} },
     attach(mapper, MarkerClass) {
