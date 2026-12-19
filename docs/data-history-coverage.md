@@ -128,3 +128,25 @@ select corridor, observed_at, status, supported_cell_count, total_cell_count
 from traffic_flow_cell_snapshot_current
 order by corridor;
 ```
+
+## Winter Watch plow history
+
+V31 adds `winter_watch_history`. [Opt-in recording](cloud-vps-deployment.md#optional-plow-replay-history)
+starts with the first accepted poll after activation. Each row retains the
+normalized corridor reports from one completed read, not raw provider identifiers.
+An empty array means the read found no matching reports. Failed polls, late
+rejected updates and failed history writes leave gaps. Nothing is backfilled.
+Current state commits separately before history, so archive errors do not
+roll back the live snapshot or trigger provider retries.
+
+Use `completed_at` to determine when the collection finished, not when a plow
+was observed. Each report keeps its original `observedAt` and opaque ID.
+Repeated readings are not new positions, and `latest_source_at` can refer to
+a plow outside the tracked corridors. ID continuity depends on the collector
+using the same subscription key.
+
+Each successful archive write removes only plow history strictly older than
+30 days relative to that completion. Recording every five minutes produces
+about 8,640 rows per 30 days; storage depends on the number of matches.
+Expiry pauses if writes stop and resumes on the next successful archive write.
+This policy does not change retention of traffic, incidents, signs or backups.
