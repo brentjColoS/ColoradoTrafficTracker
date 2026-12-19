@@ -69,9 +69,12 @@ set -eu
 printf '%s\n' "$*" >> "$TEST_ROOT/curl.log"
 if [[ "$*" == --version ]]; then exit 0; fi
 [[ "${TEST_CURL_FAILURE:-false}" != true ]] || exit 1
-if [[ "$*" == *'/dashboard/winter-watch/' ]]; then
+if [[ "$*" == *'/dashboard/winter-watch/'* ]]; then
   [[ "${TEST_WINTER_FAILURE:-false}" != true ]] || exit 1
   printf '<script id="winter-watch-geometry"></script>\n'
+  if [[ "${TEST_WINTER_FIXTURE:-false}" != true ]]; then
+    printf '<span id="roadside-status"></span><time id="winter-storm-clock"></time>\n'
+  fi
 fi
 EOF
 chmod +x "$test_root/bin/"*
@@ -207,6 +210,10 @@ rm -f "$test_root/image"
 "$script" experimental build
 "$script" experimental verify "$test_root/sidecar.env"
 grep -Fq '/dashboard/winter-watch/' "$test_root/curl.log"
+grep -Fq '/dashboard/winter-watch/dec5.html' "$test_root/curl.log"
+grep -Fq '/dashboard/winter-watch/dec9.html' "$test_root/curl.log"
+TEST_WINTER_FIXTURE=true expect_failure "$script" experimental verify "$test_root/sidecar.env"
+grep -Fq 'missing its live weather panel' "$test_root/failure.log"
 before="$(wc -l < "$test_root/docker.log")"
 TEST_RUNNING_ID=previous-container TEST_PREVIOUS_IMAGE=preserved-previous-image TEST_WINTER_FAILURE=true \
   expect_failure "$script" experimental start "$test_root/sidecar.env"

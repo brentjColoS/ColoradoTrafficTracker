@@ -1,0 +1,394 @@
+.winter-highway-scene {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  min-width: 0;
+  min-block-size: 40px;
+  --road-inset: 56%;
+  --tunnel-width: clamp(53px, 18cqw, 103px);
+  --near-bore: calc(var(--tunnel-width) * .32);
+  --far-bore: calc(var(--tunnel-width) * .65);
+  overflow: hidden;
+  margin-block: -4px;
+  border-radius: 5px;
+  isolation: isolate;
+  container-type: inline-size;
+  background: linear-gradient(100deg, #789fb5, #b6ced2 44%, #d8c8a8);
+  pointer-events: none;
+}
+
+.winter-highway-region { position: relative; overflow: hidden; }
+
+.winter-highway-ridge,
+.winter-highway-foothill,
+.winter-highway-pines,
+.winter-highway-range,
+.winter-highway-prairie {
+  position: absolute;
+  inset: 0 0 38%;
+}
+
+.winter-highway-ridge {
+  background: #5d7b88;
+  clip-path: polygon(0 68%, 8% 39%, 15% 61%, 30% 0, 43% 58%, 55% 17%, 64% 46%, 72% 29%, 86% 64%, 94% 40%, 100% 62%, 100% 100%, 0 100%);
+}
+
+.winter-highway-ridge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #edf6f6;
+  clip-path: polygon(21% 39%, 30% 0, 38% 39%, 33% 28%, 30% 35%, 28% 23%, 25% 33%, 21% 39%, 50% 36%, 55% 17%, 61% 37%, 56% 30%, 54% 36%, 52% 29%, 50% 36%);
+}
+
+.winter-highway-foothill {
+  inset-block-start: 26%;
+  background: #40685e;
+  clip-path: polygon(0 20%, 14% 67%, 27% 31%, 41% 69%, 52% 14%, 62% 61%, 73% 27%, 86% 66%, 100% 41%, 100% 100%, 0 100%);
+}
+
+.winter-highway-pines {
+  inset: 18% 2% 44%;
+  background: #244f45;
+  clip-path: polygon(0 100%, 2% 33%, 4% 100%, 6% 9%, 8% 100%, 10% 51%, 12% 100%, 18% 100%, 20% 47%, 22% 100%, 48% 100%, 50% 38%, 52% 100%, 54% 72%, 56% 100%, 84% 100%, 86% 41%, 88% 100%, 90% 12%, 92% 100%, 94% 58%, 96% 100%, 98% 35%, 100% 100%);
+}
+
+.winter-highway-tunnel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  width: var(--tunnel-width);
+}
+
+.winter-highway-tunnel::before {
+  content: "";
+  position: absolute;
+  inset: 0 -36% 0 0;
+  background:
+    linear-gradient(158deg, #edf4f4 0 16%, #b8ceca 17% 21%, transparent 22%),
+    repeating-linear-gradient(158deg, #52686c 0 4px, #738687 4px 6px, #435953 6px 10px);
+  clip-path: polygon(0 0, 31% 0, 44% 8%, 54% 7%, 63% 19%, 73% 20%, 80% 30%, 90% 39%, 100% 56%, 67% 56%, 51% 65%, 38% 68%, 21% 100%, 0 100%);
+}
+
+.winter-highway-tunnel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    linear-gradient(150deg, #d9e7e5 0 11%, transparent 12%),
+    repeating-linear-gradient(153deg, #627977 0 3px, #4e645f 3px 7px, #819596 7px 8px);
+  clip-path: polygon(0 0, 28% 0, 39% 13%, 54% 26%, 44% 29%, 36% 35%, 26% 46%, 22% 100%, 0 100%);
+}
+
+.winter-highway-tunnel-portal {
+  position: absolute;
+  inset: 0;
+}
+
+.winter-highway-tunnel-portal::before,
+.winter-highway-tunnel-portal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.winter-highway-tunnel-portal::before {
+  background:
+    repeating-linear-gradient(90deg, #696b5c59 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #d1cdbb 40%, #b6b3a1 52%, #8a8778 90%);
+  clip-path: polygon(10% 32%, 81% 28%, 97% 34%, 97% 87%, 27% 100%, 10% 86%);
+}
+
+.winter-highway-tunnel-portal::after {
+  background: #a6aca5;
+  clip-path: polygon(10% 32%, 81% 28%, 97% 34%, 27% 38%);
+}
+
+.winter-highway-tunnel-vents {
+  position: absolute;
+  z-index: 1;
+  inset: 18% 37% auto 27%;
+  height: 10%;
+  background: linear-gradient(0deg, #647476 0 48%, #d3d9ce 52%);
+  clip-path: polygon(6% 100%, 6% 38%, 35% 26%, 41% 80%, 63% 59%, 63% 8%, 93% 0, 100% 59%, 100% 80%);
+}
+
+.winter-highway-tunnel-bore {
+  position: absolute;
+  z-index: 1;
+  inset: auto 6% 5px var(--far-bore);
+  height: 13px;
+  border-radius: 1px 1px 0 0;
+  background:
+    repeating-linear-gradient(90deg, #d5b77a 0 1px, transparent 1px 4px) 4px 3px / 45% 1px no-repeat,
+    linear-gradient(90deg, #172023 42%, #384343);
+  box-shadow: inset 1px 1px #605d50;
+}
+
+.winter-highway-tunnel-bore[data-bore="near"] {
+  inset: auto 39% 0 var(--near-bore);
+}
+
+.winter-highway-loop {
+  position: absolute;
+  left: 60%;
+  bottom: 44%;
+  width: clamp(22px, 10cqw, 74px);
+  height: 9px;
+  border-top: 1px solid #593e36;
+  background:
+    repeating-linear-gradient(62deg, transparent 0 4px, #69483b 4px 5px, transparent 5px 8px),
+    repeating-linear-gradient(118deg, transparent 0 4px, #593e36 4px 5px, transparent 5px 8px),
+    repeating-linear-gradient(90deg, #523d36 0 1px, transparent 1px 7px);
+}
+
+.winter-highway-loop i {
+  position: absolute;
+  right: 14%;
+  bottom: 100%;
+  width: 13px;
+  height: 5px;
+  border-radius: 1px 2px 0 0;
+  background: linear-gradient(90deg, #b0c9cc 0 2px, transparent 2px 4px, #b0c9cc 4px 6px, transparent 6px) 3px 1px / 7px 2px no-repeat, #873d33;
+  box-shadow: -10px 1px #b98b55;
+}
+
+.winter-highway-loop i::before {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 100%;
+  width: 2px;
+  height: 2px;
+  background: #594338;
+}
+
+.winter-highway-range {
+  inset-block-start: 27%;
+  background: #81969a;
+  clip-path: polygon(0 70%, 9% 43%, 20% 61%, 33% 31%, 40% 39%, 51% 5%, 61% 40%, 72% 27%, 86% 56%, 100% 36%, 100% 100%, 0 100%);
+}
+
+.winter-highway-prairie {
+  inset-block-start: 49%;
+  background: #7d8665;
+  clip-path: polygon(0 27%, 16% 48%, 36% 28%, 52% 56%, 70% 35%, 100% 52%, 100% 100%, 0 100%);
+}
+
+.winter-highway-skyline {
+  position: absolute;
+  left: 38%;
+  bottom: 44%;
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  height: 19px;
+  width: clamp(20px, 12cqw, 100px);
+}
+
+.winter-highway-skyline i {
+  flex: 1;
+  min-width: 0;
+  height: var(--building, 13px);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 1px, #668088 1px 2px, transparent 2px 4px),
+    linear-gradient(0deg, #354653, #5b6b78);
+}
+
+.winter-highway-skyline i:nth-child(1) { --building: 8px; }
+.winter-highway-skyline i:nth-child(2) { --building: 15px; }
+.winter-highway-skyline i:nth-child(4) { --building: 18px; }
+.winter-highway-skyline i:nth-child(5) { --building: 12px; }
+.winter-highway-skyline i:nth-child(6) { --building: 9px; }
+
+.winter-highway-skyline .winter-highway-cash-register {
+  flex: 1.2;
+  --building: 18px;
+  border-radius: 1px 6px 0 0;
+  clip-path: polygon(0 23%, 28% 23%, 28% 0, 80% 0, 100% 12%, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(0deg, transparent 0 2px, #af9086 2px 3px), #795d5b;
+}
+
+.winter-highway-stadium {
+  position: absolute;
+  left: 15%;
+  bottom: 44%;
+  width: clamp(19px, 8cqw, 57px);
+  height: 12px;
+  border-radius: 50% 50% 18% 18% / 23% 23% 60% 60%;
+  background: repeating-linear-gradient(0deg, #798b93 0 1px, #c0cbd0 1px 3px);
+  box-shadow: inset 0 1px #e6e9e7;
+}
+
+.winter-highway-stadium i {
+  position: absolute;
+  inset: 1px 10% auto;
+  height: 4px;
+  border: 1px solid #e1e7e7;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #bc794c 16%, #49606b 17% 83%, #bc794c 84%);
+}
+
+.winter-highway-campus {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: clamp(46px, 19cqw, 125px);
+}
+
+.winter-highway-moby-arena {
+  position: absolute;
+  bottom: 44%;
+  left: 0;
+  width: clamp(32px, 13cqw, 84px);
+  height: 19px;
+  border-radius: 45% 45% 10% 10% / 26% 26% 20% 20%;
+  background: repeating-linear-gradient(90deg, #a39175 0 1px, #cdbea2 1px 6px);
+  box-shadow: inset 0 4px #dfe1d6, inset 0 5px #8f9485, 0 1px #5e6857;
+}
+
+.winter-highway-moby-arena::before {
+  content: "";
+  position: absolute;
+  inset: auto 17% 0;
+  height: 6px;
+  border: 1px solid #dbcdb2;
+  border-bottom: 0;
+  background: repeating-linear-gradient(90deg, #304f50 0 4px, #9aa7a0 4px 5px);
+}
+
+.winter-highway-ram-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  translate: -50%;
+  width: clamp(16px, 5cqw, 22px);
+  height: auto;
+}
+
+.winter-highway-aggie-a {
+  position: absolute;
+  right: 2%;
+  bottom: 44%;
+  display: grid;
+  place-items: end center;
+  isolation: isolate;
+  width: 43%;
+  height: 17px;
+  padding-bottom: 1px;
+  color: #f7f6eb;
+  font: 900 10px/1 var(--font-sans);
+  text-shadow: 0 1px #274b3b;
+}
+
+.winter-highway-aggie-a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(148deg, #a0ac86 27%, #5c7959 45%, #34614c 89%);
+  clip-path: polygon(0 100%, 11% 72%, 31% 57%, 48% 9%, 68% 13%, 81% 39%, 100% 60%, 100% 100%);
+}
+
+.winter-highway-road {
+  position: absolute;
+  inset: var(--road-inset) 0 0;
+  border-block: 1px solid #aeb2a9;
+  background:
+    linear-gradient(90deg, #152629 0, #293b3d calc(var(--tunnel-width) - 15px), transparent calc(var(--tunnel-width) + 4px)),
+    repeating-linear-gradient(90deg, #e8d5ab 0 12px, transparent 12px 27px) center / 100% 1px no-repeat,
+    #354253;
+}
+
+.winter-highway-sign {
+  position: absolute;
+  inset: 3px auto auto 4%;
+  width: 26px;
+  padding: 1px 0;
+  border: 1px solid #dfeee3;
+  border-radius: 2px;
+  background: #185639;
+  color: #f7f7ef;
+  text-align: center;
+  font: 700 7px/1 var(--font-mono);
+}
+
+.winter-highway-region--mountains .winter-highway-sign { left: min(calc(var(--tunnel-width) + 3px), calc(100% - 26px)); }
+
+.winter-highway-sign::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 6px;
+  background: #d7e3d8;
+}
+
+.winter-highway-lane {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  --lane-offset: calc((100% - var(--road-inset)) / 2 + 1px);
+  --bore-start: var(--far-bore);
+  /* Keep traffic in front of the facade until it reaches its own opening. */
+  mask-image: linear-gradient(90deg, transparent var(--bore-start), #000 calc(var(--bore-start) + 6px));
+}
+
+.winter-highway-lane[data-depth="near"] {
+  z-index: 2;
+  --lane-offset: 1px;
+  --bore-start: var(--near-bore);
+}
+
+.winter-highway-car-track {
+  position: absolute;
+  inset: auto -28px var(--lane-offset) -28px;
+  transform: translateX(var(--parking));
+  animation: winter-highway-drive var(--duration) linear var(--delay) infinite;
+}
+
+.winter-highway-lane[data-depth="far"] .winter-highway-car-track { animation-direction: reverse; }
+
+.winter-highway-car {
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  width: var(--length, 21px);
+  height: 8px;
+  border-radius: 6px 6px 2px 2px;
+  background:
+    radial-gradient(circle at 23% 91%, #202a33 0 1.5px, transparent 1.7px),
+    radial-gradient(circle at 76% 91%, #202a33 0 1.5px, transparent 1.7px),
+    linear-gradient(90deg, #f7cb7a 0 2px, transparent 2px calc(100% - 2px), #fdf4dc calc(100% - 2px)) 0 65% / 100% 1px no-repeat,
+    var(--body);
+  box-shadow: 0 1px 2px #17212b80;
+}
+
+.winter-highway-car::before {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 22%;
+  width: 52%;
+  height: 5px;
+  background: linear-gradient(90deg, var(--body) 34%, #e4f2f986 37% 64%, var(--body) 66%), var(--body);
+  clip-path: polygon(0 100%, 22% 12%, 76% 12%, 100% 100%);
+}
+
+.winter-highway-lane[data-depth="far"] .winter-highway-car { transform: scale(-.84, .76); }
+
+@container (max-width: 280px) {
+  .winter-highway-skyline { left: 32%; width: clamp(15px, 10cqw, 27px); }
+  .winter-highway-stadium { left: 9%; }
+}
+
+@keyframes winter-highway-drive {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .winter-highway-car-track { animation: none; }
+}

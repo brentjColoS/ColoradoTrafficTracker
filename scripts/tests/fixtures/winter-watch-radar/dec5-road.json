@@ -1,0 +1,48 @@
+[
+  {
+    "code": "I70",
+    "at": "2026-12-05T21:42:35.596Z",
+    "until": "2026-12-06T03:18:40.781Z",
+    "start": 241,
+    "end": 259,
+    "direction": "W",
+    "kind": "restriction",
+    "tone": "restriction",
+    "label": "Commercial vehicles: chains required",
+    "requirement": "Chain law"
+  },
+  {
+    "code": "I70",
+    "at": "2026-12-05T22:14:38.260Z",
+    "until": "2026-12-06T00:25:57.354Z",
+    "start": 247,
+    "end": 247,
+    "direction": "W",
+    "kind": "restriction",
+    "tone": "closure",
+    "label": "Safety closure at Floyd Hill"
+  },
+  {
+    "code": "I70",
+    "at": "2026-12-06T02:30:43.202Z",
+    "until": "2026-12-06T02:53:10.637Z",
+    "start": 213,
+    "end": 213,
+    "direction": "E",
+    "kind": "restriction",
+    "tone": "closure",
+    "label": "Safety closure near Dillon"
+  },
+  {
+    "code": "I70",
+    "at": "2026-12-06T04:06:40.341Z",
+    "until": "2026-12-06T04:38:49.070Z",
+    "start": 205,
+    "end": 213,
+    "direction": "E",
+    "kind": "restriction",
+    "tone": "restriction",
+    "label": "Commercial vehicles: chains required",
+    "requirement": "Chain law"
+  }
+]

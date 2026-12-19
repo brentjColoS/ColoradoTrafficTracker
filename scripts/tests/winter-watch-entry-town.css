@@ -1,0 +1,213 @@
+.winter-entry-town {
+  --window-light: linear-gradient(#ffe5ab, #ffbb5b);
+  position: absolute;
+  inset: auto 9px 7px;
+  display: grid;
+  grid-template-columns: 30fr 33fr 9fr 28fr;
+  align-items: end;
+}
+.winter-entry-neighborhood {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: space-evenly;
+  gap: clamp(3px, .65cqw, 12px);
+  min-width: 0;
+  padding-inline: 3px;
+}
+.winter-entry-neighborhood::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 3px;
+  background: linear-gradient(var(--snow-drift) 27%, color-mix(in srgb, #7792a1 74%, var(--panel)) 30% 70%, var(--snow-drift) 74%);
+}
+.winter-entry-neighborhood .winter-entry-grove {
+  flex: 0 1 49px;
+  min-width: 12px;
+}
+.winter-entry-crossing {
+  display: grid;
+  justify-items: center;
+}
+.winter-entry-building {
+  position: relative;
+  flex: 0 1 var(--building-width);
+  min-width: 14px;
+  height: var(--building-height);
+  border-radius: 1px 1px 0 0;
+  transform-origin: center bottom;
+  background:
+    var(--window-light) 18% 36% / 4px 4px no-repeat,
+    var(--window-light) 78% 36% / 4px 4px no-repeat,
+    linear-gradient(#57483d, #57483d) 50% 100% / 4px 7px no-repeat,
+    var(--wall);
+}
+.winter-entry-building::before {
+  content: "";
+  position: absolute;
+  inset: auto -3px 100%;
+  height: 6px;
+  background: linear-gradient(172deg, var(--snow-drift) 68%, var(--roof) 72%);
+  clip-path: polygon(0 100%, 34% 12%, 68% 12%, 100% 100%);
+}
+.winter-entry-lodge {
+  --building-width: 35px;
+  --building-height: 11px;
+  --wall: #925f4a;
+  --roof: #67453a;
+}
+.winter-entry-shop {
+  --building-width: 35px;
+  --building-height: 15px;
+  --wall: #a46158;
+  --awning: #b54d51;
+  --roof: #763f42;
+  background:
+    var(--window-light) 5px 7px / 8px 5px no-repeat,
+    var(--window-light) 86% 70% / 7px 5px no-repeat,
+    linear-gradient(#6a4141, #6a4141) 50% 100% / 5px 8px no-repeat,
+    var(--wall);
+}
+.winter-entry-shop::before {
+  inset-inline: -1px;
+  height: 3px;
+  clip-path: none;
+  border-radius: 2px 2px 0 0;
+}
+.winter-entry-shop::after {
+  content: "";
+  position: absolute;
+  inset: 2px -2px auto;
+  height: 4px;
+  border-radius: 1px 1px 2px 2px;
+  background: repeating-linear-gradient(105deg, var(--awning) 0 4px, #ffe8d0 4px 8px);
+}
+.winter-entry-shop--green {
+  --wall: #657b70;
+  --roof: #4e665c;
+  --awning: #518372;
+}
+.winter-entry-bakery {
+  --building-width: 37px;
+  --building-height: 12px;
+  --wall: #b48c61;
+  --roof: #72554c;
+}
+.winter-entry-bakery--blue {
+  --wall: #6e8e9d;
+  --roof: #527080;
+}
+.winter-entry-clocktower {
+  --building-width: 18px;
+  --building-height: 13px;
+  --wall: #627f84;
+  --roof: #36565e;
+  background:
+    radial-gradient(circle, #604d43 0 .65px, #ffe9b9 .85px 2.6px, transparent 2.85px) 50% 1px / 7px 7px no-repeat,
+    var(--window-light) 50% 100% / 4px 5px no-repeat,
+    var(--wall);
+}
+.winter-entry-clocktower::before {
+  inset-inline: -1px;
+  height: 6px;
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+.winter-entry-house {
+  --building-width: 25px;
+  --building-height: 12px;
+  --wall: #6e8171;
+  --roof: #465e53;
+}
+.winter-entry-house--red {
+  --wall: #a3675c;
+  --roof: #884d49;
+}
+.winter-entry-depot {
+  --building-width: 38px;
+  --building-height: 11px;
+  --wall: #997854;
+  --roof: #6e4d44;
+}
+.winter-entry-garage {
+  --building-width: 39px;
+  --building-height: 12px;
+  --wall: #788486;
+  --roof: #53646e;
+  background:
+    repeating-linear-gradient(#62757d 0 2px, #44585f 2px 3px) center bottom / 54% 8px no-repeat,
+    var(--window-light) 87% 57% / 4px 5px no-repeat,
+    var(--wall);
+}
+.winter-entry-lamppost {
+  position: relative;
+  flex: 0 0 2px;
+  height: 10px;
+  background: #50666d;
+}
+.winter-entry-lamppost::before {
+  content: "";
+  position: absolute;
+  inset: -3px -2px auto;
+  height: 4px;
+  border-radius: 2px 2px 1px 1px;
+  background: #ffe0a6;
+  box-shadow: 0 1px 5px 1px #f7bf69a8;
+}
+.winter-entry-fence {
+  flex: 0 1 34px;
+  height: 6px;
+  background:
+    linear-gradient(#f5fbff, #f5fbff) top / 100% 1px no-repeat,
+    linear-gradient(#94755e, #94755e) 0 2px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, #7a6559 0 2px, transparent 2px 7px);
+}
+.winter-entry-bridge {
+  position: relative;
+  display: block;
+  width: 80%;
+  max-width: 66px;
+  height: 6px;
+  border-block: 1px solid #677e89;
+  background: repeating-linear-gradient(90deg, #718e99 0 2px, transparent 2px 8px);
+}
+.winter-entry-bridge::before {
+  content: "";
+  position: absolute;
+  inset: -2px -1px auto;
+  border-top: 1px solid var(--snow-drift);
+}
+.winter-entry-bridge::after {
+  content: "";
+  position: absolute;
+  inset: auto 5px -8px;
+  height: 7px;
+  background: color-mix(in srgb, #659db7 70%, var(--panel));
+  transform: skewX(-22deg);
+  border-inline: 2px solid color-mix(in srgb, var(--snow-drift) 72%, var(--panel));
+}
+@container (max-width: 820px) {
+  .winter-entry-street-detail { display: none; }
+}
+@container (max-width: 430px) {
+  .winter-entry-town { inset-inline: 5px; }
+  .winter-entry-neighborhood--homes .winter-entry-lodge,
+  .winter-entry-neighborhood--depot .winter-entry-bakery,
+  .winter-entry-neighborhood--depot .winter-entry-lamppost { display: none; }
+  .winter-entry-building { scale: .88; }
+}
+@container (max-width: 245px) {
+  .winter-entry-town { grid-template-columns: minmax(0, 1fr); }
+  .winter-entry-neighborhood--homes,
+  .winter-entry-neighborhood--depot,
+  .winter-entry-crossing { display: none; }
+  .winter-entry-neighborhood--main { gap: 2px; padding-inline: 8px; }
+  .winter-entry-building { scale: .82; }
+  .winter-entry-snowman { left: 9%; }
+}
+@container (146px <= width <= 245px) {
+  .winter-entry-neighborhood--main .winter-entry-shop--green { display: block; }
+}
+@container (198px <= width <= 245px) {
+  .winter-entry-neighborhood--main .winter-entry-bakery { display: block; }
+}

@@ -1,0 +1,213 @@
+.winter-entry-scene {
+  position: relative;
+  align-self: stretch;
+  margin-block: -4px;
+  overflow: hidden;
+  border-radius: 5px;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.winter-entry-landscape {
+  --plow-duration: 14s;
+  --plow-timing: cubic-bezier(.37,.24,.63,.76);
+  --snow-drift: #f5fbff;
+  --road-start: 63px;
+  --road-end: 16px;
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, #e9ad48 55%, var(--panel)) 0 8px, transparent 8px 22px) 0 calc(100% - 2px) / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--snow-drift) 60%, var(--panel)), transparent 2px) bottom / 100% 7px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--incident-weather) 27%, var(--panel)), color-mix(in srgb, var(--incident-weather) 27%, var(--panel))) bottom / 100% 7px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--incident-weather) 26%, var(--panel)), var(--panel));
+}
+.winter-entry-landscape::before,
+.winter-entry-landscape::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+.winter-entry-landscape::before {
+  inset: 1px 0 7px;
+  background: color-mix(in srgb, var(--incident-weather) 20%, var(--panel));
+  clip-path: polygon(0 100%, 0 72%, 7% 38%, 12% 62%, 21% 9%, 29% 61%,
+    35% 45%, 42% 81%, 52% 24%, 57% 43%, 61% 21%, 68% 74%,
+    77% 12%, 86% 59%, 90% 34%, 100% 67%, 100% 100%);
+}
+.winter-entry-landscape::after {
+  inset: 36% 0 7px;
+  background: color-mix(in srgb, var(--incident-weather) 31%, var(--panel));
+  clip-path: polygon(0 100%, 0 43%, 10% 18%, 19% 60%, 29% 44%, 34% 23%, 47% 69%,
+    58% 49%, 64% 28%, 71% 55%, 82% 59%, 91% 17%, 100% 38%, 100% 100%);
+}
+.winter-entry-prop {
+  position: absolute;
+  left: var(--at);
+  translate: -50%;
+  bottom: 8px;
+}
+.winter-entry-grove {
+  --pine: color-mix(in srgb, var(--forest-soft) 80%, var(--panel));
+  width: clamp(22px, 6cqw, 55px);
+  height: 19px;
+  background: linear-gradient(170deg, var(--snow-drift) 32%, var(--pine) 34% 47%, var(--snow-drift) 49% 53%, var(--pine) 56%);
+  clip-path: polygon(0 100%, 19% 29%, 34% 100%, 28% 100%, 49% 4%, 68% 100%,
+    63% 100%, 76% 36%, 85% 100%, 82% 100%, 92% 66%, 100% 100%);
+}
+.winter-entry-bank {
+  position: absolute;
+  inset: auto var(--road-end) 3px var(--road-start);
+  height: 6px;
+  border-radius: 70% 28% 49% 30% / 76% 92% 38% 30%;
+  background: var(--snow-drift);
+  transform: scaleX(0);
+  transform-origin: right center;
+}
+.winter-entry-truck-path {
+  position: absolute;
+  inset: auto 0 4px;
+}
+.winter-entry-truck {
+  position: absolute;
+  right: var(--road-end);
+  bottom: 0;
+  width: 54px;
+}
+.winter-entry-truck svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.winter-entry-spray {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  right: 0;
+  bottom: 4px;
+  border-radius: 50%;
+  background: var(--snow-drift);
+  box-shadow: 5px -4px 0 -1px var(--snow-drift), 8px 3px 0 1px var(--snow-drift),
+    11px -3px 0 -1px var(--snow-drift), 7px -7px 0 -1px var(--snow-drift);
+  opacity: 0;
+}
+.winter-entry-snowman {
+  bottom: 6px;
+  width: 12px;
+  height: 11px;
+  border: 1px solid #8bacbd;
+  border-radius: 49% 48% 43% 44%;
+  background: radial-gradient(circle at 57% 55%, #5b737b 0 1px, var(--snow-drift) 1.4px);
+  transform-origin: bottom;
+}
+.winter-entry-snowman-head {
+  position: absolute;
+  left: 1px;
+  bottom: 8px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #8bacbd;
+  border-radius: 50%;
+  background: radial-gradient(circle at 65% 32%, #283942 0 .8px, transparent 1.2px),
+    radial-gradient(circle at 39% 32%, #283942 0 .8px, transparent 1.2px), var(--snow-drift);
+}
+.winter-entry-snowman-head::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -3px;
+  width: 9px;
+  height: 4px;
+  background: #283942;
+  clip-path: polygon(25% 0, 79% 0, 79% 60%, 100% 60%, 100% 100%, 0 100%, 0 60%, 25% 60%);
+}
+.winter-entry-snowman-head::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: -3px;
+  width: 4px;
+  height: 2px;
+  background: #dc782c;
+  clip-path: polygon(0 0, 100% 55%, 0 100%);
+}
+.winter-entry-scarf {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 9px;
+  height: 5px;
+  background: #ab465c;
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 80% 40%, 97% 100%, 71% 100%, 53% 40%, 0 40%);
+}
+.winter-entry-arm {
+  position: absolute;
+  top: 2px;
+  left: 9px;
+  width: 6px;
+  height: 1px;
+  border-radius: 1px;
+  background: #795340;
+  transform: rotate(-33deg);
+  transform-origin: left center;
+}
+
+.winter-entry-scene[data-clearing] .winter-entry-truck-path {
+  animation: winter-entry-drive var(--plow-duration) var(--plow-timing);
+}
+.winter-entry-scene[data-clearing] .winter-entry-beacon-blue {
+  animation: winter-entry-blue-beacon 1.4s step-end infinite;
+}
+.winter-entry-scene[data-clearing] .winter-entry-bank {
+  animation: winter-entry-clear var(--plow-duration) var(--plow-timing);
+}
+.winter-entry-scene[data-clearing] .winter-entry-spray {
+  animation: winter-entry-powder .78s ease-out infinite;
+}
+.winter-entry-scene[data-clearing] .winter-entry-snowman {
+  animation: winter-entry-snowman-reveal var(--plow-duration) ease-out;
+}
+.winter-entry-scene[data-clearing] .winter-entry-arm {
+  animation: winter-entry-wave .26s ease-in-out calc(var(--plow-duration) * .47) 4 alternate;
+}
+@keyframes winter-entry-drive {
+  from { transform: translateX(calc(var(--road-start) + var(--road-end) - 100%)); }
+  to { transform: translateX(0); }
+}
+@keyframes winter-entry-blue-beacon {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+@keyframes winter-entry-clear {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes winter-entry-powder {
+  from { transform: translate(0, 3px) scale(.55); opacity: 0; }
+  28% { opacity: 1; }
+  to { transform: translate(8px, -11px) scale(1.12); opacity: 0; }
+}
+@keyframes winter-entry-snowman-reveal {
+  0%, 31% { transform: translateY(6px) scale(.65); opacity: 0; }
+  43% { transform: translateY(-1px) scale(1.06); opacity: 1; }
+  48%, 100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes winter-entry-wave {
+  from { transform: rotate(-33deg); }
+  to { transform: rotate(-74deg); }
+}
+
+@container (max-width: 850px) {
+  .winter-entry-landscape { --plow-duration: 10.5s; }
+}
+@container (max-width: 520px) {
+  .winter-entry-landscape { --plow-duration: 8s; }
+}
+@container (max-width: 245px) {
+  .winter-entry-landscape { --plow-duration: 5.5s; --road-start: 46px; --road-end: 8px; }
+  .winter-entry-truck { scale: .74; transform-origin: right bottom; }
+  .winter-entry-grove { height: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .winter-entry-scene[data-clearing] [class] { animation: none; }
+}

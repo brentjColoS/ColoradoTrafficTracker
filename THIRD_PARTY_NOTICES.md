@@ -55,3 +55,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Winter Watch
+
+Road reports and plow positions: Colorado Department of Transportation via
+COtrip. Roadside measurements: CDOT stations via NOAA MADIS and Iowa State.
+Live and archived radar: [Iowa Environmental Mesonet, Iowa State University](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/).
+Regional radar images have been cropped, reprojected and recolored for display.

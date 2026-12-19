@@ -28,10 +28,34 @@ local deterministic responses; unexpected external requests and uncaught browser
 exceptions fail the test. These checks exercise the real HTML/CSS/JavaScript,
 including actual MapLibre rendering and its unavailable-renderer fallback.
 
-The Winter Watch fixture uses the same dashboard assets and checked-in route
-geometry with synthetic snowplow reports. Run `node scripts/tests/dashboard-preview.cjs`
-and open `/dashboard-experimental/winter-watch.html` on the printed loopback
-server. The fixture URL is served only by the test harness.
+### Winter Watch
+
+Run `node scripts/tests/dashboard-preview.cjs` and use the printed loopback
+origin. The preview server is not a live weather or plow collector.
+
+- `/dashboard-experimental/winter-watch.html` is the synthetic plow fixture.
+  `/dashboard-experimental/?winter-entry=1` adds sample shortcut controls.
+  These test routes and controls are not part of the released overview.
+- `/dashboard-experimental/winter-watch/` renders the live layout. The
+  Playwright suite supplies controlled API responses for plows, incidents,
+  radar and stations. Opening the harness directly is not a live-data check.
+- `/dashboard-experimental/winter-watch/dec5.html?corridor=I70` and
+  `/dashboard-experimental/winter-watch/dec9.html` use the checked-in
+  [storm records and radar images](winter-watch-conditions-replay.md).
+
+Run the focused checks after installing the locked browser dependencies:
+
+```bash
+node --test scripts/tests/winter-watch-entry.test.cjs scripts/tests/winter-watch-model.test.cjs scripts/tests/winter-watch-condition-model.test.cjs
+./scripts/ci/browser-checks.sh ui winter-watch.spec.ts
+```
+
+The checks distinguish stale, unavailable and fresh empty reports, exercise
+selection and synchronized map layers, and scrub across recorded road changes.
+Use the [sidecar checks](dashboard-sidecar-operations.md) for the actual
+packaged navigation and public API prefixes.
+
+### Pinned browser environment
 
 For the required pinned Linux browser environment, install the locked Node
 dependencies, then use the same runner as CI:

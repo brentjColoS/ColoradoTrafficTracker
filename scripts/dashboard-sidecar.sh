@@ -127,7 +127,7 @@ build_image() {
 }
 
 verify_upstream() {
-  local published origin winter_page image="${1:-$(image_name)}"
+  local published origin winter_page source_sha archive image="${1:-$(image_name)}"
   published="$(compose_image "$image" port "$service_name" 8080)"
   [[ "$published" =~ ^127\.0\.0\.1:[0-9]+$ ]] || {
     printf 'Sidecar must publish exactly one loopback upstream.\n' >&2
@@ -147,8 +147,24 @@ verify_upstream() {
     if [[ "$image" == *-sidecar2 ]]; then
       winter_page="$("$CURL_BIN" -fsS --max-time 15 "$origin/dashboard/winter-watch/")" || return 1
       if [[ "$winter_page" != *'id="winter-watch-geometry"'* ]]; then
-        printf 'Winter Watch did not serve its fixture page.\n' >&2
+        printf 'Winter Watch did not serve its corridor geometry.\n' >&2
         return 1
+      fi
+      # Older rollback images predate the weather and replay pages.
+      source_sha="${image##*:}"
+      source_sha="${source_sha%-sidecar2}"
+      if "$GIT_BIN" -C "$ROOT_DIR" cat-file -e "$source_sha:scripts/tests/winter-watch-storm-replay.cjs" 2>/dev/null; then
+        if [[ "$winter_page" != *'id="roadside-status"'* ]]; then
+          printf 'Winter Watch is missing its live weather panel. Check the packaged dashboard.\n' >&2
+          return 1
+        fi
+        for archive in dec5 dec9; do
+          winter_page="$("$CURL_BIN" -fsS --max-time 15 "$origin/dashboard/winter-watch/$archive.html")" || return 1
+          if [[ "$winter_page" != *'id="winter-storm-clock"'* ]]; then
+            printf 'Missing %s storm replay. Check the packaged dashboard.\n' "$archive" >&2
+            return 1
+          fi
+        done
       fi
     fi
   fi

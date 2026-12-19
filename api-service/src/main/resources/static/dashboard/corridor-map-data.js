@@ -543,7 +543,7 @@
       for (const child of value) visitCoordinates(child, bounds);
     }
 
-    return { usableCorridorFeature, usableIncidentFeatures, roadClosures, incidentHotspotFeatures, oneMileCombinedCells, frequency, trafficFeaturesForRoute, lineCoordinates, measuredRoute, routeMarkerAnchors, markerDistance, routeSlice, pointAtRouteDistance, speedRatio, finiteNumber, validPoint, incidentType, formatMarker, geometryBounds };
+    return { usableCorridorFeature, usableIncidentFeatures, roadClosures, incidentHotspotFeatures, oneMileCombinedCells, frequency, trafficFeaturesForRoute, lineCoordinates, measuredRoute, routeMarkerAnchors, nearestRouteDistance, distanceMiles, markerDistance, routeSlice, pointAtRouteDistance, speedRatio, finiteNumber, validPoint, incidentType, formatMarker, geometryBounds };
   }
 
   window.CorridorMapData = { create };

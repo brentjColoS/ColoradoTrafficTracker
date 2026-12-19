@@ -1,0 +1,103 @@
+.winter-plow-report {
+  --report-ice: var(--incident-weather);
+  --report-glow: color-mix(in srgb, var(--report-ice) 9%, var(--panel-muted));
+  padding: 12px;
+  background: linear-gradient(150deg, var(--report-glow), var(--panel-muted) 72%);
+}
+.winter-plow-report[data-report-stale="true"] { --report-ice: var(--gold-data); }
+.winter-plow-report header p { color: var(--report-ice); }
+.winter-plow-report h2 {
+  margin: 3px 0 0; font-size: var(--read-heading); line-height: 1.2; letter-spacing: -.02em;
+}
+.winter-plow-report p.winter-report-message { margin-top: 6px; }
+.winter-report-instruments {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
+  margin-top: 10px; padding-block: 8px;
+  border-block: 1px solid var(--line);
+}
+.winter-report-caption, .winter-speed-scale {
+  font: 500 10px/1.2 var(--font-mono); color: var(--muted);
+}
+.winter-report-speed { display: grid; align-content: center; gap: 5px; }
+.winter-report-speed b {
+  color: var(--gold-data); font-size: clamp(28px, 2.65vw, 38px); line-height: 1; letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.winter-report-speed small { margin-inline-start: 4px; font: 600 11px/1 var(--font-mono); color: var(--muted); }
+.winter-speed-track {
+  block-size: 5px; background: var(--line-strong); border-radius: 6px; overflow: hidden;
+}
+.winter-speed-track i {
+  display: block; block-size: 100%; inline-size: 0; background: var(--gold-data); border-radius: inherit;
+}
+.winter-speed-scale { display: flex; justify-content: space-between; }
+.winter-report-course {
+  min-inline-size: 74px; display: grid; justify-items: center; align-content: center; gap: 4px;
+  padding-inline-start: 9px; border-inline-start: 1px solid var(--line); text-align: center;
+}
+.winter-report-course b { font: 600 10px/1.15 var(--font-mono); white-space: nowrap; }
+.winter-report-course strong { margin: 0; font-size: var(--read-small); }
+.winter-compass {
+  position: relative; display: grid; place-items: center; width: 49px; height: 49px;
+  border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted);
+  background: radial-gradient(circle, var(--panel) 40%, transparent 41%);
+}
+.winter-compass span { position: absolute; font: 600 8px/1 var(--font-mono); }
+.winter-compass span:nth-child(1) { top: 3px; }
+.winter-compass span:nth-child(2) { right: 3px; }
+.winter-compass span:nth-child(3) { bottom: 3px; }
+.winter-compass span:nth-child(4) { left: 3px; }
+.winter-compass svg {
+  width: 27px; height: 27px; fill: var(--report-ice); transform-origin: center;
+}
+.winter-report-facts {
+  display: grid; gap: 5px; margin: 9px 0 0; font-size: var(--read-small);
+}
+.winter-report-facts > div {
+  display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); align-items: baseline; gap: 6px;
+}
+.winter-report-facts dt { color: var(--muted); }
+.winter-report-facts dd {
+  margin: 0; text-align: right; font: 600 11px/1.4 var(--font-mono); overflow-wrap: anywhere;
+}
+.winter-report-facts dd small { display: block; color: var(--muted); font: 500 10px/1.3 var(--font-mono); }
+.winter-report-facts dd small:empty { display: none; }
+.winter-plow-context { margin: 10px 0 0; padding-block-start: 8px; border-top: 1px solid var(--line); }
+.winter-plow-context h3 { margin: 0 0 5px; font-size: var(--read-small); }
+.winter-plow-context ul { margin: 0; padding: 0; display: grid; gap: 7px; list-style: none; }
+.winter-plow-context li { min-width: 0; font-size: var(--read-small); }
+.winter-plow-context button {
+  display: block; text-align: left; padding: 0 0 0 6px; border: 0; border-inline-start: 2px solid var(--report-context-color, var(--line-strong));
+  color: var(--ink); background: none; font: inherit; cursor: pointer;
+}
+.winter-plow-context button:hover { text-decoration: underline; }
+.winter-plow-context [data-plow-station] { --report-context-color: #b898e0; }
+.winter-plow-context li small { display: block; color: var(--muted); font: 500 10px/1.3 var(--font-mono); }
+.winter-plow-context li small:empty { display: none; }
+.winter-report-history { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
+.winter-report-history h3 { font-size: var(--read-small); margin: 0; }
+.winter-report-history header p { margin: 2px 0 0; color: var(--muted); }
+.winter-report-history ol {
+  display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 4px;
+  margin: 6px 0 0; padding: 0; list-style: none; text-align: center;
+}
+.winter-report-history li { min-inline-size: 0; }
+.winter-report-history-track {
+  display: flex; align-items: end; justify-content: center; height: 23px; border-bottom: 1px solid var(--line);
+}
+.winter-report-history-track i {
+  width: 48%; min-height: 2px; background: var(--report-ice); border-radius: 2px 2px 0 0;
+}
+.winter-plow-report .winter-report-history strong, .winter-report-history time {
+  display: block; font: 600 9px/1.3 var(--font-mono); overflow-wrap: anywhere;
+}
+.winter-plow-report .winter-report-history strong { margin: 3px 0 0; }
+.winter-report-history time { color: var(--muted); }
+.winter-report-locate { margin-top: 10px; }
+
+@media (min-width: 48.01rem) {
+  [data-winter-overview][data-live-watch] .watch .map-wrap {
+    align-self: stretch;
+    grid-template-rows: auto minmax(clamp(365px, 31vw, 445px), 1fr) auto;
+  }
+}
