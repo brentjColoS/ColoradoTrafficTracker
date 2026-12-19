@@ -13,7 +13,7 @@ const { conditionsMarkup, conditionSummaryMarkup, createConditionPanel } = requi
 const { createConditionModel } = require("./winter-watch-condition-model.cjs");
 const { stormReplayMarkup, storms, createStormReplay } = require("./winter-watch-storm-replay.cjs");
 const { createRadarLayer } = require("./winter-watch-radar-layer.cjs");
-const { createLiveWeather, liveLayerControls, liveStationPanel } = require("./winter-watch-live-weather.cjs");
+const { createLiveWeather, liveLayerControls, liveStationPanel, roadsidePanel } = require("./winter-watch-live-weather.cjs");
 const { shortcutStyle } = require("./winter-watch-shortcut-preview.cjs");
 
 const root = path.resolve(__dirname, "../..");
@@ -21,9 +21,9 @@ const staticRoot = "api-service/src/main/resources/static/dashboard/";
 const routesRoot = "routes-service/src/main/resources/routes/";
 const renderer = "vendor/maplibre-gl/6.10.0/";
 const assets = new Map([
-  ...["dashboard.css", "readability.css"].map(name =>
+  ...["dashboard.css", "readability.css", "browser-motion.css"].map(name =>
     ["/" + name, [staticRoot + name, "text/css"]]),
-  ...["browser-theme.js", "incident-types.js", "corridor-map-data.js", "corridor-map-style.js"].map(name =>
+  ...["browser-theme.js", "browser-motion.js", "incident-types.js", "corridor-map-data.js", "corridor-map-style.js"].map(name =>
     ["/" + name, [staticRoot + name, "text/javascript"]]),
   ...["interstate-25.svg", "interstate-70.svg"].map(name =>
     ["/" + name, [staticRoot + name, "image/svg+xml"]]),
@@ -37,13 +37,15 @@ const pageTemplate = (assetHref, overview) => `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
-<title>Winter Watch · ${overview?.live ? "CDOT plow reports" : overview ? "Road overview" : "Fixture preview"}</title>
+<title>Winter Watch · ${overview?.archive ? overview.archive.date + " storm replay" : overview?.live ? "Roads, weather and plows" : overview ? "Road overview" : "Fixture preview"}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${assetHref}${renderer}maplibre-gl.css">
 <link rel="stylesheet" href="${assetHref}dashboard.css">
 <link rel="stylesheet" href="${assetHref}readability.css">
+<link rel="stylesheet" href="${assetHref}browser-motion.css">
+<script src="${assetHref}browser-motion.js" defer></script>
 <script src="${assetHref}browser-theme.js" defer></script>
 <script src="${assetHref}incident-types.js" defer></script>
 <script src="${assetHref}corridor-map-data.js" defer></script>
@@ -229,13 +231,13 @@ __DASHBOARD_HEADER__
   ${overview?.archive ? stormReplayMarkup(overview.archive, overview.initialCorridor) : ""}
   <section class="watch comparison-panel" aria-label="Winter Watch">
     <aside class="rail">
-      <div><h1><span data-winter-symbol></span> <span id="watch-title">Winter Watch</span></h1><p id="watch-subtitle">Reported plows on tracked corridors · Synthetic observations</p></div>
+      <div><h1><span data-winter-symbol></span> <span id="watch-title">Winter Watch</span></h1><p id="watch-subtitle">Reported plows on tracked corridors</p></div>
       ${overview && !overview.live ? overview.rail : ""}
-      <div class="total-box" id="total-box"><div><div class="eyebrow">Reported snowplows</div><div class="total" id="total">–</div><span class="total-label" id="total-label">Loading demo</span></div><svg class="big-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg></div>
+      <div class="total-box" id="total-box"><div><div class="eyebrow">Reported snowplows</div><div class="total" id="total">–</div><span class="total-label" id="total-label">Loading reports</span></div><svg class="big-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg></div>
       <div class="overview-stats" id="overview-stats"><div class="eyebrow">By corridor and direction</div><div class="by-corridor" id="corridor-stats"></div></div>
       <div class="status-strip overview-stats" id="motion-stats"></div>
       ${overview?.live ? "" : '<section class="winter-direction-detail" id="direction-detail" aria-label="Direction breakdown" hidden></section>'}
-      <div class="source"><span><i class="source-dot" id="source-dot"></i><span id="source-state">Fixture data</span></span><span id="age">—</span></div>
+      <div class="source"><span><i class="source-dot" id="source-dot"></i><span id="source-state">Checking reports</span></span><span id="age">—</span></div>
       ${overview?.live ? liveReportPanel : `<div class="selection" aria-live="polite" id="selection"><div class="eyebrow">Selected report</div><strong>Select a plow</strong><div class="details">Choose an icon on the map or a sighting below.</div></div>`}
       ${overview?.live ? overview.rail : ""}
       ${overview?.live && !overview.archive ? liveStationPanel : ""}
@@ -245,7 +247,7 @@ __DASHBOARD_HEADER__
       <header>
         <div><h2 id="map-title">I-25 &amp; I-70 · Winter operations</h2><p id="map-subtitle">${overview?.live ? "Loading tracked corridors" : "Actual tracked route geometry · Illustrative traffic and snowplows"}</p></div>
         ${overview?.live ? '<div class="range-control winter-map-directions" role="group" aria-label="Filter plows by direction" id="direction-detail" hidden></div>' : ""}
-        <div class="map-controls">
+        ${overview?.live ? "" : `<div class="map-controls">
           <button type="button" class="refresh-button" id="replay-toggle" aria-describedby="map-note" disabled>Play replay</button>
           <div class="range-control" role="group" aria-label="Replay speed">
             <button type="button" data-replay-rate="1" aria-label="Real pace, one times" aria-pressed="false" title="Distance based on reported speed">1×</button>
@@ -253,15 +255,15 @@ __DASHBOARD_HEADER__
             <button type="button" data-replay-rate="16" aria-label="Review pace, sixteen times" aria-pressed="true" class="active" title="Faster visual review">16×</button>
           </div>
           <div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div>
-        </div>
+        </div>`}
         ${overview?.live && !overview.archive ? liveLayerControls : ""}
         ${overview?.live ? conditionSummaryMarkup : ""}
       </header>
-      <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Demo replay</b><span id="map-note-detail">Simulated positions and speeds</span></p></div>
+      <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Loading map</b><span id="map-note-detail"></span></p></div>
       <footer class="corridor-map-key" aria-label="Map legend">
-        <span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span>
+        ${overview?.live ? "" : `<span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span>
         <span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span>
-        <span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span>
+        <span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span>`}
         ${overview && !overview.live ? '<span><i class="winter-overview-legend-closure" aria-hidden="true"></i>Snow report</span>' : ""}
         ${overview?.live ? '<span class="winter-corridor-key">Tracked corridor</span>' : ""}
         <span data-overview-plow-key><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span>
@@ -272,6 +274,7 @@ __DASHBOARD_HEADER__
     </div>
   </section>
   ${overview?.live ? conditionsMarkup + liveSpeedBoard : ""}
+  ${overview?.live && !overview.archive ? roadsidePanel : ""}
   ${overview?.brief ?? ""}
   <section class="sightings incident-panel" id="sightings" aria-label="Recent sightings"${overview?.live ? " hidden" : ""}><h2>Recent sightings<br><span class="eyebrow">Illustrative only</span></h2></section>
   ${overview?.live ? "" : `<section class="winter-roster incident-panel" id="winter-roster" aria-labelledby="roster-title" hidden>
@@ -279,8 +282,8 @@ __DASHBOARD_HEADER__
       <div class="incident-table-wrap"><table><thead><tr><th scope="col">Report · Select to locate</th><th scope="col">Direction</th><th scope="col">Reported speed</th><th scope="col">Motion</th><th scope="col">Observation</th></tr></thead><tbody id="roster-rows"></tbody></table></div>
     </article>
   </section>`}
-  <section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
-  <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>
+  ${overview?.live ? '<footer class="winter-credit">CDOT via COtrip · Roadside stations via NOAA MADIS and Iowa State · Radar by Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
+  <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M3.5 12.5 10 5.5l6.5 7-6.5-2.4Z"/></symbol></svg>
 <!-- Snow Plow Truck by SVG Repo (CC0), adapted only to use currentColor.
@@ -291,6 +294,7 @@ __DASHBOARD_HEADER__
 const createModel = (${createWinterWatchModel.toString()});
 const createLiveClient = (${createWinterWatchLiveClient.toString()});
 const app = (${browserApp.toString()});
+const examples = ${overview?.live ? "[]" : JSON.stringify(demoReports)};
 const createRoadContext = ${overview?.live
     ? 'options => (' + overview.createRoadContext.toString() + ')(' + JSON.stringify(overview.roadPaths) + ', ' + overview.incidentLimit + ', options)'
     : "null"};
@@ -306,7 +310,7 @@ const liveWeather = ${overview?.live && !overview.archive ? '(' + createLiveWeat
 const module = await import("${assetHref}${renderer}maplibre-gl.mjs").catch(() => null);
 app(module ? (module.default || module) : null, createModel(), createLiveClient, overview, createReportPanel, createSpeedBoard,
   conditionRoutes ? (mapData, observationTime) => createConditions(conditionModel(mapData, conditionRoutes), observationTime) : null,
-  replay, radarLayer, liveWeather);
+  replay, radarLayer, liveWeather, examples);
 </script>
 </body></html>`;
 
@@ -410,10 +414,7 @@ function createSidecarPage({ overviewPreview = false, liveOverview = false, init
   return createPage({ dashboardHref: "../", assetHref: "../", overviewPreview, liveOverview, initialCorridor, archive });
 }
 
-async function browserApp(renderer, model, createLiveClient, createOverview, createReportPanel, createSpeedBoard,
-  createConditions, createReplay, createRadar, createWeather) {
-  const $ = id => document.getElementById(id);
-  const initialReports = [
+const demoReports = [
     {id:"demo-1",route:"I25",fraction:.20,direction:"SB",speed:32,name:"Fresh Plowder"},
     {id:"demo-2",route:"I25",fraction:.46,direction:"NB",speed:25},
     {id:"demo-3",route:"I25",fraction:.78,direction:"NB",speed:0},
@@ -423,11 +424,24 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     {id:"demo-7",route:"I70",fraction:.68,direction:"WB",speed:19},
     {id:"demo-8",route:"I70",fraction:.83,direction:"Unknown",speed:null}
   ];
+async function browserApp(renderer, model, createLiveClient, createOverview, createReportPanel, createSpeedBoard,
+  createConditions, createReplay, createRadar, createWeather, initialReports) {
+  const $ = id => document.getElementById(id);
   const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduceMotion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
+  const returnScene = $("winter-return-shortcut");
+  if (returnScene) {
+    let visible = false;
+    const updateScene = () => returnScene.toggleAttribute("data-visible", visible && !document.hidden);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      updateScene();
+    }).observe(returnScene);
+    document.addEventListener("visibilitychange", updateScene);
+  }
   const reportInterval = 5200, manualTravelTime = 1300;
   const query = new URLSearchParams(location.search);
-  const live = location.pathname.startsWith("/dashboard-experimental/") && query.get("live") === "1";
+  const live = Boolean(createReportPanel) || (location.pathname.startsWith("/dashboard-experimental/") && query.get("live") === "1");
   const previewRoute = createOverview && ["I25", "I70"].includes(query.get("corridor")) ? query.get("corridor") : "both";
   const previewScenario = createOverview && query.get("state") === "fresh" ? "fresh" : "empty";
   const liveClient = live ? createLiveClient(window.fetch.bind(window)) : null;
@@ -437,6 +451,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   let corridor = previewRoute, direction = "all", layer = live ? "plows" : "both", scenario = live ? (createOverview ? "loading" : "unavailable") : createOverview ? previewScenario : "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
   const reportNumbers = new Map();
+  let nextReportNumber = 1;
   const reportNumber = report => reportNumbers.get(report.id);
   let replayEnabled = !live && !createOverview && !reduceMotion.matches, replayFinished = false, reportTimer = 0, replayRate = 16;
   if (live) document.body.dataset.liveWatch = "";
@@ -473,15 +488,15 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const background = style.layers.find(entry => entry.id === "map-background");
       background.paint["background-color"] = dark ? "#1c293d" : "#e4eaf2";
       Object.assign(topo.paint, {
-        "raster-brightness-min": dark ? .12 : .48,
-        "raster-brightness-max": dark ? .46 : .89,
-        "raster-contrast": -.2,
-        "raster-saturation": -.9,
-        "raster-opacity": dark ? .58 : .7
+        "raster-brightness-min": dark ? .12 : .26,
+        "raster-brightness-max": dark ? .76 : .94,
+        "raster-contrast": .04,
+        "raster-saturation": -.56,
+        "raster-opacity": .9
       });
     } else if (topo) {
       Object.assign(topo.paint, {"raster-brightness-min": 0, "raster-brightness-max": dark ? .62 : 1,
-        "raster-saturation": dark ? -.35 : 0, "raster-contrast": 0});
+        "raster-saturation": dark ? -.35 : 0, "raster-contrast": 0, "raster-opacity": 1});
     }
     return style;
   }
@@ -988,8 +1003,12 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       transition = from.size ? {from, duration: 900, elapsed: 0, startedAt: null} : null;
       reportPanel?.record(snapshot);
       liveSnapshot = snapshot;
+      if (reportNumbers.size > 1024) {
+        const active = new Set(snapshot.reports.map(report => report.id));
+        for (const id of reportNumbers.keys()) if (!active.has(id)) reportNumbers.delete(id);
+      }
       for (const report of snapshot.reports) {
-        if (!reportNumbers.has(report.id)) reportNumbers.set(report.id, reportNumbers.size + 1);
+        if (!reportNumbers.has(report.id)) reportNumbers.set(report.id, nextReportNumber++);
       }
       reports = snapshot.reports;
       scenario = snapshot.status.toLowerCase();
@@ -1021,8 +1040,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     else applyMap();
     scheduleReplay();
   }
-  $("scenario").addEventListener("change", event => selectScenario(event.target.value));
-  $("replay-toggle").addEventListener("click", () => {
+  $("scenario")?.addEventListener("change", event => selectScenario(event.target.value));
+  $("replay-toggle")?.addEventListener("click", () => {
     if (replayFinished) {
       freezeAnimation();
       transition = null;
@@ -1039,7 +1058,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     scheduleReplay(replayEnabled && !transition ? 1200 : reportInterval);
   });
   for (const id of ["advance", "refreshButton"]) {
-    $(id).addEventListener("click", () => live ? refreshLive(true) : advanceObservation(manualTravelTime));
+    $(id)?.addEventListener("click", () => live ? refreshLive(true) : advanceObservation(manualTravelTime));
   }
   document.querySelectorAll("[data-replay-rate]").forEach(button => {
     button.addEventListener("click", () => {
@@ -1087,7 +1106,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     map=new renderer.Map({container:"map",center:[-105.45,40],zoom:8,attributionControl:true,cooperativeGestures:true,
       refreshExpiredTiles:false,style:mapStyle(document.documentElement.dataset.theme)});
     map.addControl(new renderer.NavigationControl({showCompass:false}),"top-right");
-    map.once("load", () => {
+    map.once("style.load", () => {
       mapReady = true;
       replay?.attach(map);
       conditions?.attach(map);

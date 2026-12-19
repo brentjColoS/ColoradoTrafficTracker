@@ -390,5 +390,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .winter-highway-car-track { animation: none; }
+  :root:not([data-motion="full"]) .winter-highway-car-track { animation: none; }
 }

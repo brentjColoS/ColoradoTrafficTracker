@@ -43,16 +43,16 @@ const stormRadarFrames = new Set([...storms.values()].flatMap(storm => storm.fra
 function stormReplayMarkup(archive, corridor) {
   const radarGradient = archive.bands.map(({color, opacity}) =>
     color + Math.round(opacity * 255).toString(16).padStart(2, "0")).join(", ");
-  const scope = ["I25", "I70"].includes(corridor) ? "&amp;corridor=" + corridor : "";
+  const scope = ["I25", "I70"].includes(corridor) ? "?corridor=" + corridor : "";
   const links = [...storms.values()].map(storm =>
-    '<a data-winter-corridor-link href="?overview=1&amp;live=1&amp;replay=' + storm.id + scope + '"' +
+    '<a data-winter-corridor-link href="' + storm.id + '.html' + scope + '"' +
     (archive.id === storm.id ? ' aria-current="page"' : "") + '>' + storm.date + '</a>').join("");
 
   return `<section class="winter-storm comparison-panel" id="winter-storm-replay" aria-labelledby="winter-storm-title">
   <div class="winter-storm-header">
     <div><p class="eyebrow">Winter Watch archive</p><h2 id="winter-storm-title">${archive.date} storm replay</h2></div>
     <nav class="winter-storm-dates" aria-label="Archived storms">${links}</nav>
-    <a data-winter-corridor-link href="?overview=1&amp;live=1${scope}">Back to live Winter Watch</a>
+    <a data-winter-corridor-link href="./${scope}">Back to live Winter Watch</a>
   </div>
   <div class="winter-storm-controls">
     <button type="button" id="winter-storm-play" class="refresh-button">Play radar</button>

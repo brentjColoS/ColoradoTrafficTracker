@@ -168,9 +168,9 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
       const label = document.createElement(canLocate ? "button" : "span");
       const detail = document.createElement("small");
       const measurements = [];
-      if (Number.isFinite(station.temperature)) measurements.push(station.temperature + "°F pavement");
+      if (Number.isFinite(station.temperature)) measurements.push(number.format(station.temperature) + "°F pavement");
       if (Number.isFinite(station.gust)) measurements.push(station.gust + " mph gust");
-      const milepost = "MM " + number.format(station.marker);
+      const milepost = station.name ? station.name + " · near MM " + number.format(station.marker) : "MM " + number.format(station.marker);
       const miles = Math.abs(station.marker - context.marker);
       label.textContent = measurements.join(" · ");
       if (canLocate) {
@@ -179,7 +179,8 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
         label.setAttribute("aria-label", label.textContent + " · Locate station near " + milepost);
       }
       const distance = miles < .05 ? "Near plow milepost" : number.format(miles) + " mi along " + routeName(station.code);
-      detail.textContent = [milepost, distance, shortTime.format(new Date(station.at))].join(" · ");
+      detail.textContent = [milepost, distance, shortTime.format(new Date(station.at)),
+        Date.now() - Date.parse(station.at) >= 30 * 60_000 ? "Delayed" : ""].filter(Boolean).join(" · ");
       row.append(label, detail);
       rows.push(row);
     }

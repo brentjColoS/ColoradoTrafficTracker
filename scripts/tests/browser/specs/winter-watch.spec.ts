@@ -7,7 +7,7 @@ test('Winter Watch connects names to plows and highlights the selected report', 
       applicationReads.push(request.url());
     }
   });
-  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch/`);
+  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch/?overview=0`);
   await expect(page.getByRole('heading', {name: 'Winter Watch', exact: true})).toBeVisible();
   await expect(page.getByRole('link', {name: 'Colorado Traffic Tracker dashboard', exact: true}))
     .toHaveAttribute('href', '../');
@@ -588,11 +588,18 @@ test('the shortcut slides the dashboard in both directions and leads to the anim
     const top = () => document.querySelector('.corridor-summary-grid')!.getBoundingClientRect().top;
     const positions = [top()];
     document.querySelector<HTMLButtonElement>(`[data-entry-state="${state}"]`)!.click();
-    const start = performance.now();
-    while (performance.now() - start < 430) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      positions.push(top());
-    }
+    // Sample actual transition progress, not a wall clock that can expire on a busy runner.
+    const drawer = document.querySelector('#winter-entry-shortcut')!;
+    const slide = drawer.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-rows');
+    if (!slide?.effect) throw new Error('Missing Winter Watch slide transition');
+    slide.pause();
+    await slide.ready;
+    slide.currentTime = Number(slide.effect.getComputedTiming().duration) / 2;
+    positions.push(top());
+    slide.play();
+    await slide.finished;
+    positions.push(top());
     return positions;
   }, state);
 
@@ -625,8 +632,8 @@ test('the shortcut slides the dashboard in both directions and leads to the anim
   await expect(i70.locator('[data-landmark]')).toHaveCount(2);
   await expect(i25.locator('[data-landmark]')).toHaveCount(4);
   const mobyArena = i25.locator('[data-landmark="Moby Arena"]');
-  await expect(mobyArena.locator('img')).toBeVisible();
-  await expect.poll(() => mobyArena.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect(mobyArena.locator('svg')).toBeVisible();
+  await expect(mobyArena.locator('svg text')).toHaveText('CSU');
   const aggieA = i25.locator('[data-landmark="Colorado State University Aggie A"]');
   await expect(aggieA).toHaveText('A');
   expect((await mobyArena.boundingBox())!.x).toBeGreaterThan((await i25.locator('[data-landmark="Downtown Denver"]').boundingBox())!.x);

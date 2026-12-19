@@ -125,7 +125,8 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-api(?=\/|$)/, '/dashboard-api')
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
-  const winterWatchSidecarPath = applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
+  const stormPage = /^\/dashboard\/winter-watch\/(dec5|dec9)\.html$/.exec(applicationPath)?.[1];
+  const winterWatchSidecarPath = Boolean(stormPage) || applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
   if (applicationPath.startsWith('/dashboard/winter-watch/storm-radar/')) {
     const frame = applicationPath.split('/').at(-1);
     const {stormRadarFrames} = require('./winter-watch-storm-replay.cjs');
@@ -139,10 +140,11 @@ async function handleRequest(request, response) {
   }
   if (winterWatchSidecarPath || applicationPath === '/dashboard/winter-watch.html') {
     const {createPage, createSidecarPage} = require('./winter-watch-preview.cjs');
-    const overviewPreview = winterWatchSidecarPath && url.searchParams.get('overview') === '1';
-    const liveOverview = overviewPreview && url.searchParams.get('live') === '1';
+    const packagedLive = Boolean(stormPage) || (winterWatchSidecarPath && !url.searchParams.has('overview') && !url.searchParams.has('live'));
+    const overviewPreview = packagedLive || (winterWatchSidecarPath && url.searchParams.get('overview') === '1');
+    const liveOverview = packagedLive || (overviewPreview && url.searchParams.get('live') === '1');
     const initialCorridor = url.searchParams.get('corridor');
-    const archive = liveOverview ? url.searchParams.get('replay') : null;
+    const archive = stormPage || (liveOverview ? url.searchParams.get('replay') : null);
     const page = winterWatchSidecarPath ? await createSidecarPage({overviewPreview, liveOverview, initialCorridor, archive}) : await createPage({dashboardHref: './'});
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
     response.end(page);

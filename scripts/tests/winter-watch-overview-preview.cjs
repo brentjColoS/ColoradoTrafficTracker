@@ -20,9 +20,10 @@ const overviewHeading = '<h1><span data-winter-symbol></span> Winter Watch</h1>'
 const liveHeader = `<header class="winter-overview-page-header">
   ${overviewHeading}
   <nav class="winter-section-links" aria-label="Winter Watch sections">
-    <a href="?overview=1&amp;live=1&amp;replay=dec9" id="winter-storm-link" data-winter-corridor-link>Storm replay</a>
+    <a href="dec5.html" id="winter-storm-link" data-winter-corridor-link>Storm replay</a>
     <a href="#winter-conditions-title" id="winter-conditions-link" hidden>Road conditions <span aria-hidden="true">↓</span></a>
-    <a href="#roster-title">Plow speeds <span aria-hidden="true">↓</span></a>
+    <a href="#winter-roadside" id="winter-weather-link">Weather <span aria-hidden="true">↓</span></a>
+    <a href="#roster-title" id="winter-speeds-link" hidden>Plow speeds <span aria-hidden="true">↓</span></a>
     <a href="#winter-road-title">Road reports <span aria-hidden="true">↓</span></a>
   </nav>
 </header>`;
@@ -60,7 +61,7 @@ const metrics = `<dl class="corridor-metrics">
   </div>
   <div class="corridor-metric">
     <span class="metric-icon" data-winter-symbol></span>
-    <dt>Winter incidents</dt><dd><span data-route-weather>—</span><small class="metric-note" data-route-road-note></small></dd>
+    <dt>Road incidents</dt><dd><span data-route-weather>—</span><small class="metric-note" data-route-road-note></small></dd>
   </div>
   <div class="corridor-metric">
     <svg class="metric-icon incident-icon" aria-hidden="true"><use href="#icon-alert"/></svg>
@@ -166,7 +167,7 @@ function createWinterWatchOverview(routes, { selectScenario, live, observationTi
       const destination = new URL(link.href);
       if (corridor === "both") destination.searchParams.delete("corridor");
       else destination.searchParams.set("corridor", corridor);
-      if (link.href !== destination.href) link.href = destination.search;
+      if (link.href !== destination.href) link.href = destination.href;
     }
     roadContext?.setScope(corridor);
     const matches = code => corridor === "both" || code === corridor;
@@ -209,6 +210,7 @@ function createWinterWatchOverview(routes, { selectScenario, live, observationTi
     const formatTime = value => value ? observationTime.format(new Date(value)) : "—";
     document.body.dataset.winterOverviewState = state;
     document.body.dataset.winterOverviewReportDetail = String(hasPositions);
+    $("winter-speeds-link").hidden = !hasPositions;
     document.body.dataset.winterOverviewMapFailed = String(mapFailed);
     $("statusText").textContent = status.title;
     $("winter-overview-feed-note").textContent = status.note;
