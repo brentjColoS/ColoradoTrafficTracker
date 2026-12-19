@@ -4,7 +4,8 @@ function createConditionModel(mapData, corridors) {
   const displayName = {NORTHBOUND: "Northbound", SOUTHBOUND: "Southbound", EASTBOUND: "Eastbound", WESTBOUND: "Westbound"};
   const directions = {N: "NORTHBOUND", NB: "NORTHBOUND", S: "SOUTHBOUND", SB: "SOUTHBOUND",
     E: "EASTBOUND", EB: "EASTBOUND", W: "WESTBOUND", WB: "WESTBOUND"};
-  const priority = {closure: 7, avalanche: 6, ice: 5, snow: 4, wind: 3, wet: 2, restriction: 1};
+  const priority = {closure: 10, avalanche: 9, crash: 8, slide: 7, ice: 6, snow: 5,
+    fog: 4, wind: 3, wet: 2, restriction: 1, disabled: 0};
   const isPavementReport = report => report.kind === "surface" && report.source === "CDOT road conditions";
   const alignments = new Map();
 
@@ -22,7 +23,10 @@ function createConditionModel(mapData, corridors) {
     if (!line?.calibration.length) return null;
     const {calibration} = line;
     const minimum = calibration[0].marker, maximum = calibration.at(-1).marker;
-    const endpoints = [report.start, report.end].filter(Number.isFinite);
+    // A vehicle's reported location is a point, not a hazardous length of pavement.
+    const ends = [report.start, report.end].filter(Number.isFinite);
+    const endpoints = report.kind === "vehicle"
+      ? [report.marker, ...ends].filter(Number.isFinite).slice(0, 1) : ends;
     if (!endpoints.length && Number.isFinite(report.marker)) endpoints.push(report.marker);
     if (!endpoints.length) return null;
     const low = Math.min(...endpoints), high = Math.max(...endpoints);
@@ -31,7 +35,7 @@ function createConditionModel(mapData, corridors) {
     if (start === end && low !== high) return null;
     // A directionless restriction can appear as a reported point without claiming both carriageways.
     if (report.kind === "restriction" && direction === "shared" && report.direction !== "BOTH" && start !== end) return null;
-    return {...report, direction, start, end};
+    return {...report, direction, start, end, bothWays: report.direction === "BOTH"};
   }
 
   function geometryAt(code, direction, start, end) {
@@ -55,7 +59,7 @@ function createConditionModel(mapData, corridors) {
   function joinAdjacent(ranges) {
     const groups = new Map();
     for (const report of ranges) {
-      const key = JSON.stringify([report.kind, report.tone, report.label, report.at, report.source, report.requirement]);
+      const key = JSON.stringify([report.kind, report.tone, report.label, report.at, report.source, report.requirement, report.bothWays]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(report);
     }
@@ -120,14 +124,38 @@ function createConditionModel(mapData, corridors) {
       compareReports(feature.properties.reports[0], best.properties.reports[0]) < 0 ? feature : best, null);
   }
 
-  function milepostForPlow(plow) {
-    const {route: code, direction, longitude, latitude} = plow;
+  function hazardSigns(features) {
+    const signs = [];
+    for (const {id, properties: {code, direction, start, end, reports}} of features) {
+      const report = reports[0];
+      const {tone} = report;
+      function sign(marker, badge, rank) {
+        signs.push({type: "Feature", geometry: geometryAt(code, "shared", marker, marker),
+          properties: {role: "sign", conditionId: id, code, tone, badge, rank}});
+      }
+      if (report.kind === "vehicle") {
+        sign(start, report.commercial ? tone + "-CMV" : tone, 1);
+      } else if (tone === "closure") {
+        // A law or pavement boundary can split a closure into several features.
+        // Place a barrier only where each affected direction enters the closed stretch.
+        if (report.bothWays && start === end) sign(start, "BOTH", 0);
+        else if (report.bothWays) {
+          if (start === report.start) sign(start, code === "I70" ? "EB" : "NB", 0);
+          if (end === report.end) sign(end, code === "I70" ? "WB" : "SB", 0);
+        } else if (direction === "WESTBOUND" || direction === "SOUTHBOUND") {
+          if (end === report.end) sign(end, direction[0] + "B", 0);
+        } else if (start === report.start) {
+          sign(start, direction === "shared" ? "?" : direction[0] + "B", 0);
+        }
+      }
+    }
+    return signs;
+  }
+
+  function nearestMarker(code, position, direction, maximum) {
     const corridor = corridors[code];
-    const position = [longitude, latitude];
-    if (!corridor || !mapData.validPoint(position)) return null;
-    const knownDirection = directions[direction] ?? (Object.hasOwn(displayName, direction) ? direction : null);
-    const candidates = knownDirection ? [knownDirection] : ["shared", ...Object.keys(corridor.directional)];
-    const maximum = knownDirection ? 30 : 15;
+    if (!Object.hasOwn(corridors, code) || !mapData.validPoint(position)) return null;
+    const candidates = direction ? [direction] : ["shared", ...Object.keys(corridor.directional)];
     let best;
     for (const candidate of candidates) {
       const alignment = alignments.get(code + candidate);
@@ -143,7 +171,7 @@ function createConditionModel(mapData, corridors) {
         const [first, last] = [calibration[i - 1], calibration[i]];
         if (first.distance === last.distance || distance < Math.min(first.distance, last.distance) ||
             distance > Math.max(first.distance, last.distance)) continue;
-        // Ambiguous calibration should never place a plow outside the supported section.
+        // Never use ambiguous calibration to extend the supported section.
         if (marker !== null && distance !== first.distance) {
           marker = null;
           break;
@@ -151,9 +179,18 @@ function createConditionModel(mapData, corridors) {
         const fraction = (distance - first.distance) / (last.distance - first.distance);
         marker = first.marker + fraction * (last.marker - first.marker);
       }
-      if (marker !== null) best = {code, direction: knownDirection, marker, meters};
+      if (marker !== null) best = {code, direction, marker, meters};
     }
     return best ?? null;
+  }
+
+  function milepostForPlow({route, direction, longitude, latitude}) {
+    const known = directions[direction] ?? (Object.hasOwn(displayName, direction) ? direction : null);
+    return nearestMarker(route, [longitude, latitude], known, known ? 30 : 15);
+  }
+
+  function milepostForStation({code, coordinates}) {
+    return nearestMarker(code, coordinates, null, .5 * 1609.344)?.marker ?? null;
   }
 
   function compose(features) {
@@ -195,7 +232,7 @@ function createConditionModel(mapData, corridors) {
     });
   }
 
-  return {project, compose, primaryFeature, milepostForPlow, displayName};
+  return {project, compose, hazardSigns, primaryFeature, milepostForPlow, milepostForStation, displayName};
 }
 
 module.exports = {createConditionModel};

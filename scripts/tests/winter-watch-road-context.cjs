@@ -16,7 +16,7 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     summary: document.querySelector(`#winter-summary [data-corridor="${code}"]`),
     reports: document.querySelector(`[data-road-corridor="${code}"]`)
   }));
-  const winterTypes = new Set(["Snow", "Ice", "Avalanche"]);
+  const winterTypes = new Set(["Snow", "Ice", "Avalanche", "Wind", "Fog"]);
   const maxAge = 60 * 60_000;
   const refreshInterval = 120_000;
   let lastAttempt = -Infinity;
@@ -34,51 +34,76 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
 
   function currentTime(value, now) {
     const time = Date.parse(value);
-    return Number.isFinite(time) && time <= now && now - time <= maxAge;
+    return Number.isFinite(time) && time <= now && now - time < maxAge;
   }
 
   function activeReport(properties, code, now) {
     return properties?.corridor === code && properties.incidentProvider === "cdot"
       && properties.eventActive === true && properties.corridorActive === true
+      && properties.active !== false && (!properties.normalizedStatus || properties.normalizedStatus === "active")
       && properties.isOffCorridor !== true
       && !(Date.parse(properties.sourceStartedAt) > now)
       && !(Date.parse(properties.sourceEndedAt) <= now)
-      && !/\b(?:lifted|rescinded|cancelled)\b/i.test(properties.sourceType || "")
-      && !/\b(?:lifted|rescinded|cancelled)\b/i.test(properties.incidentTypeLabel || "");
+      && !/\b(?:lifted|rescinded|cancell?ed|cleared|reopened)\b/i.test(properties.sourceType || "")
+      && !/\b(?:lifted|rescinded|cancell?ed|cleared|reopened)\b/i.test(properties.incidentTypeLabel || "");
+  }
+
+  function vehicleHazard(report, type) {
+    const source = [report.sourceType, report.incidentTypeLabel].filter(Boolean).join(" ");
+    const lossOfControl = /\b(?:spin|spun)[ -]?out\b/i.test(source) ? "Spin-out" :
+      /\b(?:slide|slid)[ -]?out\b/i.test(source) ? "Slide-out" :
+      /\bjack[ -]?knif(?:e|ed)\b/i.test(source) ? "Jackknife" : null;
+    if (!lossOfControl && type !== "Crash" && type !== "Disabled Vehicle") return null;
+    // CDOT's additionalImpacts field, not a generic reference to trucks or chains in a note.
+    const commercial = String(report.incidentImpactLabel || "").split(" · ")
+      .some(impact => /^(?:commercial vehicle|cmv) involved$/i.test(impact)) ||
+      /^(?:cmv|commercial vehicle|semi(?:[ -]truck)?|tractor[ -]trailer) (?:crash|collision|rollover|spin[ -]?out|slide[ -]?out)\b/i.test(source);
+    const tone = lossOfControl ? "slide" : type === "Crash" ? "crash" : "disabled";
+    const label = lossOfControl ?? types.label(report, type);
+    return {tone, commercial, label: commercial && !/\bcommercial vehicle\b/i.test(label)
+      ? label + " · Commercial vehicle involved" : label};
   }
 
   function relevantReports(features, code, now) {
     const unique = new Map();
+    const outdated = new Set();
     for (const feature of features) {
       const report = feature?.properties;
       if (!activeReport(report, code, now)) continue;
       const type = types.classify(report);
-      const restriction = types.chainLaw(report);
       const closure = types.closureLabel(report.closedDirections);
-      if (!closure && !restriction && !winterTypes.has(type)) continue;
-      const priority = closure ? 0 : restriction ? 1 : 2;
+      const restriction = !closure && types.chainLaw(report);
+      const vehicle = !restriction && vehicleHazard(report, type);
+      if (!closure && !restriction && !vehicle && !winterTypes.has(type)) continue;
+      const priority = closure ? 0 : restriction ? 1 : vehicle ? 3 : 2;
       const key = report.referenceKey || feature.id;
-      if (!key) continue;
-      const matched = Date.parse(report.lastMatchedAt);
-      const observed = Number.isFinite(matched) && matched <= now ? matched : 0;
+      if (!key || !currentTime(report.lastMatchedAt, now)) {
+        outdated.add(key);
+        continue;
+      }
+      const observed = Date.parse(report.lastMatchedAt);
       const previous = unique.get(key);
       if (previous && previous.observed >= observed) continue;
       const closed = closure && (Array.isArray(report.closedDirections) ? report.closedDirections : JSON.parse(report.closedDirections));
       const confirmed = closed ? (code === "I70" ? ["E", "W"] : ["N", "S"]).filter(value => closed.includes(value)) : [];
       const direction = closure ? (confirmed.length === 2 ? "BOTH" : confirmed[0]) : report.travelDirection;
-      const tone = closure ? "closure" : restriction ? "restriction" : type.toLowerCase();
-      unique.set(key, { key, priority, type: closure ? "Closure" : restriction ? "Snow" : type, observed,
+      const tone = closure ? "closure" : restriction ? "restriction" : vehicle ? vehicle.tone : type.toLowerCase();
+      const kind = closure || restriction ? "restriction" : vehicle ? "vehicle" :
+        type === "Avalanche" ? "hazard" : type === "Wind" || type === "Fog" ? "weather" : "surface";
+      const symbol = closure ? "Closure" : restriction ? "Snow" : vehicle?.tone === "slide" ? "Traffic" : type;
+      const expiresAt = Math.min(observed + maxAge, Date.parse(report.sourceEndedAt) || Infinity);
+      unique.set(key, { key, priority, type: symbol, observed, expiresAt,
         group: restriction ? "restriction" : "weather",
-        condition: {direction, kind: closure || restriction ? "restriction" : type === "Avalanche" ? "hazard" : "surface",
-          tone, source: "CDOT incident report",
+        condition: {direction, kind, tone, commercial: vehicle?.commercial, source: "CDOT incident report",
           start: report.sourceStartMarker, end: report.sourceEndMarker, marker: report.closestMileMarker,
-          at: observed ? new Date(observed).toISOString() : null},
+          at: new Date(observed).toISOString()},
         requirement: restriction?.rowLabel,
-        label: [types.label(report, type), closure].filter(Boolean).join(" · "),
+        label: [vehicle?.label ?? types.label(report, type), closure].filter(Boolean).join(" · "),
         location: report.referenceLabel || report.locationLabel,
         detail: report.incidentDescription || report.incidentNote });
     }
-    return [...unique.values()].sort((a, b) => a.priority - b.priority || b.observed - a.observed);
+    const reports = [...unique.values()].sort((a, b) => a.priority - b.priority || b.observed - a.observed);
+    return {reports, delayed: [...outdated].some(key => !unique.has(key))};
   }
 
   function reportRow(report) {
@@ -134,14 +159,18 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
   function render(target, latest, incidents) {
     const now = Date.now();
     const features = incidents?.type === "FeatureCollection" && Array.isArray(incidents.features) ? incidents.features : null;
-    const reports = features ? relevantReports(features, target.code, now) : [];
     const checkedAt = latest?.incidentProvider === "cdot" ? latest.incidentFetchedAt : null;
     const freshIncidents = features && currentTime(checkedAt, now);
-    const partial = features?.length >= limit;
-    onConditions(target.code, freshIncidents && !partial
+    const {reports, delayed} = freshIncidents ? relevantReports(features, target.code, now) : {reports: []};
+    const truncated = features?.length >= limit;
+    const partial = truncated || delayed;
+    clearTimeout(target.expiry);
+    const expiresAt = Math.min(Date.parse(checkedAt) + maxAge, ...reports.map(report => report.expiresAt));
+    if (freshIncidents) target.expiry = setTimeout(() => render(target, latest, incidents), expiresAt - now);
+    onConditions(target.code, freshIncidents && !truncated
       ? reports.map(report => ({...report.condition, label: report.label, requirement: report.requirement})) : [],
-      Date.parse(checkedAt) + maxAge);
-    const reportCount = (count) => freshIncidents ? count + (partial ? "+" : "") : "—";
+      expiresAt);
+    const reportCount = count => !freshIncidents || (!count && partial) ? "—" : count + (partial ? "+" : "");
     for (const group of ["weather", "restriction"]) {
       setText(target.summary, "data-route-" + group, reportCount(reports.filter(report => report.group === group).length));
     }
@@ -159,8 +188,9 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     message.hidden = false;
     if (!features) message.textContent = "Road reports unavailable. Select Sync now to retry.";
     else if (!freshIncidents) message.textContent = "The last CDOT check is overdue or unknown. Select Sync now to retry.";
-    else if (partial) message.textContent = "The CDOT response reached the report limit. Additional reports may be available.";
-    else if (!reports.length) message.textContent = "No active snow, ice, avalanche, or traction reports in the latest CDOT check.";
+    else if (truncated) message.textContent = "The CDOT response reached the report limit. Additional reports may be available.";
+    else if (delayed) message.textContent = "Some reports are too old to show. Select Sync now to check again.";
+    else if (!reports.length) message.textContent = "No active winter reports or vehicle incidents in the latest CDOT check.";
     else message.hidden = true;
 
     const list = target.reports.querySelector("[data-road-list]");

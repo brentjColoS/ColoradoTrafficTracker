@@ -7,7 +7,7 @@ const conditionSummaryMarkup = `<a class="winter-condition-summary" id="winter-c
 
 const conditionsMarkup = `<section class="winter-conditions incident-panel" id="winter-conditions" aria-labelledby="winter-conditions-title" hidden>
   <header class="winter-conditions-header">
-    <div><h2 id="winter-conditions-title" tabindex="-1">Winter road conditions</h2><p>CDOT reports by milepost · Surface conditions, traction and chain laws, closures</p></div>
+    <div><h2 id="winter-conditions-title" tabindex="-1">Winter road conditions</h2><p>CDOT reports by milepost · Surface conditions, traction and chain laws, closures and incidents</p></div>
     <button type="button" class="refresh-button" id="winter-conditions-visibility" aria-pressed="true">Show on map</button>
   </header>
   <div class="winter-condition-coverage" id="winter-condition-coverage"></div>
@@ -40,14 +40,19 @@ function createConditionPanel(model, observationTime) {
     restriction: {color: "#ffd064", label: "Traction or chain law"},
     closure: {color: "#ff9ea6", label: "Road closure"},
     avalanche: {color: "#ddb9ff", label: "Avalanche report"},
-    wind: {color: "#9de7ae", label: "Wind report"}
+    wind: {color: "#9de7ae", label: "Wind report"},
+    fog: {color: "#e8eaf6", label: "Low visibility"},
+    crash: {color: "#ffa4a2", label: "Crash", icon: "Crash"},
+    slide: {color: "#ffd064", label: "Loss of control", icon: "Traffic"},
+    disabled: {color: "#93e2bc", label: "Disabled vehicle", icon: "Disabled Vehicle"}
   };
   const fallbackTone = {color: "#cbb6f4", label: "Road report"};
   const toneFor = name => tones[name] ?? fallbackTone;
   const sourceId = "winter-conditions-layer";
   const roadLayers = {
     casing: sourceId + "-casing", line: sourceId + "-line",
-    stripeCasing: sourceId + "-stripe-casing", stripe: sourceId + "-stripe", point: sourceId + "-point"
+    stripeCasing: sourceId + "-stripe-casing", stripe: sourceId + "-stripe", point: sourceId + "-point",
+    signs: sourceId + "-signs"
   };
   const edgeColor = "#222c42";
   const lineWidth = (selected, normal) => ["case", ["get", "selected"], selected, normal];
@@ -82,11 +87,70 @@ function createConditionPanel(model, observationTime) {
         direction: model.displayName[feature.properties.direction], tone: tones[report.tone]?.color
       });
     }
-    const nearby = stations.filter(station => station.code === code && Math.abs(station.marker - marker) <= 3 &&
+    const nearby = stations.filter(station => station.code === code && Number.isFinite(station.marker) &&
+      Math.abs(station.marker - marker) <= 3 &&
       (Number.isFinite(station.temperature) || Number.isFinite(station.gust)));
     const station = nearby.reduce((best, current) => !best || Math.abs(current.marker - marker) < Math.abs(best.marker - marker)
       ? current : best, null);
     renderPlowContext({marker, entries, station});
+  }
+
+  // MapLibre handles collisions between signs. The leader keeps each badge beside
+  // the highway and leaves the road itself free for the clickable plow markers.
+  function signImage({code, tone, badge}) {
+    const id = sourceId + "-" + code + "-" + badge;
+    if (map.hasImage(id)) return id;
+    const vertical = code === "I25";
+    const commercial = badge.endsWith("-CMV");
+    const width = tone === "closure" ? 32 : commercial ? 46 : 22;
+    const canvas = document.createElement("canvas");
+    canvas.width = (width + (vertical ? 22 : 0)) * 2;
+    canvas.height = (vertical ? 22 : 44) * 2;
+    const pen = canvas.getContext("2d");
+    pen.scale(2, 2);
+    pen.fillStyle = edgeColor;
+    if (vertical) pen.fillRect(width, 10, 22, 2);
+    else {
+      pen.fillRect(width / 2 - 1, 0, 2, 22);
+      pen.translate(0, 22);
+    }
+    pen.beginPath();
+    pen.roundRect(0, 0, width, 22, tone === "closure" ? 4 : 11);
+    pen.fill();
+    if (tone === "closure") {
+      pen.fillStyle = "#fff";
+      pen.fillRect(2, 2, 28, 4);
+      pen.fillRect(2, 16, 28, 4);
+      pen.fillStyle = "#c52e43";
+      for (const y of [2, 16]) {
+        for (const x of [2, 12, 22]) {
+          pen.beginPath();
+          pen.moveTo(x, y + 4);
+          pen.lineTo(x + 4, y);
+          pen.lineTo(x + 8, y);
+          pen.lineTo(x + 4, y + 4);
+          pen.fill();
+        }
+      }
+      pen.fillStyle = "#fff";
+      pen.font = "bold 10px sans-serif";
+      pen.textAlign = "center";
+      pen.fillText(badge, 16, 14.5);
+    } else {
+      if (commercial) {
+        pen.fillStyle = "#ffd064";
+        pen.font = "bold 10px sans-serif";
+        pen.fillText("CMV", 21, 14.5);
+      }
+      pen.translate(3, 3);
+      pen.scale(2 / 3, 2 / 3);
+      pen.strokeStyle = tones[tone].color;
+      pen.lineWidth = 2.4;
+      pen.lineCap = pen.lineJoin = "round";
+      pen.stroke(new Path2D(window.IncidentTypes.icon(tones[tone].icon).path));
+    }
+    map.addImage(id, pen.getImageData(0, 0, canvas.width, canvas.height), {pixelRatio: 2});
+    return id;
   }
 
   function updateMap() {
@@ -105,9 +169,24 @@ function createConditionPanel(model, observationTime) {
       const item = lineOf(label, "span");
       item.style.setProperty("--condition-tone", toneFor(tone).color);
       if (tone === "restriction") item.className = "winter-map-law-key";
+      if (tone === "closure") item.className = "winter-map-closure-key";
+      if (tones[tone]?.icon) {
+        item.className = "winter-map-incident-key";
+        item.prepend(window.IncidentTypes.svg(document, tones[tone].icon));
+      }
       return item;
     }) : []));
+    const signs = model.hazardSigns(rendered);
+    if (overlay && signs.some(sign => sign.properties.badge.endsWith("-CMV"))) {
+      const key = lineOf("CMV · Commercial vehicle", "span");
+      key.className = "winter-map-incident-key";
+      mapKey.append(key);
+    }
     if (!map) return;
+    for (const sign of signs) {
+      sign.properties.image = signImage(sign.properties);
+      mapFeatures.push(sign);
+    }
     map.getSource(sourceId).setData({type: "FeatureCollection", features: mapFeatures});
     const mode = overlay ? "visible" : "none";
     for (const id of Object.values(roadLayers)) map.setLayoutProperty(id, "visibility", mode);
@@ -139,10 +218,12 @@ function createConditionPanel(model, observationTime) {
         observationTime.format(new Date(report.at)), "small"));
       list.append(row);
     }
-    for (const station of stations.filter(item => Number.isFinite(item.temperature) &&
+    for (const station of stations.filter(item => Number.isFinite(item.temperature) && Number.isFinite(item.marker) &&
       item.code === code && item.marker >= start && item.marker <= end)) {
-      const row = lineOf("Pavement " + station.temperature + "°F at MM " + number.format(station.marker), "li");
-      row.append(lineOf("CDOT weather station · " + observationTime.format(new Date(station.at)), "small"));
+      const place = station.name || "MM " + number.format(station.marker);
+      const row = lineOf("Pavement " + Math.round(station.temperature * 10) / 10 + "°F at " + place, "li");
+      const source = station.name ? "CDOT station via Iowa State" : "CDOT weather station";
+      row.append(lineOf(source + " · " + observationTime.format(new Date(station.at)), "small"));
       list.append(row);
     }
     details.replaceChildren(lineOf(routeNames[code] + " · " + extent(start, end) +
@@ -302,11 +383,14 @@ function createConditionPanel(model, observationTime) {
       paint: {"line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [2.7, 1.8]}});
     map.addLayer({id: roadLayers.point, type: "circle", source: sourceId, filter: ["==", ["get", "role"], "point"],
       paint: {"circle-color": ["get", "color"], "circle-radius": lineWidth(8, 6), "circle-stroke-width": 2.5, "circle-stroke-color": edgeColor}});
+    map.addLayer({id: roadLayers.signs, type: "symbol", source: sourceId, filter: ["==", ["get", "role"], "sign"],
+      layout: {"icon-image": ["get", "image"], "symbol-sort-key": ["get", "rank"],
+        "icon-anchor": ["match", ["get", "code"], "I25", "right", "top"], "icon-padding": 1}});
     map.on("click", event => {
       if (event.originalEvent?.target?.closest?.(".plow-marker, .winter-station-marker")) return;
       if (visibility.getAttribute("aria-pressed") !== "true") return;
       const match = map.queryRenderedFeatures(event.point, {layers: [
-        roadLayers.point, roadLayers.stripeCasing, roadLayers.line, roadLayers.casing
+        roadLayers.signs, roadLayers.point, roadLayers.stripeCasing, roadLayers.line, roadLayers.casing
       ]})[0];
       if (match) select(match.properties.conditionId);
     });
@@ -345,7 +429,8 @@ function createConditionPanel(model, observationTime) {
     render();
   }
 
-  return {attach, setReports, setSurfaceReports, setScope, setStations, setPlowContext, openReport, setArchive};
+  return {attach, setReports, setSurfaceReports, setScope, setStations, setPlowContext, openReport, setArchive,
+    milepostForStation: model.milepostForStation};
 }
 
 module.exports = {conditionsMarkup, conditionSummaryMarkup, createConditionPanel};
