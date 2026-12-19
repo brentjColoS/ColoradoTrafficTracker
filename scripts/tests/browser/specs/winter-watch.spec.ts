@@ -78,3 +78,583 @@ test('pilot shows timestamped CDOT positions and distinguishes stale, unavailabl
   await page.locator('#refreshButton').click();
   await expect(page.locator('#total')).toHaveText('0');
 });
+
+test('live overview distinguishes zero, stale and unavailable by corridor', async ({page, dashboard}) => {
+  const observedAt = '2026-12-09T22:19:00Z';
+  const completedAt = '2026-12-09T22:24:00Z';
+  const report = {
+    id: '0123456789abcdef0123456789abcdef', route: 'I70', direction: 'WESTBOUND', longitude: -105.72,
+    latitude: 39.72, speed: 32, bearing: 270, observedAt,
+  };
+  let snapshot = {
+    status: 'FRESH', completedAt: completedAt as string | null, staleCorridors: [] as string[], reports: [report],
+  };
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: snapshot}));
+
+  await page.goto(`${dashboard.url}/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70`);
+  const state = page.locator('.dashboard-toolbar #statusText');
+  const i25 = page.locator('#winter-summary [data-corridor="I25"]');
+  const i70 = page.locator('#winter-summary [data-corridor="I70"]');
+  const sync = page.locator('.dashboard-toolbar #refreshButton');
+  await expect(state).toHaveText('Recent plow positions available');
+  await expect(i70).toBeVisible();
+  await expect(i70.locator('[data-route-count]')).toHaveText('1');
+  await expect(i70.locator('[data-route-moving]')).toHaveText('1');
+  await expect(i70.locator('.route-sign-card')).toContainText('Exit 206–274');
+  await expect(i25).toBeHidden();
+  await expect(page.locator('[data-overview-time="I70"] dd')).toContainText('3:19 PM MST');
+  await expect(page.locator('#winter-overview-check')).toContainText('3:24 PM MST');
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await expect(page.getByText('Sample advisory', {exact: false})).toHaveCount(0);
+
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(state).toHaveText('No recent plow reports');
+  await expect(i25.locator('[data-route-count]')).toHaveText('0');
+  await expect(page.locator('.plow-marker')).toHaveCount(0);
+  await expect(page.locator('#map')).toBeVisible();
+
+  const lastKnown = {...report, id: 'f'.repeat(32), route: 'I25', direction: 'SOUTHBOUND',
+    observedAt: '2026-12-09T22:20:00Z'};
+  snapshot = {...snapshot, staleCorridors: ['I25'], reports: [report, lastKnown]};
+  await sync.click();
+  await expect(state).toHaveText('CDOT plow reports are stale');
+  await expect(i25.locator('[data-route-count]')).toHaveText('–');
+  await page.getByRole('button', {name: 'Both Corridors', exact: true}).click();
+  await expect(state).toHaveText('I-25 plow reports are stale');
+  await expect(page.locator('#map-subtitle')).toHaveText('1 recent · 1 last known');
+  await expect(page.locator('.plow-marker[data-route="I25"]')).toHaveAttribute('data-position-stale', 'true');
+  await expect(page.locator('#winter-plow-report-title')).toHaveText('I-70 · Report 1');
+  await expect(i25.locator('.route-sign-card')).toBeVisible();
+  await expect(i70.locator('[data-route-count]')).toHaveText('1');
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await expect(state).toHaveText('Recent plow positions available');
+
+  snapshot = {...snapshot, status: 'STALE', staleCorridors: []};
+  await sync.click();
+  await expect(state).toHaveText('CDOT plow reports are stale');
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await expect(page.locator('[data-board-route="I70"]')).toContainText('Last known positions');
+
+  snapshot = {...snapshot, status: 'UNAVAILABLE', completedAt: null, reports: []};
+  await sync.click();
+  await expect(state).toHaveText('CDOT plow reports are unavailable');
+  await expect(i70.locator('[data-route-count]')).toHaveText('–');
+  await expect(page.locator('.plow-marker')).toHaveCount(0);
+  await expect(sync).toBeEnabled();
+});
+
+test('Winter Watch keeps winter road reports available on quiet days and returns to the selected dashboard corridor', async ({page, dashboard, request}) => {
+  const now = new Date('2026-12-09T23:30:00Z');
+  const recent = '2026-12-09T23:26:00Z';
+  const overdue = '2026-12-09T21:26:00Z';
+  let i25CheckedAt = overdue;
+  let extraReports = false;
+  const i70Path = '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70';
+  await page.clock.setFixedTime(now);
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({
+    json: {status: 'FRESH', completedAt: recent, staleCorridors: [], reports: []}
+  }));
+  await page.route('**/dashboard-experimental-api/traffic/latest?*', route => {
+    const corridor = new URL(route.request().url()).searchParams.get('corridor');
+    return route.fulfill({json: {corridor, incidentProvider: 'cdot', incidentFetchedAt: corridor === 'I25' ? i25CheckedAt : recent,
+      avgCurrentSpeed: 72, polledAt: recent}});
+  });
+  await page.route('**/dashboard-experimental-api/traffic/map/incidents/recent?*', route => {
+    const corridor = new URL(route.request().url()).searchParams.get('corridor');
+    const report = (id: string, sourceType: string, properties = {}) => ({
+      id, properties: {corridor, referenceKey: id, incidentProvider: 'cdot', corridorActive: true,
+        eventActive: true, sourceType, lastMatchedAt: recent, referenceLabel: 'Westbound near Floyd Hill',
+        incidentDescription: 'CDOT reported conditions near Floyd Hill.', ...properties}
+    });
+    return route.fulfill({json: {type: 'FeatureCollection', features: corridor === 'I25' ? [] : [
+      report('snow', 'Snow'),
+      report('snow', 'Snow', {lastMatchedAt: overdue}),
+      report('traction', 'Traction Law Code 15'),
+      report('lifted', 'Chain Law Code 18 Lifted'),
+      report('planned', 'Ice', {sourceStartedAt: '2026-12-10T23:30:00Z'}),
+      report('cleared', 'Ice', {eventActive: false}),
+      report('work', 'Road Construction'),
+      ...(extraReports ? Array.from({length: 4}, (_, i) => report('cold-' + i, 'Ice')) : [])
+    ]}});
+  });
+  const initialDocument = await request.get(dashboard.url + i70Path);
+  expect(await initialDocument.text()).toContain('href="../?winter-watch=live&amp;corridor=I70" data-winter-back');
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(dashboard.url + i70Path);
+  const i25 = page.locator('#winter-summary [data-corridor="I25"]');
+  const i70 = page.locator('#winter-summary [data-corridor="I70"]');
+  const roads = page.getByRole('region', {name: 'Winter road reports'});
+  await expect(i70.locator('[data-route-count]')).toHaveText('0');
+  await expect(i70.locator('[data-route-weather]')).toHaveText('1');
+  await expect(i70.locator('[data-route-restriction]')).toHaveText('1');
+  await expect(roads.locator('li')).toHaveCount(2);
+  await expect(roads.getByText('Passenger vehicles: winter equipment required')).toBeVisible();
+  await expect(roads.getByText('Traction law', {exact: true})).toBeVisible();
+  await expect(roads.locator('time').first()).toHaveAttribute('datetime', '2026-12-09T23:26:00.000Z');
+  await expect(page.getByText('72 mph', {exact: true})).toHaveCount(0);
+  await expect(page.locator('a[href*="cotrip.org"]')).toHaveCount(0);
+  await expect(roads.locator('[data-road-corridor="I25"]')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  extraReports = true;
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  const additional = roads.locator('[data-road-corridor="I70"] [data-road-more]');
+  await additional.getByText('Additional reports (1)').click();
+  await expect(additional.locator('li')).toBeVisible();
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  await expect(additional.locator('li')).toBeVisible();
+
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(i25.locator('[data-route-weather]')).toHaveText('—');
+  await expect(roads.getByText('The last CDOT check is overdue or unknown. Select Sync now to retry.')).toBeVisible();
+  await expect(roads.locator('[data-road-corridor="I70"]')).toBeHidden();
+  i25CheckedAt = recent;
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  await expect(i25.locator('[data-route-weather]')).toHaveText('0');
+
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await page.getByRole('link', {name: 'Back to Dashboard'}).click();
+  await expect(page).toHaveURL(/dashboard-experimental\/\?winter-watch=live&corridor=I70$/);
+  await expect(page.getByRole('button', {name: /^I-70, east/})).toHaveAttribute('aria-pressed', 'true');
+  const banner = page.getByRole('link', {name: 'Winter Watch', exact: true});
+  await expect(banner.locator('#winter-entry-scene')).toBeVisible();
+  await expect(page.getByRole('group', {name: 'Conditions for the dashboard shortcut'})).toHaveCount(0);
+  await expect(banner).toHaveAttribute('href', /overview=1&live=1&corridor=I70$/);
+  await page.getByRole('button', {name: 'Both Corridors', exact: true}).click();
+  await expect(banner).toHaveAttribute('href', /overview=1&live=1$/);
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await expect(banner).toHaveAttribute('href', /overview=1&live=1&corridor=I70$/);
+  await banner.click();
+  await expect(page).toHaveURL(dashboard.url + i70Path);
+  await expect(i70).toBeVisible();
+});
+
+test('Winter Watch keeps the dashboard header order and graphs distinct observations for the selected plow', async ({page, dashboard}) => {
+  const first = '2026-12-09T23:58:00Z';
+  const second = '2026-12-10T00:03:00Z';
+  const now = '2026-12-10T00:05:00Z';
+  await page.clock.setFixedTime(new Date(now));
+  const leading = {id: '0123456789abcdef0123456789abcdef', route: 'I70', direction: 'WESTBOUND',
+    longitude: -105.72, latitude: 39.72, speed: 32, bearing: 278, observedAt: first};
+  const parked = {id: 'abcdef0123456789abcdef0123456789', route: 'I70', direction: 'UNKNOWN',
+    longitude: -105.67, latitude: 39.73, speed: 0, bearing: null, observedAt: first};
+  let snapshot = {status: 'FRESH', completedAt: now, staleCorridors: [], reports: [leading, parked]};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: snapshot}));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const title = page.locator('main > .dashboard-toolbar + .winter-summary + header');
+  await expect(title.getByRole('heading', {name: 'Winter Watch', exact: true})).toBeVisible();
+  await expect(page.locator('main > header + #winter-return-shortcut').getByRole('link', {name: 'Back to Dashboard'})).toBeVisible();
+
+  const report = page.getByRole('region', {name: 'I-70 · Report 1'});
+  await expect(report.getByText('Most recently observed plow')).toBeVisible();
+  await expect(report.locator('#winter-report-speed')).toHaveText('32');
+  await expect(report.locator('#winter-report-bearing')).toHaveText('W · 278°');
+  await expect(report.locator('#winter-report-location')).toHaveText('39.72000° N, 105.72000° W');
+  await expect(report.locator('#winter-report-time')).toHaveAttribute('datetime', first);
+  await expect(report.getByRole('region', {name: 'Speed this visit'})).toBeHidden();
+
+  await report.getByRole('button', {name: 'Locate on map'}).click();
+  await expect(report.getByText('Selected plow', {exact: true})).toBeVisible();
+  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Report 1/})).toHaveAttribute('aria-pressed', 'true');
+
+  snapshot = {...snapshot, reports: [parked, {...leading, speed: 20, observedAt: second}]};
+  const sync = page.getByRole('button', {name: 'Sync now'});
+  await sync.click();
+  const history = report.getByRole('region', {name: 'Speed this visit'});
+  await expect(history.getByRole('listitem')).toHaveCount(2);
+  await expect(history).toContainText('Down 12 mph since prior observation');
+  await expect(report.locator('#winter-report-time')).toHaveAttribute('datetime', second);
+  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Report 1/})).toHaveAttribute('aria-pressed', 'true');
+  await sync.click();
+  await expect(history.getByRole('listitem')).toHaveCount(2);
+
+  await page.locator('#winter-roster').getByRole('button', {name: /^Report 2/}).click();
+  await expect(page.locator('#winter-report-speed')).toHaveText('0');
+  await expect(page.locator('#winter-report-bearing')).toHaveText('Unavailable');
+  await expect(page.locator('#winter-report-motion')).toHaveText('Stationary');
+  await expect(history).toBeHidden();
+});
+
+test('compares plow speeds by corridor and direction on a shared scale', async ({page, dashboard}) => {
+  const observedAt = '2026-12-09T23:58:00Z';
+  const report = {longitude: -105, latitude: 40, bearing: null, observedAt};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: {
+    status: 'FRESH', completedAt: observedAt, staleCorridors: [],
+    reports: [
+      {...report, id: '1'.repeat(32), route: 'I25', direction: 'NORTHBOUND', speed: 40},
+      {...report, id: '2'.repeat(32), route: 'I70', direction: 'WESTBOUND', speed: 20},
+      {...report, id: '3'.repeat(32), route: 'I70', direction: 'EASTBOUND', speed: 0},
+      {...report, id: '4'.repeat(32), route: 'I70', direction: 'UNKNOWN', speed: null}
+    ]
+  }}));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1');
+  const board = page.getByRole('region', {name: 'Plow speeds by direction'});
+  const i25 = board.locator('[data-board-route="I25"]');
+  const i70 = board.locator('[data-board-route="I70"]');
+  const north = i25.getByRole('region', {name: /Northbound/});
+  const west = i70.getByRole('region', {name: /Westbound/});
+  await expect(north.getByRole('button')).toContainText('40 mph');
+  await expect(north.locator('.winter-board-bar i')).toHaveAttribute('style', 'inline-size:50%');
+  await expect(west.locator('.winter-board-bar i')).toHaveAttribute('style', 'inline-size:25%');
+  await expect(i70.getByRole('region', {name: /Eastbound/}).getByRole('button')).toContainText('0 mph');
+  const unknown = i70.getByRole('region', {name: /Unknown direction/});
+  await expect(unknown.getByRole('button')).toContainText('Not reported');
+  await expect(unknown.locator('.winter-board-bar i')).toHaveCount(0);
+  await west.getByRole('button').click();
+  await expect(west.getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(west.getByRole('button')).toBeFocused();
+  await expect(page.locator('.plow-marker[data-direction="WB"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', {name: 'I-70 · Report 2'})).toContainText('Selected plow');
+
+  await page.setViewportSize({width: 390, height: 844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await page.getByRole('group', {name: 'Filter plows by direction'}).getByRole('button', {name: 'Westbound'}).click();
+  await expect(west.getByRole('button')).toBeVisible();
+  await expect(i70.getByRole('region', {name: /Eastbound/})).toHaveCount(0);
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await expect(page.locator('#winter-report-direction')).toHaveText('Westbound');
+});
+
+test('draws current road conditions without extending point-only reports', async ({page, dashboard}) => {
+  const checked = '2026-12-10T00:13:00Z';
+  let fetchedAt = checked;
+  let law = 'Traction Law Code 15';
+  let closure = false;
+  await page.clock.setFixedTime(new Date(checked));
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({
+    json: {status: 'FRESH', completedAt: checked, staleCorridors: [], reports: []}
+  }));
+  await page.route('**/dashboard-experimental-api/traffic/latest?*', route => route.fulfill({json: {
+    corridor: new URL(route.request().url()).searchParams.get('corridor'),
+    incidentProvider: 'cdot', incidentFetchedAt: fetchedAt
+  }}));
+  await page.route('**/dashboard-experimental-api/traffic/map/incidents/recent?*', route => {
+    const corridor = new URL(route.request().url()).searchParams.get('corridor');
+    const common = {corridor, incidentProvider: 'cdot', corridorActive: true, eventActive: true, lastMatchedAt: checked};
+    return route.fulfill({json: {type: 'FeatureCollection', features: corridor === 'I70' ? [
+      {id: 'ice', properties: {...common, sourceType: 'Ice', travelDirection: 'WESTBOUND', sourceStartMarker: 218, sourceEndMarker: 203}},
+      {id: 'traction', properties: {...common, sourceType: law, travelDirection: 'EASTBOUND', closestMileMarker: 217}},
+      ...(closure ? [{id: 'closure', properties: {...common, sourceType: 'Safety Closure',
+        closedDirections: ['W', 'UNKNOWN'], closestMileMarker: 230}}] : [])
+    ] : []}});
+  });
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const conditions = page.getByRole('region', {name: 'Winter road conditions'});
+  const summary = page.locator('#winter-condition-summary');
+  const mapLegend = page.locator('.corridor-map-key');
+  await expect(mapLegend.getByText('Traction law', {exact: true})).toBeVisible();
+  await expect(mapLegend.getByText('Tracked corridor', {exact: true})).toBeVisible();
+  await expect(summary).toHaveAttribute('href', '#winter-conditions-title');
+  await expect(conditions.getByRole('heading', {name: 'I-70 · Westbound'})).toBeVisible();
+  const coverage = conditions.getByRole('region', {name: 'I-70 · Mapped reports'});
+  await expect(coverage.getByRole('listitem').filter({hasText: 'Ice report'})).toContainText('12 mi');
+  await expect(coverage.getByRole('listitem').filter({hasText: 'Traction or chain law'})).toContainText('1 point');
+  await expect(coverage.locator('.winter-condition-strip')).toHaveCount(1);
+  const point = conditions.getByRole('button', {name: /^MM 217 · Passenger/});
+  await conditions.getByRole('button', {name: /^MM 206–218 ·/}).click();
+  await expect(summary).toContainText('I-70 · Westbound · MM 206–218');
+  await point.click();
+  await expect(point).toHaveAttribute('aria-pressed', 'true');
+  await expect(conditions.getByRole('heading', {name: 'I-70 · MM 217 · Eastbound'})).toBeVisible();
+  await expect(summary).toContainText('I-70 · Eastbound · MM 217');
+  await expect(summary).toContainText('Passenger vehicles: winter equipment required');
+  const map = page.locator('#map canvas');
+  await expect.poll(async () => {
+    const screenshot = await map.screenshot();
+    return page.evaluate(async image => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + image)).blob());
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      let count = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] === 120 && pixels[index + 1] === 193 && pixels[index + 2] === 92) count++;
+      }
+      bitmap.close();
+      return count;
+    }, screenshot.toString('base64'));
+  }, {message: 'the green corridor is drawn alongside active reports'}).toBeGreaterThan(100);
+  const toggle = conditions.getByRole('button', {name: 'Show on map'});
+  await toggle.click();
+  await expect(mapLegend.getByText('Traction law', {exact: true})).toBeHidden();
+  await expect(mapLegend.getByText('Tracked corridor', {exact: true})).toBeVisible();
+  await toggle.click();
+  law = 'Chain Law Code 18';
+  closure = true;
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  await expect(mapLegend.getByText('Chain law', {exact: true})).toBeVisible();
+  await expect(coverage.getByRole('listitem').filter({hasText: 'Road closure'})).toContainText('1 point');
+  await expect(summary).toContainText('Commercial vehicles: chains required');
+  await conditions.getByRole('button', {name: /MM 230 · Safety Closure/}).click();
+  await expect(summary).toContainText('I-70 · Westbound · MM 230');
+  fetchedAt = '2026-12-09T21:00:00Z';
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  await expect(conditions).toBeHidden();
+  await expect(summary).toBeHidden();
+  await expect(page.locator('#map')).toBeVisible();
+});
+
+test('layers live radar, reported pavement and plows on the same map', async ({page, dashboard}) => {
+  const checked = '2026-12-10T00:15:00Z';
+  const now = Date.parse(checked);
+  await page.clock.setFixedTime(new Date(now));
+  const weather = '**/dashboard-experimental-api/winter-watch/weather';
+  const image = '/dashboard-experimental-api/winter-watch/weather/radar/n0q_202612100010.png';
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: {
+    status: 'FRESH', completedAt: checked, staleCorridors: [], reports: [{id: 'fedcba9876543210fedcba9876543210',
+      route: 'I70', direction: 'WESTBOUND', longitude: -105.828582388241, latitude: 39.696194852106, speed: 27,
+      bearing: 270, observedAt: checked}]
+  }}));
+  await page.route('**/dashboard-experimental-api/traffic/latest?*', route => route.fulfill({json: {
+    corridor: new URL(route.request().url()).searchParams.get('corridor'),
+    incidentProvider: 'cdot', incidentFetchedAt: checked
+  }}));
+  await page.route('**/dashboard-experimental-api/traffic/map/incidents/recent?*', route => {
+    const corridor = new URL(route.request().url()).searchParams.get('corridor');
+    return route.fulfill({json: {type: 'FeatureCollection', features: corridor !== 'I70' ? [] : [{
+      id: 'stacked-law', properties: {corridor, incidentProvider: 'cdot', corridorActive: true, eventActive: true,
+        sourceType: 'Traction Law Code 15', travelDirection: 'EASTBOUND', sourceStartMarker: 216,
+        sourceEndMarker: 245, lastMatchedAt: checked}
+    }]}});
+  });
+  await page.route(weather + '/observations', route => route.fulfill({json: {
+    surface: [{code: 'I70', direction: 'shared', start: 216, end: 245, kind: 'surface', tone: 'ice',
+      label: 'Wet in areas with icy spots', source: 'CDOT road conditions', at: checked, expiresAt: now + 300_000}],
+    stations: [{key: 'west-station', code: 'I70', marker: 218.123, coordinates: [-105.85, 39.69],
+      temperature: 18, gust: 21, at: checked, expiresAt: now + 300_000}]
+  }}));
+  await page.route(weather + '/radar', route => route.fulfill({json: {
+    at: '2026-12-10T00:10:00Z', bounds: [-107.35, 38.95, -103.95, 41.05],
+    expiresAt: now + 300_000, image
+  }}));
+  await page.route('**' + image, async route => route.fulfill({response: await route.fetch({
+    url: dashboard.url + '/dashboard-experimental/winter-watch/storm-radar/n0q_202612100010.png'
+  })}));
+  const radarResponse = page.waitForResponse(response => new URL(response.url()).pathname === image);
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  expect((await radarResponse).ok()).toBe(true);
+  await expect(page.locator('#winter-live-radar-time')).toContainText('5:10 PM MST');
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await expect(page.locator('#winter-condition-map-key')).toContainText('Ice report');
+  await expect(page.locator('#winter-condition-map-key')).toContainText('Traction law');
+  await expect(page.locator('#winter-condition-summary')).toContainText('Wet in areas with icy spots');
+  const coverage = page.getByRole('region', {name: 'I-70 · Mapped reports'});
+  await expect(coverage.getByRole('listitem').filter({hasText: 'Ice report'})).toContainText('29 mi');
+  await expect(coverage.getByRole('listitem').filter({hasText: 'Traction or chain law'})).toContainText('29 mi');
+  await expect(page.locator('#winter-live-stations')).toContainText('18°F');
+  const plowContext = page.locator('#winter-plow-context');
+  await expect(page.locator('#winter-report-milepost')).toHaveText('Near MM 220');
+  await expect(plowContext).toContainText('18°F pavement');
+  await expect(plowContext).toContainText('1.9 mi along I-70');
+  await expect(plowContext).not.toContainText('Passenger vehicles');
+  await plowContext.getByRole('button', {name: 'Wet in areas with icy spots'}).click();
+  await expect(page.getByRole('heading', {name: 'Winter road conditions', exact: true})).toBeFocused();
+  await expect(page.locator('#winter-condition-detail')).toContainText('CDOT road conditions');
+  const controls = page.getByRole('group', {name: 'Winter map layers'});
+  await controls.getByRole('button', {name: 'Radar', exact: true}).click();
+  await expect(page.locator('#winter-live-radar-time')).toBeHidden();
+  await expect(page.locator('.plow-marker')).toHaveCount(1);
+  await controls.getByRole('button', {name: 'Plows', exact: true}).click();
+  await expect(page.locator('.plow-marker')).toHaveCount(0);
+  await expect(page.locator('#winter-condition-map-key')).toContainText('Ice report');
+  await controls.getByRole('button', {name: 'Road conditions', exact: true}).click();
+  await expect(page.locator('#winter-condition-map-key')).toBeHidden();
+  await expect(page.getByRole('button', {name: 'Show on map'})).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.winter-station-marker')).toHaveCount(0);
+  await page.getByRole('button', {name: /Coldest pavement .* Locate station/}).click();
+  await expect(controls.getByRole('button', {name: 'Stations', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.winter-station-marker')).toBeFocused();
+  await expect(page.locator('#winter-live-station-detail')).toContainText('21 mph gust');
+  await expect(page.locator('#winter-live-station-detail time')).toHaveAttribute('datetime', checked);
+  await controls.getByRole('button', {name: 'Stations', exact: true}).click();
+  await plowContext.getByRole('button', {name: /18°F pavement.*Locate station/}).click();
+  await expect(page.locator('.winter-station-marker')).toBeFocused();
+  await expect(page.locator('#winter-live-station-detail')).toContainText('MM 218.12');
+  await expect(page.locator('#winter-condition-map-key')).toBeHidden();
+});
+
+test('replays archived radar and reveals the road snapshot at its capture time', async ({page, dashboard}) => {
+  const liveRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/dashboard-experimental-api/')) liveRequests.push(request.url());
+  });
+  const frame = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/storm-radar/n0q_202612100015.png'));
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&replay=dec9&corridor=I70');
+  const initialFrame = await frame;
+  expect(initialFrame.ok()).toBe(true);
+  expect(new URL(initialFrame.url()).searchParams.get('v')).toMatch(/^[a-f0-9]{12}$/);
+  const slider = page.getByRole('slider', {name: 'Replay time'});
+  await expect(slider).toHaveAttribute('aria-valuetext', /5:15 PM MST/);
+  const highlights = page.getByRole('region', {name: 'Road highlights'});
+  await expect(highlights.getByRole('button', {name: /Icy spots and traction law/})).toHaveAttribute('aria-current', 'time');
+  const legend = page.getByRole('group', {name: 'Radar intensity'});
+  const radar = page.getByRole('button', {name: 'Radar overlay'});
+  await expect(legend).toContainText('Weaker');
+  await expect(legend).toContainText('Stronger');
+  await radar.click();
+  await expect(legend).toBeHidden();
+  await radar.click();
+  await expect(legend).toBeVisible();
+  const panel = page.getByRole('region', {name: 'Winter road conditions'});
+  await expect(panel.getByRole('button', {name: /Wet in areas with icy spots/}).first()).toBeVisible();
+  await page.getByRole('button', {name: 'Play radar'}).click();
+  await expect(slider).not.toHaveAttribute('aria-valuetext', /5:15 PM MST/);
+  await page.getByRole('button', {name: 'Pause radar'}).click();
+  await expect(page.getByRole('button', {name: 'Play radar'})).toBeVisible();
+  await slider.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', /4:45 PM MST/);
+  await expect(panel).toBeHidden();
+  await expect(page.getByText('Tracked corridor', {exact: true})).toBeVisible();
+  await slider.press('End');
+  await expect(panel).toBeVisible();
+  await expect(page.getByText(/CDOT road snapshot · Dec 9, 5:13 PM MST/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(liveRequests).toEqual([]);
+});
+
+test('switches to the December 5 storm and replays the archived Floyd Hill closure', async ({page, dashboard}) => {
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&replay=dec9&corridor=I70');
+  const dates = page.getByRole('navigation', {name: 'Archived storms'});
+  const radarFrame = page.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith('/storm-radar/n0q_202612052330.png'));
+  await dates.getByRole('link', {name: 'December 5'}).click();
+  expect((await radarFrame).ok()).toBe(true);
+  await expect(dates.getByRole('link', {name: 'December 5'})).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', {name: 'December 5 storm replay'})).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('corridor')).toBe('I70');
+  const slider = page.getByRole('slider', {name: 'Replay time'});
+  const closure = page.getByRole('button', {name: 'MM 247 · Safety closure at Floyd Hill'});
+  await expect(slider).toHaveAttribute('aria-valuetext', /4:30 PM MST/);
+  await expect(closure).toBeVisible();
+  for (let step = 0; step < 4; step++) await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', /5:30 PM MST/);
+  await expect(closure).toHaveCount(0);
+  await expect(page.getByRole('button', {name: /MM 241–259 · Commercial vehicles/})).toBeVisible();
+  await slider.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', /2:30 PM MST/);
+  await expect(page.getByText('Archived CDOT road reports', {exact: true})).toBeHidden();
+  const highlights = page.getByRole('region', {name: 'Road highlights'});
+  const floydHill = highlights.getByRole('button', {name: /Safety closure at Floyd Hill/});
+  await expect(floydHill.locator('time')).toHaveAttribute('datetime', '2026-12-05T22:14:38.260Z');
+  await floydHill.click();
+  await expect(slider).toHaveAttribute('aria-valuetext', /3:15 PM MST/);
+  await expect(floydHill).toHaveAttribute('aria-current', 'time');
+  await expect(closure).toBeVisible();
+  const dillon = highlights.getByRole('button', {name: /Safety closure near Dillon/});
+  await dillon.click();
+  await expect(slider).toHaveAttribute('aria-valuetext', /7:45 PM MST/);
+  await expect(page.getByRole('button', {name: 'MM 213 · Safety closure near Dillon'})).toBeVisible();
+  await expect(closure).toBeHidden();
+  await dates.getByRole('link', {name: 'December 9'}).click();
+  await expect(page.getByRole('heading', {name: 'December 9 storm replay'})).toBeVisible();
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(dates.getByRole('link', {name: 'December 5'})).toHaveAttribute('href', /corridor=I25/);
+  await dates.getByRole('link', {name: 'December 5'}).click();
+  await expect(page.getByRole('link', {name: 'Back to live Winter Watch'})).toHaveAttribute('href', /corridor=I25/);
+  await expect(highlights).toBeHidden();
+  await expect(page.getByText('Archived CDOT road reports', {exact: true})).toBeHidden();
+});
+
+test('the dashboard reuses the animated Winter Watch bar for live and sample navigation', async ({page, dashboard}) => {
+  const bar = page.getByRole('link', {name: 'Winter Watch', exact: true});
+  const truck = bar.locator('.winter-entry-truck-path');
+  await page.goto(dashboard.url + '/dashboard-experimental/?winter-watch=live');
+  await expect(bar).toHaveAttribute('href', './winter-watch/?overview=1&live=1');
+  await expect(truck.locator('.winter-entry-truck')).toBeVisible();
+  await expect(truck).toHaveCSS('animation-name', 'winter-entry-drive');
+
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect(truck).toHaveCSS('animation-name', 'none');
+  await bar.locator('.winter-entry-scene').evaluate(scene => scene.setAttribute('data-clearing', ''));
+  await expect(truck).toHaveCSS('animation-name', 'none');
+  await page.goto(dashboard.url + '/dashboard-experimental/?winter-entry=1&event=snowBoth');
+  await expect(bar).toHaveAttribute('href', /overview=1&snow=both$/);
+  await expect(bar).toHaveAccessibleDescription('Snow reported on both corridors');
+  await page.getByRole('button', {name: 'Clear', exact: true}).click();
+  await expect(bar).toBeHidden();
+});
+
+test('the shortcut slides the dashboard in both directions and leads to the animated return bar', async ({page, dashboard}) => {
+  const previewUrl = dashboard.url + '/dashboard-experimental/?winter-watch=live&winter-entry=1&event=clear';
+  await page.goto(previewUrl);
+  const drawer = page.locator('#winter-entry-shortcut');
+  const link = page.getByRole('link', {name: 'Winter Watch', exact: true});
+  await expect(drawer).toHaveJSProperty('inert', true);
+  await expect(link).toBeHidden();
+
+  const slidePositions = (state: 'snow' | 'clear') => page.evaluate(async state => {
+    const top = () => document.querySelector('.corridor-summary-grid')!.getBoundingClientRect().top;
+    const positions = [top()];
+    document.querySelector<HTMLButtonElement>(`[data-entry-state="${state}"]`)!.click();
+    const start = performance.now();
+    while (performance.now() - start < 430) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      positions.push(top());
+    }
+    return positions;
+  }, state);
+
+  const expanded = await slidePositions('snow');
+  const before = expanded[0], after = expanded.at(-1)!;
+  expect(after - before).toBeGreaterThan(20);
+  expect(expanded.some(position => position > before + 2 && position < after - 2)).toBe(true);
+  await expect(link).toHaveAttribute('href', /overview=1&live=1$/);
+
+  const collapsed = await slidePositions('clear');
+  expect(collapsed.at(-1)).toBeCloseTo(before, 0);
+  expect(collapsed.some(position => position > before + 2 && position < after - 2)).toBe(true);
+  await expect(drawer).toHaveJSProperty('inert', true);
+
+  await page.getByRole('button', {name: 'Snow on I-70', exact: true}).click();
+  await link.click();
+  await expect(page).toHaveURL(/winter-watch\/\?overview=1&live=1$/);
+  const back = page.getByRole('link', {name: 'Back to Dashboard'});
+  await expect(back.locator('.winter-highway-car')).toHaveCount(5);
+  const carTrack = back.locator('.winter-highway-car-track').first();
+  await expect(carTrack).toHaveCSS('animation-name', 'winter-highway-drive');
+
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect(carTrack).toHaveCSS('animation-name', 'none');
+  const scene = back.locator('.winter-highway-scene');
+  const i70 = scene.locator('[data-highway="I70"]');
+  const i25 = scene.locator('[data-highway="I25"]');
+  await expect(i70).toContainText('I-70');
+  await expect(i25).toContainText('I-25');
+  await expect(i70.locator('[data-landmark]')).toHaveCount(2);
+  await expect(i25.locator('[data-landmark]')).toHaveCount(4);
+  const mobyArena = i25.locator('[data-landmark="Moby Arena"]');
+  await expect(mobyArena.locator('img')).toBeVisible();
+  await expect.poll(() => mobyArena.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  const aggieA = i25.locator('[data-landmark="Colorado State University Aggie A"]');
+  await expect(aggieA).toHaveText('A');
+  expect((await mobyArena.boundingBox())!.x).toBeGreaterThan((await i25.locator('[data-landmark="Downtown Denver"]').boundingBox())!.x);
+  expect((await i70.boundingBox())!.x).toBeLessThan((await i25.boundingBox())!.x);
+
+  const nearLane = scene.locator('[data-depth="near"]');
+  const farLane = scene.locator('[data-depth="far"]');
+  const road = (await scene.locator('.winter-highway-road').boundingBox())!;
+  const divider = road.y + road.height / 2;
+  for (const car of await farLane.locator('.winter-highway-car').all()) {
+    const bounds = (await car.boundingBox())!;
+    expect(bounds.y).toBeGreaterThan(road.y);
+    expect(bounds.y + bounds.height).toBeLessThan(divider - 0.5);
+  }
+  const paintOrder = await scene.locator('.winter-highway-lane').evaluateAll(lanes =>
+    Object.fromEntries(lanes.map(lane => [lane.getAttribute('data-depth'), Number(getComputedStyle(lane).zIndex)])));
+  expect(paintOrder.near).toBeGreaterThan(paintOrder.far);
+  const tunnel = i70.locator('.winter-highway-tunnel');
+  await expect(tunnel.locator('.winter-highway-tunnel-portal')).toBeVisible();
+  expect((await tunnel.boundingBox())!.x).toBe((await i70.boundingBox())!.x);
+  expect(paintOrder.far).toBeGreaterThan(await tunnel.evaluate(tunnel => Number(getComputedStyle(tunnel).zIndex)));
+  for (const [depth, lane] of [['far', farLane], ['near', nearLane]] as const) {
+    const bore = tunnel.locator(`[data-bore="${depth}"]`);
+    await expect(bore).toBeVisible();
+    const entrance = (await bore.boundingBox())!.x - (await lane.boundingBox())!.x;
+    const maskStart = await lane.evaluate(lane => Number(getComputedStyle(lane).maskImage.match(/([\d.]+)px/)?.[1]));
+    expect(maskStart).toBeCloseTo(entrance, 1);
+  }
+  await back.click();
+  await expect(page).toHaveURL(/dashboard-experimental\/\?winter-watch=live$/);
+});

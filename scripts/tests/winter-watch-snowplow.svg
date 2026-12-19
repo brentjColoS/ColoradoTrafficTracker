@@ -1,0 +1,47 @@
+<!-- Original Winter Watch artwork inspired by CDOT's snowplow fleet.
+     Reference: https://www.codot.gov/programs/dmo/assets/cdot-snowplow-in-parking-lot.jpg/view -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 28" focusable="false">
+  <!-- Chassis and plow bracket -->
+  <path d="M5 18h45l4 2 4 1v2H5z" fill="#384954"/>
+  <path d="M6 21h43" fill="none" stroke="#687c86" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Rear spreader and reflective striping -->
+  <path d="M4 7.5h23l3 2v5l-4 4H8L4 11z" fill="#687f8c" stroke="#425660" stroke-linejoin="round"/>
+  <path d="M4 7h23l3 2H5z" fill="#bfd0d7"/>
+  <path d="M8 15h20l-2 3H9z" fill="#d3683d"/>
+  <path d="M10 16.3h3m2 0h3m2 0h3" fill="none" stroke="#f8e0a8" stroke-width="1" stroke-linecap="round"/>
+  <path d="M5 17H3l1.5 3H7z" fill="#849aa4" stroke="#425660" stroke-linejoin="round"/>
+
+  <!-- Rounded cab, stepped hood, and two-tone orange paint -->
+  <path d="M29 21V8.5q0-2.9 3-2.9h8q2.6 0 3.6 2.2l3.1 5.6 4.3.7q2 .3 2 2.5V20l-2 2H32z"
+        fill="#ec8a41" stroke="#985336" stroke-linejoin="round"/>
+  <path d="M30 17h22v3.3L50.6 22H31z" fill="#c96538"/>
+  <path d="M32 8h8q1.1 0 1.8 1.3l2.5 4.6H32z" fill="#395c6c"/>
+  <path d="M34 9.1h5.7l1.4 2.4h-6.9z" fill="#92bbc7"/>
+  <path d="M34 19.2l2-2.3 1.3 1.3.9-.7 1.7 1.7z" fill="#fff1db"/>
+  <path d="M50.5 16.2H53v1.6h-2.5z" fill="#fff1b2"/>
+  <path d="M32 4.7V3.4q0-.7.8-.7h5.4q.8 0 .8.7v1.3z" fill="#ffc86b" stroke="#ae7347" stroke-width=".8"/>
+  <path d="M34 3.4h3.2" stroke="#fff0bb" stroke-width=".7" stroke-linecap="round"/>
+  <g class="winter-entry-beacon-blue" opacity="0">
+    <path d="M32 4.7V3.4q0-.7.8-.7h5.4q.8 0 .8.7v1.3z" fill="#4aa9fa" stroke="#32658b" stroke-width=".8"/>
+    <path d="M34 3.4h3.2" stroke="#d4f2ff" stroke-width=".7" stroke-linecap="round"/>
+  </g>
+
+  <!-- Tandem rear wheels and steering axle -->
+  <g fill="#263b45" stroke="#f2f7f9" stroke-width=".55">
+    <circle cx="12" cy="22.5" r="4.1"/>
+    <circle cx="21" cy="22.5" r="4.1"/>
+    <circle cx="44" cy="22.5" r="4.5"/>
+  </g>
+  <g fill="#b3c4cb">
+    <circle cx="12" cy="22.5" r="1.55"/>
+    <circle cx="21" cy="22.5" r="1.55"/>
+    <circle cx="44" cy="22.5" r="1.8"/>
+  </g>
+
+  <!-- Curved steel blade with an orange top edge and cold highlight -->
+  <path d="M54 14.5l4 .5q.2 6 5.3 9.3l-.3 1.6-7.3-1.5q-3.4-3.4-1.7-9.9z"
+        fill="#a7bdc8" stroke="#476371" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M54.5 15l3.35.45" fill="none" stroke="#ef9b45" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M56.3 17q.2 3.2 2.6 5.1" fill="none" stroke="#eaf4f8" stroke-width="1.1" stroke-linecap="round"/>
+</svg>

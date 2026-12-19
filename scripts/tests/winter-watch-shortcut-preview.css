@@ -1,0 +1,61 @@
+.winter-shortcut-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms cubic-bezier(.24, .7, .32, 1);
+}
+
+.winter-shortcut-drawer[data-expanded] { grid-template-rows: 1fr; }
+
+.winter-shortcut-clip {
+  min-block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: opacity 210ms ease;
+}
+
+.winter-shortcut-drawer[data-expanded] > .winter-shortcut-clip { opacity: 1; }
+
+.winter-shortcut-link {
+  display: grid;
+  grid-template-columns: auto fit-content(45%) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  margin: 0 0 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--incident-weather) 11%, var(--panel));
+  text-decoration: none;
+}
+
+.winter-shortcut-drawer--return .winter-shortcut-link {
+  background: color-mix(in srgb, var(--forest-soft) 12%, var(--panel));
+}
+
+.winter-shortcut-link:hover strong { text-decoration: underline; }
+.winter-shortcut-link:focus-visible { outline-offset: -3px; }
+
+.winter-shortcut-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: var(--read-body);
+  line-height: 1.35;
+}
+
+.winter-shortcut-summary > span { color: var(--muted); font-size: var(--read-small); }
+.winter-shortcut-arrow { font-size: 18px; line-height: 1; color: var(--control-link, var(--ink)); }
+.winter-shortcut-icon { display: flex; color: var(--incident-weather); }
+.winter-shortcut-drawer--return .winter-shortcut-icon { color: var(--control-link, var(--ink)); }
+.winter-shortcut-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+@media (max-width: 48rem) {
+  .winter-shortcut-link { column-gap: 7px; padding-inline: 8px; }
+  .winter-shortcut-summary { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-shortcut-drawer, .winter-shortcut-clip { transition: none; }
+}

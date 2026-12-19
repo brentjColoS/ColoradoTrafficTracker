@@ -126,9 +126,24 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
   const winterWatchSidecarPath = applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
+  if (applicationPath.startsWith('/dashboard/winter-watch/storm-radar/')) {
+    const frame = applicationPath.split('/').at(-1);
+    const {stormRadarFrames} = require('./winter-watch-storm-replay.cjs');
+    if (!stormRadarFrames.has(frame)) {
+      response.writeHead(404); response.end(); return;
+    }
+    const data = await fs.readFile(path.join(__dirname, 'fixtures', 'winter-watch-radar', frame));
+    response.writeHead(200, {'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400'});
+    response.end(data);
+    return;
+  }
   if (winterWatchSidecarPath || applicationPath === '/dashboard/winter-watch.html') {
     const {createPage, createSidecarPage} = require('./winter-watch-preview.cjs');
-    const page = winterWatchSidecarPath ? await createSidecarPage() : await createPage({dashboardHref: './'});
+    const overviewPreview = winterWatchSidecarPath && url.searchParams.get('overview') === '1';
+    const liveOverview = overviewPreview && url.searchParams.get('live') === '1';
+    const initialCorridor = url.searchParams.get('corridor');
+    const archive = liveOverview ? url.searchParams.get('replay') : null;
+    const page = winterWatchSidecarPath ? await createSidecarPage({overviewPreview, liveOverview, initialCorridor, archive}) : await createPage({dashboardHref: './'});
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
     response.end(page);
     return;
@@ -646,6 +661,13 @@ async function handleRequest(request, response) {
         @media(max-width:1100px) { .fixture-data-word { display: none; } }
         @media(max-width:600px) { .site-header:has(.fixture-controls) .brand span { white-space: normal; font-size: clamp(13px,3.5vw,18px); } }
       </style></head>`));
+    const winterMode = url.searchParams.get('winter-watch');
+    const winterDestination = ['live', 'sample'].includes(winterMode) ? winterMode : null;
+    const previewConditions = url.searchParams.get('winter-entry') === '1';
+    if (relative === '/dashboard/index.html' && (winterDestination || previewConditions)) {
+      const {addEntryPreview} = require('./winter-watch-entry-preview.cjs');
+      body = Buffer.from(addEntryPreview(body.toString(), {mode: winterDestination, corridor: url.searchParams.get('corridor'), previewConditions}));
+    }
     if(target.endsWith('index.html')&&url.searchParams.has('summaryProbe'))body=Buffer.from(body.toString().replace('</body>','<script src="/_summary/probe.js"></script></body>'));
     response.setHeader('Content-Type', {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.mp4':'video/mp4','.jpg':'image/jpeg'}[path.extname(target)] || 'application/octet-stream');
     response.end(body);
