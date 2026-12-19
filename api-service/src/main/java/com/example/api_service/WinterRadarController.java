@@ -87,8 +87,9 @@ final class WinterRadarController {
 
     private static byte[] load(Instant at, String name) throws IOException, InterruptedException {
         String base = "https://mesonet.agron.iastate.edu/archive/data/" + PATH.format(at) + "/GIS/uscomp/" + name;
-        byte[] world = IemHttp.get(URI.create(base + ".wld"), 512);
-        return WinterRadar.crop(IemHttp.get(URI.create(base + ".png"), 8_000_000), world);
+        // Even with a publication-lag fallback, leave room in the 15-second MVC timeout for decoding.
+        byte[] world = IemHttp.get(URI.create(base + ".wld"), 512, Duration.ofSeconds(2));
+        return WinterRadar.crop(IemHttp.get(URI.create(base + ".png"), 8_000_000, Duration.ofSeconds(4)), world);
     }
 
     private boolean usable(Frame frame) {

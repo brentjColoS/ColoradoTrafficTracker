@@ -23,11 +23,15 @@ final class IemHttp {
     private IemHttp() {}
 
     static byte[] get(URI uri, int maxBytes) throws IOException, InterruptedException {
+        return get(uri, maxBytes, Duration.ofSeconds(8));
+    }
+
+    static byte[] get(URI uri, int maxBytes, Duration timeout) throws IOException, InterruptedException {
         if (!"https".equals(uri.getScheme()) || !"mesonet.agron.iastate.edu".equals(uri.getHost())
             || uri.getPort() != -1 || uri.getUserInfo() != null) {
             throw new IllegalArgumentException("Expected the Iowa Environmental Mesonet origin");
         }
-        return read(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8)).build(), maxBytes);
+        return read(HttpRequest.newBuilder(uri).timeout(timeout).build(), maxBytes);
     }
 
     static byte[] read(HttpRequest request, int maxBytes) throws IOException, InterruptedException {
