@@ -178,14 +178,15 @@ test('API page describes verified public routes and deployment-controlled access
   assert.doesNotMatch(informationPages.api, /300\/min|300 reads/);
   const root=path.join(testDirectory,'../../api-service/src/main/java/com/example/api_service');
   const controllers=require('node:fs').readdirSync(root).filter(file=>file.endsWith('Controller.java'));
-  // Only the opt-in sidecar exposes these four additional GETs. Don't advertise them on production.
-  const winter = ['WinterWatchSnapshotController.java', 'WinterWeatherController.java', 'WinterRadarController.java'];
+  // Only the opt-in sidecar exposes these additional GETs. Don't advertise them on production.
+  const winter = ['WinterWatchSnapshotController.java', 'WinterWatchHistoryController.java',
+    'WinterWeatherController.java', 'WinterRadarController.java'];
   const endpoints = winter.flatMap(file => {
     const source = readFileSync(path.join(root,file),'utf8');
     assert.match(source, /@ConditionalOnProperty\(name = "dashboard\.winter-watch-live\.enabled", havingValue = "true"\)/);
     return [...source.matchAll(/@GetMapping\("([^"]+)"\)/g)].map(match => match[1]);
   });
-  assert.deepEqual(endpoints.sort(), ['current','weather/observations','weather/radar','weather/radar/{file}']
+  assert.deepEqual(endpoints.sort(), ['current','history','weather/observations','weather/radar','weather/radar/{file}']
     .map(path => '/dashboard-api/winter-watch/' + path));
   const excluded = ['IncidentModelParityController.java', 'DashboardPageController.java', ...winter];
   const count=controllers.filter(file=>!excluded.includes(file))

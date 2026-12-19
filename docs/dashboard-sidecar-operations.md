@@ -97,7 +97,19 @@ reader and [weather endpoints](winter-watch-conditions-replay.md). These read
 stored CDOT data and cache public Iowa Environmental Mesonet (IEM) weather
 on demand. Live weather requires outbound HTTPS to `mesonet.agron.iastate.edu`.
 It does not require provider keys, a database writer or a scheduled collector.
-The two replays use packaged road and radar records.
+The two storm replays use packaged road and radar records. The quiet-state
+activity card also works without live history.
+
+Treat historical locations separately from live access. Keep
+`EXPERIMENT_WINTER_WATCH_HISTORY_ENABLED=false` until retention and public
+replay are approved, the primary has migrated and enabled the archive, and
+the sidecar has only `SELECT` on `winter_watch_history`. Never run Flyway
+on the reader. After enabling the flag, compare a recorded check at
+`/dashboard-experimental-api/winter-watch/history?corridor=I70` with that
+capture in the database, including its completion time, report count and
+stale corridors. Identifiers are specific to a replay response. Disable the
+reader flag and recreate only the sidecar to return to packaged recaps.
+This does not stop collection or delete stored observations.
 
 ## Build and lifecycle
 
