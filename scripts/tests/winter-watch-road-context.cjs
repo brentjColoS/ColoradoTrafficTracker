@@ -121,7 +121,7 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
       const title = document.createElement("dt");
       const count = document.createElement("dd");
       const n = reports.filter(match).length;
-      row.classList.toggle("has-reports", n > 0);
+      if (n > 0) row.className = "has-reports";
       title.append(types.svg(document, symbol), label);
       count.textContent = reportCount(n);
       row.append(title, count);
