@@ -476,7 +476,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const radar = createRadar?.(reduceMotion);
   const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>
-    applyTheme(document.documentElement.dataset.theme));
+    applyTheme(document.documentElement.dataset.theme), reduceMotion);
   const plowToggle = $("winter-live-plows");
   const overview = createOverview?.({ selectScenario, live, observationTime, onConditions: conditions?.setReports, replay });
   const sharedMapStyle = window.CorridorMapStyle.create({emptyCollection:empty, usgsBasemap:{

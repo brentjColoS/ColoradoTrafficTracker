@@ -95,7 +95,8 @@ function createStormReplay(archive, conditions, formatTime, reduceMotion, radar)
   let scope;
   let ready, timer, request = 0, shownSnapshot, displayedIndex;
   const initialAt = archive.initialAt ?? snapshots[0]?.at;
-  let selected = Math.max(0, frameFor(initialAt));
+  const autoplay = new URLSearchParams(location.search).get("play") === "1" && !reduceMotion.matches;
+  let selected = autoplay ? 0 : Math.max(0, frameFor(initialAt));
   timeline.max = String(frames.length - 1);
 
   function image(index) {
@@ -121,12 +122,13 @@ function createStormReplay(archive, conditions, formatTime, reduceMotion, radar)
     if (currentRequest !== request) return;
     if (!frame) {
       cache.delete(selected);
+      clock.textContent = formatTime.format(new Date(frames[selected].at)) + " · Radar unavailable";
       radar.hide();
       return;
     }
-    radar.show(frame, bounds, {animate: animate && selected === displayedIndex + 1});
+    radar.show(frame, bounds, {animate: animate && selected === (displayedIndex + 1) % frames.length});
     displayedIndex = selected;
-    if (selected + 1 < frames.length) void image(selected + 1);
+    if (selected + 1 < frames.length || timer) void image((selected + 1) % frames.length);
   }
 
   function updateSnapshotLabel() {
@@ -185,20 +187,25 @@ function createStormReplay(archive, conditions, formatTime, reduceMotion, radar)
   }
 
   function pause() {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
     play.textContent = "Play radar";
   }
 
-  play.addEventListener("click", () => {
-    if (timer) return pause();
-    if (selected === frames.length - 1) seek(0);
+  function schedule() {
+    timer = setTimeout(() => {
+      if (document.hidden) return pause();
+      seek((selected + 1) % frames.length, true);
+      schedule();
+    }, selected === frames.length - 1 ? 3600 : 1650);
+  }
+
+  function start() {
+    if (document.hidden || timer) return;
     play.textContent = "Pause radar";
-    timer = setInterval(() => {
-      if (selected === frames.length - 1) pause();
-      else seek(selected + 1, true);
-    }, 720);
-  });
+    schedule();
+  }
+  play.addEventListener("click", () => timer ? pause() : start());
   timeline.addEventListener("input", () => { pause(); seek(Number(timeline.value)); });
   eventList.addEventListener("click", event => {
     const button = event.target.closest("[data-frame]");
@@ -220,6 +227,7 @@ function createStormReplay(archive, conditions, formatTime, reduceMotion, radar)
     radar.attach(rendererMap);
     ready = true;
     void renderRadar();
+    if (autoplay && !reduceMotion.matches) start();
   }
 
   return {attach, setScope};

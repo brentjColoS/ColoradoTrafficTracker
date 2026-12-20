@@ -6,7 +6,11 @@ const liveLayerControls = `<div class="winter-live-layers" role="group" aria-lab
   <button type="button" class="refresh-button" id="winter-live-plows" aria-pressed="true">Plows</button>
   <button type="button" class="refresh-button" id="winter-live-station-toggle" aria-pressed="true" disabled>Stations</button>
 </div>
-<p class="winter-live-radar-time" id="winter-live-radar-time" aria-live="polite" hidden></p>`;
+<div class="winter-radar-toolbar">
+  <p class="winter-live-radar-time" id="winter-live-radar-time" hidden></p>
+  <button type="button" class="refresh-button" id="winter-radar-motion" hidden>Pause loop</button>
+  <a href="dec5.html?play=1" data-winter-corridor-link>Play Dec 5 storm ↗</a>
+</div>`;
 
 const liveStationPanel = `<section id="winter-live-stations" class="winter-live-stations" aria-labelledby="winter-live-station-title" hidden>
   <h3 id="winter-live-station-title">Weather stations</h3>
@@ -23,7 +27,7 @@ const roadsidePanel = `<section class="winter-roadside comparison-panel" id="win
   <p>Select a station to locate it on the map. The 32°F line marks freezing, not a report of ice.</p>
 </section>`;
 
-function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
+function createLiveWeather(radar, conditions, formatTime, onRadarVisibility, reduceMotion) {
   const endpoint = "/dashboard-experimental-api/winter-watch/weather";
   const toggle = document.getElementById("winter-live-radar");
   const radarTime = document.getElementById("winter-live-radar-time");
@@ -34,6 +38,8 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
   const stationLegend = document.getElementById("winter-live-station-legend");
   const grid = document.getElementById("roadside-grid");
   const status = document.getElementById("roadside-status");
+  const motion = document.getElementById("winter-radar-motion");
+  let recent = [], loopAllowed = !reduceMotion.matches, inView = true;
   let observationState = "loading", radarState = "loading";
   const cadence = 5 * 60_000;
   const labels = {I25: "I-25", I70: "I-70"};
@@ -315,32 +321,51 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     if (Number.isFinite(next)) stationTimer = setTimeout(renderStations, next - now);
   }
 
-  function renderRadar() {
+  motion.addEventListener("click", () => {
+    loopAllowed = !loopAllowed;
+    renderRadar();
+  });
+  reduceMotion.addEventListener("change", () => {
+    loopAllowed = !reduceMotion.matches;
+    renderRadar();
+  });
+
+  function renderRadar(advance = false) {
     clearTimeout(radarTimer);
     if (document.hidden) return;
     const enabled = toggle.getAttribute("aria-pressed") === "true";
-    if (frame && frame.expiresAt <= Date.now()) frame = undefined;
-    const next = ready && enabled ? frame : undefined;
+    const now = Date.now();
+    recent = recent.filter(item => item.expiresAt > now);
+    frame = recent.at(-1);
+    const canLoop = ready && enabled && recent.length > 1;
+    const looping = canLoop && inView && loopAllowed;
+    motion.hidden = !canLoop;
+    motion.textContent = loopAllowed ? "Show latest" : "Loop recent radar";
+    const index = recent.indexOf(displayedFrame);
+    const next = looping && advance && index !== -1 ? recent[(index + 1) % recent.length] :
+      ready && enabled ? frame : undefined;
     if (displayedFrame !== next) {
       const changed = Boolean(displayedFrame) !== Boolean(next);
-      if (next) radar.show(next.image, next.bounds, {strength: .78});
+      if (next) radar.show(next.image, next.bounds, {strength: .78, animate: Boolean(displayedFrame)});
       else radar.hide();
       displayedFrame = next;
       if (changed) onRadarVisibility();
     }
     radarTime.hidden = !enabled;
     radarTime.dataset.state = frame ? "ready" : radarState === "loading" ? "loading" : "unavailable";
-    const label = frame ? "Radar · " + formatTime.format(new Date(frame.at)) + " · IEM" :
+    const label = next ? (looping ? "Recent radar loop · " : "Radar · ") + formatTime.format(new Date(next.at)) + " · IEM" :
       radarState === "loading" ? "Checking radar…" : "Radar unavailable · Try Sync now";
     if (radarTime.textContent !== label) radarTime.textContent = label;
     if (frame) {
-      radarTimer = setTimeout(renderRadar, Math.max(0, frame.expiresAt - Date.now()));
+      const hold = looping ? (next === frame ? 3600 : 1850) : Infinity;
+      radarTimer = setTimeout(() => renderRadar(true), Math.min(hold, recent[0].expiresAt - now));
     }
   }
 
   // Browsers can suspend the expiry timers while this tab is in the background.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+    if (document.hidden) clearTimeout(radarTimer);
+    else {
       renderStations();
       renderRadar();
     }
@@ -391,6 +416,9 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
         }
         if (result.expiresAt <= Date.now()) throw new Error("Expired radar frame");
         frame = {at, file, bounds: result.bounds, expiresAt: result.expiresAt, image};
+        // Never fill a missing interval with an older scan or fetch frames just for animation.
+        if (recent.length && frame.at - recent.at(-1).at > cadence) recent = [];
+        recent = [...recent.slice(-3), frame];
         radarState = "ready";
         renderRadar();
       }).catch(() => {
@@ -417,6 +445,10 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
       map = mapper;
       Marker = MarkerClass;
       map.on("moveend", () => arrangeStations());
+      new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        renderRadar();
+      }).observe(map.getContainer());
       radar.attach(map);
       ready = true;
       renderStations();
