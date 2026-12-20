@@ -57,6 +57,14 @@ test('packaged Winter Watch links live reports and isolated archives without pre
     const card = page.locator('#roadside-grid').getByRole('button', {name: /Georgetown/});
     await expect(card).toContainText('Delayed');
     await expect(card).toContainText('23.5°F · Ice');
+    await expect(card.locator('.thermal-scale')).toContainText('32°F');
+    await expect(card.locator('.thermal-scale .pavement')).toHaveCount(1);
+    await expect(card.locator('.wind-reading i')).toHaveCount(1);
+    const pin = page.locator('.winter-station-marker');
+    await pin.hover();
+    await expect(pin.locator('span')).toContainText(/Georgetown · Near MM 2\d\d/);
+    const color = (node: Element) => getComputedStyle(node).getPropertyValue('--station-color');
+    expect(await pin.evaluate(color)).toBe(await card.evaluate(color));
     await card.click();
     await expect(page.locator('.winter-station-marker')).toBeFocused();
     await expect(page.locator('#winter-live-station-detail')).toContainText('21 mph gust');

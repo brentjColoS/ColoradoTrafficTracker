@@ -91,7 +91,21 @@
   display: block; margin-top: 2px; color: var(--muted); font: 500 10px/1.3 var(--font-mono);
 }
 .winter-live-layers { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.winter-live-layers .refresh-button { padding: 5px 8px; font-size: var(--read-small); }
+.winter-live-layers .refresh-button {
+  display: inline-flex; gap: 7px; padding: 6px 9px; font-size: var(--read-small); align-items: center;
+}
+.winter-live-layers .refresh-button::before {
+  content: ""; width: 28px; height: 16px; border-radius: 10px; flex: none;
+  background: radial-gradient(circle at 8px 50%, white 5px, transparent 6px) #63716c;
+}
+.winter-live-layers .refresh-button[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 20px 50%, #0f2a1c 5px, transparent 6px) #86daa5;
+  box-shadow: 0 0 0 1px #347951;
+}
+@media (max-width: 40rem) {
+  .winter-live-layers { display: grid; grid-template-columns: auto auto; width: 100%; }
+  .winter-live-layers .refresh-button { justify-content: flex-start; min-height: 40px; }
+}
 .winter-live-layers .refresh-button[aria-pressed="true"] {
   color: var(--ink); background: var(--panel-muted); border-color: var(--line-strong);
 }
@@ -120,11 +134,31 @@
   border-radius: 5px; background: var(--panel-muted); font-size: var(--read-small);
 }
 .winter-station-detail time { color: var(--muted); font: 500 10px/1.35 var(--font-mono); }
-.winter-station-marker {
-  display: grid; place-items: center; width: 14px; height: 14px; padding: 0;
-  border-radius: 50%; background: #d8b8ff; border: 2px solid #222c42; cursor: pointer;
+.winter-station-marker, .roadside-grid strong::before, .winter-station-detail strong::before {
+  width: 16px; height: 16px; border-radius: 50%; padding: 0; background: var(--station-color);
+  border: 3px solid #9957d7; box-shadow: 0 0 0 1.5px #fbf8ff, 0 0 0 3px #251039;
+  box-sizing: border-box;
 }
-.winter-station-marker:hover { border-color: #f3ecff; }
+.roadside-grid strong::before, .winter-station-detail strong::before {
+  content: ""; display: inline-block; vertical-align: -1px; margin-inline: 3px 10px;
+  width: 13px; height: 13px; border-width: 2px; box-shadow: 0 0 0 1px #d9bfff;
+}
+.winter-station-marker { cursor: pointer; overflow: visible; }
+.winter-station-marker::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; left: calc(50% - 1px);
+  top: calc(50% + var(--anchor, 0px)); height: var(--leader, 0); width: 2px; background: #572395;
+  clip-path: inset(7px 0);
+}
+.winter-station-marker:is(:hover, :focus-visible) { z-index: 4; }
+.winter-station-marker span {
+  position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%);
+  font: 650 13px/1.4 var(--font-sans, sans-serif); border-radius: 5px; padding: 6px 9px;
+  width: max-content; max-width: min(248px, 80vw); color: #fff; background: #13251f;
+  box-shadow: 0 2px 8px #0005; border-inline-start: 4px solid var(--station-color);
+  visibility: hidden; pointer-events: none;
+}
+.winter-station-marker span.below { top: calc(100% + 10px); bottom: auto; }
+.winter-station-marker:is(:hover, :focus-visible) span { visibility: visible; }
 .corridor-map .plow-marker { z-index: 1; }
 #winter-live-station-legend::before {
   content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 5px;

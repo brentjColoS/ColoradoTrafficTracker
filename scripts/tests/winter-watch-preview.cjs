@@ -882,6 +882,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         (stale ? " last known plow position" : live ? " reported plow" : " simulated plow"));
       markSelected(marker, report.id);
     }
+    weather?.arrangeStations(items);
     nameMapLayout = undefined;
     layoutNameTags(now);
   }

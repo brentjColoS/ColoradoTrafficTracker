@@ -452,6 +452,12 @@ test('layers live radar, reported pavement and plows on the same map', async ({p
   await expect(page.getByRole('heading', {name: 'Winter road conditions', exact: true})).toBeFocused();
   await expect(page.locator('#winter-condition-detail')).toContainText('CDOT road conditions');
   const controls = page.getByRole('group', {name: 'Winter map layers'});
+  await expect(controls.locator('button[aria-pressed=true]')).toHaveCount(4);
+  const station = page.locator('.winter-station-marker');
+  await station.hover();
+  await expect(station.locator('span')).toBeVisible();
+  await expect(station.locator('span')).toContainText('MM 218.12');
+  await controls.getByRole('button', {name: 'Stations', exact: true}).click();
   await controls.getByRole('button', {name: 'Radar', exact: true}).click();
   await expect(page.locator('#winter-live-radar-time')).toBeHidden();
   await expect(page.locator('.plow-marker')).toHaveCount(1);
