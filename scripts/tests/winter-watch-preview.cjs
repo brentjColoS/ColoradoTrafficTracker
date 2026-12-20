@@ -472,7 +472,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const conditions = createConditions?.(mapData, observationTime);
-  const updateActivity = createActivity?.({parse: liveClient.parse, mapData, routes: measuredRoutes});
+  const updateActivity = createActivity?.({parse: liveClient.parse, mapData, routes: measuredRoutes, geometry: routes, renderer, mapStyle, icon});
   const radar = createRadar?.(reduceMotion);
   const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>

@@ -23,6 +23,8 @@ test('shows a dated, count-only recap on a quiet phone without changing the live
   await card.getByRole('button', {name: 'Review plow activity'}).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('48 recorded checks');
+  await expect(dialog.locator('.activity-axis span:visible')).toHaveCount(3);
+  await expect(dialog.locator('#history-map')).toBeHidden();
   await expect(dialog).toContainText('6 plows reported');
   await expect(dialog.locator('#history-road')).toBeEmpty();
   await dialog.locator('#history-bars span').last().click();
@@ -72,17 +74,47 @@ test('reads history on demand with active plows and never carries a position thr
   expect(reads).toBe(0);
   await page.getByRole('button', {name: 'Plow history'}).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('.history-track .stopped')).toHaveCount(1);
+  await expect(dialog.locator('#history-map canvas')).toBeVisible();
+  await expect(dialog.locator('.recorded-pin.stopped')).toHaveCount(1);
   const slider = dialog.getByRole('slider');
   for (const label of ['Missing check', '0 plows reported', 'Missing check', '1 plow reported']) {
     await slider.press('ArrowRight');
     await expect(dialog.locator('#history-total')).toHaveText(label);
-    await expect(dialog.locator('.history-track i')).toHaveCount(label === '1 plow reported' ? 1 : 0);
+    await expect(dialog.locator('.recorded-pin')).toHaveCount(label === '1 plow reported' ? 1 : 0);
   }
-  await expect(dialog.locator('.history-track .moving')).toHaveCount(1);
+  await expect(dialog.locator('.recorded-pin.moving')).toHaveCount(1);
   await expect(page.locator('.plow-marker')).toHaveCount(1);
   await dialog.getByRole('button', {name: 'Close'}).click();
   await page.getByRole('button', {name: 'Plow history'}).click();
   await expect(dialog.locator('#history-step')).toHaveText('1 / 5');
+  expect(reads).toBe(1);
+});
+
+test('changes recorded corridors without shifting time or fetching another window', async ({page, dashboard}) => {
+  await page.clock.setFixedTime(new Date(now));
+  let reads = 0;
+  const east = {route: 'I70', observedAt: now, id: '1'.repeat(32), direction: 'EASTBOUND',
+    latitude: 39.73, longitude: -105.67, speed: 25, bearing: 90};
+  const north = {...east, route: 'I25', id: '2'.repeat(32), direction: 'NORTHBOUND',
+    latitude: 40.32, longitude: -104.98, speed: 0, bearing: 0};
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: empty}));
+  await page.route(dashboard.url + api + 'history?corridor=both', route => {
+    reads++;
+    return route.fulfill({json: {status: 'AVAILABLE', frames: [
+      {...empty, completedAt: '2026-12-14T17:55:00Z'}, {...empty, reports: [east, north]}
+    ]}});
+  });
+  await page.goto(dashboard.url + watch.replace('corridor=I70', 'corridor=both'));
+  await page.getByRole('button', {name: 'Plow history'}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', {name: 'Jump to peak'}).click();
+  await expect(dialog.locator('.recorded-pin')).toHaveCount(2);
+  for (const [name, state] of [['I-25', 'stopped'], ['I-70', 'moving']]) {
+    await dialog.getByRole('button', {name, exact: true}).click();
+    await expect(dialog.locator('#history-title')).toHaveText(name + ' plow activity');
+    await expect(dialog.locator('#history-step')).toHaveText('2 / 2');
+    await expect(dialog.locator('.recorded-pin')).toHaveCount(1);
+    await expect(dialog.locator('.recorded-pin.' + state)).toBeVisible();
+  }
   expect(reads).toBe(1);
 });

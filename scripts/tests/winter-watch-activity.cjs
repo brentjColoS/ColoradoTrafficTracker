@@ -1,7 +1,8 @@
 "use strict";
 
 const chart = id => `<div id="${id}" class="activity-chart" aria-hidden="true"></div>
-  <div class="activity-axis"><span></span><span></span></div>
+  <div class="activity-axis"></div>
+  ${id === "history-bars" ? '<input type="range" id="history-seek" min="0" aria-label="Recorded plow check">' : ""}
   <div class="activity-legend"><span>Moving</span><span>Stopped</span><span hidden>Speed unknown</span><span hidden>Missing</span></div>`;
 
 const activityCard = `<section id="winter-activity" hidden aria-labelledby="activity-title">
@@ -19,16 +20,18 @@ const activityDialog = `<dialog id="winter-history" aria-labelledby="history-tit
     <form method="dialog"><button class="refresh-button" autofocus>Close</button></form>
   </header>
   <p id="history-description" role="status"></p>
+  <div id="history-routes" role="group" aria-label="Recorded corridors" hidden></div>
   <section id="history-frames" hidden>
     <div class="history-readout"><strong id="history-total"></strong><span id="history-time"></span></div>
     <p id="history-split"></p>
     ${chart("history-bars")}
-    <input type="range" id="history-seek" min="0" aria-label="Recorded plow check">
+
     <div class="history-actions">
       <button class="refresh-button" id="history-play">Play</button>
       <button class="refresh-button" id="history-peak">Jump to peak</button>
       <span id="history-step"></span>
     </div>
+    <div id="history-map" role="region" aria-label="Recorded plow positions" hidden></div>
     <div id="history-road"></div>
     <p class="history-note" id="history-source"></p>
   </section>
@@ -38,7 +41,7 @@ const activityDialog = `<dialog id="winter-history" aria-labelledby="history-tit
   </footer>
 </dialog>`;
 
-function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
+function createActivity(fixture, historyWindow, {parse, mapData, routes, geometry, renderer, mapStyle, icon}) {
   const $ = id => document.getElementById(id);
   const card = $("winter-activity"), dialog = $("winter-history"), seek = $("history-seek");
   const play = $("history-play");
@@ -47,6 +50,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
   const clock = format({hour: "numeric", minute: "2-digit", timeZoneName: "short"});
   const date = format({month: "short", day: "numeric", year: "numeric"});
   const checkTime = format({month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"});
+  const tickTime = format({hour: "numeric", minute: "2-digit"});
   const stamp = value => clock.format(new Date(value));
   const dateRange = frames => date.formatRange(new Date(frames[0].completedAt), new Date(frames.at(-1).completedAt));
   const peak = frames => frames.reduce((best, item, i) => (item.count ?? -1) > (frames[best].count ?? -1) ? i : best, 0);
@@ -56,9 +60,19 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
 
   function draw(id, frames) {
     const bars = $(id), top = frames[peak(frames)].count;
-    const axis = bars.nextElementSibling, legend = axis.nextElementSibling;
-    axis.firstElementChild.textContent = stamp(frames[0].completedAt);
-    axis.lastElementChild.textContent = stamp(frames.at(-1).completedAt);
+    const axis = bars.nextElementSibling, legend = bars.parentElement.querySelector(".activity-legend");
+    const detail = id === "history-bars";
+    const ticks = Math.min(detail ? 5 : 2, frames.length);
+    bars.parentElement.style.setProperty("--half-bin", 50 / frames.length + "%");
+    axis.replaceChildren();
+    for (let i = 0; i < ticks; i++) {
+      const index = Math.round((frames.length - 1) * i / Math.max(1, ticks - 1));
+      const tick = document.createElement("span");
+      const at = frames[index].completedAt;
+      tick.textContent = !at ? "Gap" : detail ? tickTime.format(new Date(at)) : stamp(at);
+      tick.style.left = (index + .5) / frames.length * 100 + "%";
+      axis.append(tick);
+    }
     legend.children[2].hidden = !frames.some(f => f.count > f.moving + f.stopped);
     legend.children[3].hidden = !frames.some(f => f.count == null);
     bars.replaceChildren(...frames.map(f => {
@@ -95,10 +109,60 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     card.hidden = false;
   }
 
-  // Reuse the live corridor geometry without creating another WebGL map.
+  const inset = $("history-map");
+  let replayMap, pins = [];
+  function closeMap() {
+    pins.forEach(pin => pin.remove());
+    pins = [];
+    replayMap?.remove();
+    replayMap = null;
+    inset.hidden = true;
+  }
+
+  function prepareMap(code) {
+    if (!renderer) return;
+    const codes = code === "both" ? ["I25", "I70"] : [code];
+    const bounds = new renderer.LngLatBounds();
+    const features = codes.map(route => {
+      mapData.geometryBounds(geometry[route]).forEach(point => bounds.extend(point));
+      return {type: "Feature", properties: {route}, geometry: geometry[route]};
+    });
+    const data = {type: "FeatureCollection", features};
+    if (!replayMap) {
+      inset.hidden = false;
+      const style = mapStyle(document.documentElement.dataset.theme);
+      style.sources["corridor-route"].data = data;
+      try {
+        replayMap = new renderer.Map({container: inset, style, interactive: false, refreshExpiredTiles: false});
+      } catch {
+        // The corridor strips below also work without a second WebGL context.
+        inset.replaceChildren();
+        inset.hidden = true;
+        return;
+      }
+    } else replayMap.getSource("corridor-route").setData(data);
+    replayMap.resize();
+    replayMap.fitBounds(bounds, {padding: 25, maxZoom: 11, duration: 0});
+  }
+
+  function plotPositions(reports) {
+    pins.forEach(pin => pin.remove());
+    pins = reports.map(p => {
+      const element = document.createElement("div");
+      element.className = "recorded-pin " + (p.speed == null ? "unknown" : p.speed ? "moving" : "stopped");
+      element.innerHTML = icon;
+      element.title = labels[p.route] + " · " + (p.speed == null ? "Unknown speed" : Math.round(p.speed) + " mph") +
+        " · " + stamp(p.observedAt);
+      element.setAttribute("role", "img");
+      element.setAttribute("aria-label", element.title);
+      return new renderer.Marker({element}).setLngLat([p.longitude, p.latitude]).addTo(replayMap);
+    });
+  }
+
   function roads(reports) {
     const road = $("history-road");
     road.replaceChildren();
+    if (replayMap) return plotPositions(reports ?? []);
     if (!reports?.length) return;
     for (const code of Object.keys(routes)) {
       const group = reports.filter(p => p.route === code);
@@ -162,7 +226,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     move(Math.min(selected.frames.length - 1, Math.floor(progress * selected.frames.length)));
   });
   $("history-peak").addEventListener("click", () => { pause(); move(peak(selected.frames)); });
-  dialog.addEventListener("close", pause);
+  dialog.addEventListener("close", () => { pause(); closeMap(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   play.addEventListener("click", () => {
     if (timer) return pause();
@@ -174,7 +238,8 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     }, 750);
   });
 
-  function describe(data) {
+  function describe(data, index = 0) {
+    pause();
     selected = data;
     $("history-frames").hidden = !data;
     if (!data) {
@@ -190,13 +255,53 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     const checks = frames.filter(f => f.count != null).length;
     $("history-description").textContent = "Peak: " + total(high.count) + " at " + stamp(high.completedAt) +
       ". " + checks + (checks === 1 ? " recorded check." : " recorded checks.");
+    if (corridor === "both" && code !== "both" && $("history-routes").hidden) {
+      $("history-description").textContent += data === fixture ? " Only I-70 was recorded." :
+        " Only " + labels[code] + " has recorded plow positions in this window.";
+    }
     $("history-source").textContent = data === fixture
       ? "CDOT fleet counts at each check. This recording didn’t save individual positions."
       : "Each step shows a CDOT check or a gap. Positions are approximate. A plow report doesn’t confirm that a lane was cleared.";
     draw("history-bars", frames);
     seek.max = frames.length - 1;
     play.disabled = seek.disabled = frames.length === 1;
-    move(0);
+    if (data !== fixture) prepareMap(code);
+    move(index);
+  }
+
+  function recordings(payload, code) {
+    if (code !== "both") return historyWindow(payload, code, parse);
+    const combined = historyWindow(payload, code, parse);
+    if (payload?.status !== "AVAILABLE" || !Array.isArray(payload.frames) || payload.frames.length > 96) return null;
+    const streams = [];
+    for (const route of ["I25", "I70"]) {
+      const window = historyWindow(payload, route, raw => {
+        const snapshot = parse(raw);
+        return {...snapshot, reports: snapshot.reports.filter(p => p.route === route)};
+      });
+      if (window) streams.push(window);
+    }
+    if (streams.length < 2) return streams[0];
+    const options = combined ? [combined, ...streams] : streams;
+    return {...options[0], options};
+  }
+
+  function showDialog(data) {
+    const choices = $("history-routes");
+    choices.replaceChildren();
+    choices.hidden = !data?.options;
+    for (const stream of data?.options ?? []) {
+      const button = document.createElement("button");
+      button.className = "refresh-button";
+      button.textContent = stream.corridor === "both" ? "Both corridors" : labels[stream.corridor];
+      button.setAttribute("aria-pressed", String(stream.corridor === data.corridor));
+      button.addEventListener("click", () => {
+        for (const item of choices.children) item.setAttribute("aria-pressed", String(item === button));
+        describe(stream, seek.valueAsNumber);
+      });
+      choices.append(button);
+    }
+    describe(data);
   }
 
   function load(code) {
@@ -204,7 +309,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     if (saved?.expires > Date.now()) return saved.read;
     const read = fetch("/dashboard-experimental-api/winter-watch/history?corridor=" + code, {
       signal: AbortSignal.timeout(8000), cache: "no-store"
-    }).then(async response => response.ok ? historyWindow(await response.json(), code, parse) : null)
+    }).then(async response => response.ok ? recordings(await response.json(), code) : null)
       .catch(() => null).then(window => window ?? (code === "I25" ? null : fixture));
     cache.set(code, {expires: Date.now() + 300_000, read});
     return read;
@@ -214,12 +319,13 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes}) {
     button.addEventListener("click", async () => {
       const code = corridor;
       $("history-frames").hidden = true;
+      $("history-routes").hidden = true;
       $("history-title").textContent = "Plow history";
       $("history-date").textContent = labels[code];
       $("history-description").textContent = "Checking recorded activity…";
       dialog.showModal();
       const data = await load(code);
-      if (dialog.open && code === corridor) describe(data);
+      if (dialog.open && code === corridor) showDialog(data);
     });
   }
 
