@@ -188,6 +188,8 @@ test('Winter Watch keeps winter road reports available on quiet days and returns
   await expect(i70.locator('[data-route-weather]')).toHaveText('1');
   await expect(i70.locator('[data-route-restriction]')).toHaveText('1');
   await expect(roads.locator('li')).toHaveCount(2);
+  const breakdown = (code: string) => roads.locator('[data-road-corridor="' + code + '"] .road-breakdown dd');
+  await expect(breakdown('I70')).toHaveText(['0', '1', '1', '0']);
   await expect(roads.getByText('Passenger vehicles: winter equipment required')).toBeVisible();
   await expect(roads.getByText('Traction law', {exact: true})).toBeVisible();
   await expect(roads.locator('time').first()).toHaveAttribute('datetime', '2026-12-09T23:26:00.000Z');
@@ -207,10 +209,12 @@ test('Winter Watch keeps winter road reports available on quiet days and returns
   await page.getByRole('button', {name: /^I-25, north/}).click();
   await expect(i25.locator('[data-route-weather]')).toHaveText('—');
   await expect(roads.getByText('The last CDOT check is overdue or unknown. Select Sync now to retry.')).toBeVisible();
+  await expect(breakdown('I25')).toHaveText(['—', '—', '—', '—']);
   await expect(roads.locator('[data-road-corridor="I70"]')).toBeHidden();
   i25CheckedAt = recent;
   await page.getByRole('button', {name: 'Sync now'}).click();
   await expect(i25.locator('[data-route-weather]')).toHaveText('0');
+  await expect(breakdown('I25')).toHaveText(['0', '0', '0', '0']);
 
   await page.getByRole('button', {name: /^I-70, east/}).click();
   await page.getByRole('link', {name: 'Back to Dashboard'}).click();

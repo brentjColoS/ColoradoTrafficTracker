@@ -106,6 +106,29 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     return {reports, delayed: [...outdated].some(key => !unique.has(key))};
   }
 
+  const impacts = [
+    ["Closures", "Closure", r => r.condition.tone === "closure"],
+    ["Traction & chains", "Snow", r => r.group === "restriction"],
+    ["Road & weather", "Wind", r => ["surface", "weather", "hazard"].includes(r.condition.kind)],
+    ["Vehicle incidents", "Crash", r => r.condition.kind === "vehicle"]
+  ];
+
+  function breakdown(target, reports, reportCount) {
+    const summary = target.reports.querySelector(".road-breakdown");
+    summary.hidden = false;
+    summary.replaceChildren(...impacts.map(([label, symbol, match]) => {
+      const row = document.createElement("div");
+      const title = document.createElement("dt");
+      const count = document.createElement("dd");
+      const n = reports.filter(match).length;
+      row.classList.toggle("has-reports", n > 0);
+      title.append(types.svg(document, symbol), label);
+      count.textContent = reportCount(n);
+      row.append(title, count);
+      return row;
+    }));
+  }
+
   function reportRow(report) {
     const row = document.createElement("li");
     row.dataset.roadGroup = report.group;
@@ -126,9 +149,15 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
       leading.append(badge);
     }
     heading.append(leading);
-    if (report.location) {
+    const {direction, start, end, marker} = report.condition;
+    const headingText = {E: "Eastbound", W: "Westbound", N: "Northbound", S: "Southbound", BOTH: "Both directions"}[direction];
+    const mm = Number.isFinite(start) ? start : marker;
+    const mile = Number.isFinite(mm) ? "MM " + mm.toFixed(1) +
+      (Number.isFinite(end) && end !== mm ? "–" + end.toFixed(1) : "") : null;
+    const details = [headingText, mile, report.location].filter(Boolean);
+    if (details.length) {
       const location = document.createElement("small");
-      location.textContent = report.location;
+      location.textContent = details.join(" · ");
       heading.append(location);
     }
     content.append(heading);
@@ -177,6 +206,7 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     setText(target.summary, "data-route-road-note", !features ? "Winter road reports unavailable" :
       !freshIncidents ? "Winter road data check overdue or unknown" : partial ? "Partial CDOT road reports" : "");
 
+    breakdown(target, reports, reportCount);
     const state = !features ? "unavailable" : !freshIncidents ? "overdue" : partial ? "partial" : reports.length ? "current" : "quiet";
     target.reports.dataset.state = state;
     setText(target.reports, "data-road-state", {
@@ -190,7 +220,6 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     else if (!freshIncidents) message.textContent = "The last CDOT check is overdue or unknown. Select Sync now to retry.";
     else if (truncated) message.textContent = "The CDOT response reached the report limit. Additional reports may be available.";
     else if (delayed) message.textContent = "Some reports are too old to show. Select Sync now to check again.";
-    else if (!reports.length) message.textContent = "No active winter reports or vehicle incidents in the latest CDOT check.";
     else message.hidden = true;
 
     const list = target.reports.querySelector("[data-road-list]");

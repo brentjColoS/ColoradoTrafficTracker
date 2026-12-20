@@ -77,7 +77,7 @@ const summary = `<section class="winter-summary corridor-summary-grid" id="winte
 const liveBrief = `<section class="winter-road-panel incident-panel" id="winter-road-reports" aria-labelledby="winter-road-title">
   <header class="winter-road-header">
     <h2 id="winter-road-title" tabindex="-1">Winter road reports</h2>
-    <p>CDOT incident notices and driving restrictions.</p>
+    <p>CDOT notices by corridor. A quiet report doesn’t rule out slick roads between stations.</p>
   </header>
   <div class="winter-road-grid">
     ${Object.entries(routes).map(([code, item]) => `<article data-road-corridor="${code}" data-state="loading">
@@ -86,6 +86,7 @@ const liveBrief = `<section class="winter-road-panel incident-panel" id="winter-
         <span class="winter-road-state" data-road-state>Checking</span>
       </header>
       <p class="winter-road-checked" data-road-checked>Checking CDOT road reports</p>
+      <dl class="road-breakdown" hidden></dl>
       <p class="winter-road-message" data-road-message hidden></p>
       <ul class="winter-road-list" data-road-list></ul>
       <details class="winter-road-more" data-road-more hidden>
