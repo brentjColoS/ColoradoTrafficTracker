@@ -33,7 +33,10 @@ body:has(#winter-activity:not([hidden])) #selection { display: none; }
 #history-time, #history-step, .activity-axis { font-family: var(--font-mono); }
 #history-time { color: var(--forest-soft); font-size: clamp(1.05rem, 3.2vw, 1.5rem); font-weight: 700; }
 #history-routes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-#history-routes [aria-pressed=true] { color: var(--ink); background: var(--panel-muted); border-color: var(--forest-soft); }
+#history-routes .refresh-button[aria-pressed="true"] {
+  background: var(--forest-soft); color: var(--panel); border-color: var(--forest-soft);
+  font-weight: 750; box-shadow: inset 0 2px 3px #0002;
+}
 #history-map { height: clamp(175px, 30dvh, 320px); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
 .recorded-pin {
   width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;

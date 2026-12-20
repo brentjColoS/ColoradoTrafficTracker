@@ -23,8 +23,12 @@ The browser requests history only for a quiet corridor or on demand, and
 reuses the result in memory for five minutes. Each step is one check;
 a gap longer than 7½ minutes at the five-minute cadence gets a separate
 missing step. Stale checks are also gaps. Zero means a completed check
-with no matching reports. The strip shows reported positions along the
-corridor, never an inferred path or proof of plowing.
+with no matching reports. The clock, axis labels and slider follow the
+recorded checks, not a uniform wall-clock interval. When both routes have
+positions, switch corridors in the dialog without losing the selected check.
+The replay map shows only positions reported for that step. A corridor strip
+is the fallback if the map cannot start. Neither display infers a path or
+proves that a lane was cleared.
 
 Without usable history, I‑70 and the combined view have a dated **I‑70**
 example: 48 checks from Dec 11–12, 2026, peaking at 15 plows. The chart
@@ -39,7 +43,8 @@ high wind report. Neither example is presented as the latest storm.
 ## Reading the live map
 
 **Radar**, **Road conditions**, **Plows** and **Stations** are separate
-layers. The green line identifies the monitored highway, not a clear road.
+layers, all enabled by default. The green line identifies the monitored
+highway, not a clear road.
 Select a road section on the map or milepost strip to see the report,
 direction, mileposts and timestamp. Ranged reports follow the calibrated
 road. Point reports stay at a point. A directional closure marks where
@@ -72,7 +77,11 @@ No reports is not evidence of dry pavement.
 
 The **Roadside weather** cards cover CO 7 and Berthoud on I‑25 and
 Silverthorne, Georgetown, Floyd Hill and Genesee on I‑70 when readings are
-available. Select a card to locate its station. Pavement and air temperatures,
+available. Match each colored dot to its purple-ringed map pin, or select a
+card to locate it. Hover or focus the pin for the nearest estimated milepost.
+Squares mark pavement temperature and circles mark air temperature on a
+shared scale. The windsock responds to gust speed (sustained wind if gusts
+are unavailable), not wind direction. Pavement and air temperatures,
 surface description, wind, gusts and visibility are local measurements.
 The 32°F reference is not an ice warning. Neither a station reading nor
 a radar echo determines the road color.
@@ -95,8 +104,11 @@ weather ingestion or database history.
   Only one HTTP 302 to that exact HTTPS host and the same N0Q file is
   accepted, within the original timeout. Station reads never redirect.
   The reader crops the mosaic server-side. With no usable frame,
-  metadata returns HTTP 503. A visible page reuses the current PNG until
-  a newer frame arrives or it expires. A failed refresh does not extend
+  metadata returns HTTP 503. The visible map starts on the latest scan.
+  Once two consecutive scans have arrived, it loops recent, unexpired
+  scans in memory. **Show latest** stops the loop. Gaps reset the sequence
+  and reduced motion keeps the latest scan still unless playback is requested.
+  Looping adds no radar requests. A failed refresh does not extend
   the lifetime of either radar or station readings. A request for
   `radar/{file}` can only read the
   current or previous unexpired image; a miss returns 404 without fetching
@@ -112,6 +124,11 @@ The slider shows radar time in Mountain Time. A **Road highlights** button
 jumps to the first frame at or after the stored report or snapshot. The
 archive uses packaged radar images and road records, not the live APIs.
 It contains no historical or simulated plow tracks.
+
+**Play Dec 5 storm** opens `dec5.html?play=1` at the first frame and loops
+the archive, pausing briefly on the final frame. With reduced motion, use
+**Play radar** to start manually. Scrubbing, choosing a highlight or hiding
+the tab pauses playback.
 
 - **December 5, 2026** (`dec5.html`): 2:30–11 p.m. MST in 15-minute steps,
   opening at 4:30 p.m. I‑70 includes the westbound Floyd Hill closure at

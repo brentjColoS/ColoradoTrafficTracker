@@ -12,6 +12,43 @@ const station = {
   temperature: 23.5, at: '2026-12-09T22:30:00Z', expiresAt: current.expiresAt
 };
 
+test('keeps station pins within the map after a phone resize and shows both measurements when available', async ({page, dashboard}) => {
+  await page.clock.setFixedTime(new Date(now));
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const stations = [
+    {...station, key: 'CO158', name: 'Silverthorne', coordinates: [-106.0261, 39.6468], airF: 27, gust: 80, surface: 'Wet'},
+    {...station, key: 'CO037', name: 'Berthoud', code: 'I25', coordinates: [-104.9805, 40.3211], temperature: null, airF: 50, gust: 20}
+  ];
+  await page.route(dashboard.url + weather + 'observations', route => route.fulfill({json: {stations}}));
+  await page.setViewportSize({width: 2560, height: 1440});
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1');
+  const pins = page.locator('.winter-station-marker');
+  await expect(pins).toHaveCount(2);
+  await page.setViewportSize({width: 390, height: 844});
+  await expect.poll(() => pins.evaluateAll(items => {
+    const map = document.getElementById('map')!.getBoundingClientRect();
+    return items.every(item => {
+      const box = item.getBoundingClientRect();
+      return box.left >= map.left && box.right < map.right && box.top >= map.top && box.bottom < map.bottom - 50;
+    });
+  })).toBe(true);
+  const cards = page.locator('#roadside-grid');
+  const wet = cards.getByRole('button', {name: /Silverthorne/});
+  const dry = cards.getByRole('button', {name: /Berthoud/});
+  await expect(wet.locator('.thermal-scale i')).toHaveCount(2);
+  await expect(dry.locator('.thermal-scale i')).toHaveCount(1);
+  await expect(wet.locator('.road-reading svg')).toHaveCount(1);
+  const socks = await cards.locator('.wind-reading i').evaluateAll(items => items.map(el => ({
+    animation: getComputedStyle(el, '::before').animationName,
+    droop: parseFloat(getComputedStyle(el).getPropertyValue('--droop'))
+  })));
+  expect(socks.every(sock => sock.animation === 'none')).toBe(true);
+  expect(socks[0].droop).toBeGreaterThan(socks[1].droop);
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await expect.poll(() => wet.locator('.wind-reading i').evaluate(el => getComputedStyle(el, '::before').animationName))
+    .toBe('wind-sock');
+});
+
 test('keeps valid weather through retries, then expires it on tab return before the next response', async ({page, dashboard}) => {
   await page.clock.setFixedTime(new Date(now));
   let metadata = current;

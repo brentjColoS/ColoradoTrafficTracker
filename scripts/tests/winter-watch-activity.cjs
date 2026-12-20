@@ -110,7 +110,11 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   }
 
   const inset = $("history-map");
-  let replayMap, pins = [];
+  let replayMap, replayBounds, pins = [];
+  function fitReplay() {
+    const padding = inset.clientWidth < 640 ? {top: 20, right: 22, bottom: 64, left: 22} : 30;
+    replayMap.fitBounds(replayBounds, {padding, maxZoom: 11, duration: 0});
+  }
   function closeMap() {
     pins.forEach(pin => pin.remove());
     pins = [];
@@ -122,9 +126,9 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   function prepareMap(code) {
     if (!renderer) return;
     const codes = code === "both" ? ["I25", "I70"] : [code];
-    const bounds = new renderer.LngLatBounds();
+    replayBounds = new renderer.LngLatBounds();
     const features = codes.map(route => {
-      mapData.geometryBounds(geometry[route]).forEach(point => bounds.extend(point));
+      mapData.geometryBounds(geometry[route]).forEach(point => replayBounds.extend(point));
       return {type: "Feature", properties: {route}, geometry: geometry[route]};
     });
     const data = {type: "FeatureCollection", features};
@@ -134,6 +138,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
       style.sources["corridor-route"].data = data;
       try {
         replayMap = new renderer.Map({container: inset, style, interactive: false, refreshExpiredTiles: false});
+        replayMap.on("resize", fitReplay);
       } catch {
         // The corridor strips below also work without a second WebGL context.
         inset.replaceChildren();
@@ -142,7 +147,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
       }
     } else replayMap.getSource("corridor-route").setData(data);
     replayMap.resize();
-    replayMap.fitBounds(bounds, {padding: 25, maxZoom: 11, duration: 0});
+    fitReplay();
   }
 
   function plotPositions(reports) {

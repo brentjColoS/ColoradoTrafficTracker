@@ -906,6 +906,13 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     transition.startedAt = performance.now();
     animationFrame = requestAnimationFrame(frame);
   }
+  let autoBounds;
+  function fitCorridor() {
+    if (!autoBounds) return;
+    const padding = map.getContainer().clientWidth < 640
+      ? {top: 30, bottom: 75, left: 30, right: 54} : 45;
+    map.fitBounds(autoBounds, {padding, maxZoom: 11, duration: 0});
+  }
   function applyMap(fit=false) {
     if(!mapReady)return;
     const codes=activeRoutes();
@@ -919,7 +926,12 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       }));
     });
     map.getSource("corridor-traffic").setData(layer==="plows"?empty:{type:"FeatureCollection",features:traffic});
-    if(fit){map.resize();const bounds=new renderer.LngLatBounds();roadFeatures.forEach(f=>mapData.geometryBounds(f.geometry)?.forEach(c=>bounds.extend(c)));map.fitBounds(bounds,{padding:45,maxZoom:11,duration:0});}
+    if (fit) {
+      map.resize();
+      autoBounds = new renderer.LngLatBounds();
+      roadFeatures.forEach(f => mapData.geometryBounds(f.geometry)?.forEach(c => autoBounds.extend(c)));
+      fitCorridor();
+    }
     if (overview && !live) {
       const route = measuredRoutes.I70;
       overview.mapRestriction(renderer, map, mapData.pointAtRouteDistance(route, route.length * .59), codes.includes("I70"));
@@ -1139,6 +1151,9 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       nameMapLayout = undefined;
       layoutNameTags();
     });
+    // Keep the chosen corridor framed across breakpoints until the user moves the camera.
+    map.on("movestart", event => { if (event.originalEvent && event.originalEvent.type !== "resize") autoBounds = null; });
+    map.on("resize", fitCorridor);
     map.on("rotate", () => paintPositions());
   } catch {
     mapFailed = true;
