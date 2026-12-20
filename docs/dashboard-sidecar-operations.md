@@ -53,7 +53,11 @@ CREATE ROLE traffic_dashboard_old_reader LOGIN;
 \password traffic_dashboard_old_reader
 SELECT format('GRANT CONNECT ON DATABASE %I TO traffic_dashboard_old_reader', current_database()) \gexec
 GRANT USAGE ON SCHEMA public TO traffic_dashboard_old_reader;
+BEGIN;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO traffic_dashboard_old_reader;
+SELECT 'REVOKE SELECT ON public.winter_watch_history FROM traffic_dashboard_old_reader'
+WHERE to_regclass('public.winter_watch_history') IS NOT NULL \gexec
+COMMIT;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO traffic_dashboard_old_reader;
 ALTER ROLE traffic_dashboard_old_reader SET default_transaction_read_only = on;
 ```

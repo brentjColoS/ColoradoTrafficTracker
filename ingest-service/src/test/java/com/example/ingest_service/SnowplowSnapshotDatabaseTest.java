@@ -40,6 +40,7 @@ class SnowplowSnapshotDatabaseTest {
         String scopedUrl = url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema;
         jdbc = new JdbcTemplate(new DriverManagerDataSource(scopedUrl, "postgres", ""));
         Path migrations = Path.of("src/main/resources/db/migration");
+        admin.execute("alter default privileges in schema " + schema + " grant select on tables to public");
         jdbc.execute(Files.readString(migrations.resolve("V30__current_winter_watch_snapshot.sql")));
         jdbc.execute(Files.readString(migrations.resolve("V31__winter_watch_history.sql")));
     }
@@ -47,6 +48,14 @@ class SnowplowSnapshotDatabaseTest {
     @AfterEach
     void dropSchema() {
         admin.execute("drop schema if exists " + schema + " cascade");
+    }
+
+    @Test
+    void liveReadGrantsDoNotExtendToThePrivateArchive() {
+        assertThat(jdbc.queryForList("""
+            select table_name from information_schema.table_privileges
+            where table_schema = current_schema() and grantee = 'PUBLIC' and privilege_type = 'SELECT'
+            """, String.class)).containsExactly("winter_watch_snapshot");
     }
 
     @Test

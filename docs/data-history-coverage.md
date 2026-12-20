@@ -143,7 +143,8 @@ Use `completed_at` to determine when the collection finished, not when a plow
 was observed. Each report keeps its original `observedAt` and opaque ID.
 Repeated readings are not new positions, and `latest_source_at` can refer to
 a plow outside the tracked corridors. ID continuity depends on the collector
-using the same subscription key.
+using the same subscription key. The archive is private by default. Do not
+include it in a blanket permission grant when provisioning dashboard readers.
 
 Each successful archive write removes only plow history strictly older than
 30 days relative to that completion. Recording every five minutes produces

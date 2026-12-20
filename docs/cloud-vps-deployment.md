@@ -243,8 +243,12 @@ only ingest-service. Keep the additive table and retained traffic data.
 Leave `CDOT_SNOWPLOWS_HISTORY_ENABLED=false` until a fresh database backup has
 passed checksum and disposable restore checks. Apply the additive V31 migration
 through the normal main release, not the experimental sidecar. Confirm the
-current snapshot still advances. For replay, grant the existing read-only role
-only `SELECT` on `winter_watch_history` and verify it can read the table.
+current snapshot still advances. The migration excludes the existing dashboard
+readers from the archive even where new tables normally inherit read access.
+Check both reader roles with `has_table_privilege` after migration and after
+any bulk grants. Keep replay off. Only if public replay is separately approved,
+grant its read-only role `SELECT` on `winter_watch_history`.
+
 Set `CDOT_SNOWPLOWS_HISTORY_ENABLED=true` in the private ingest environment
 and recreate only ingest-service. This requires the existing collector to
 be enabled; it does not schedule extra calls or change the provider budget.
