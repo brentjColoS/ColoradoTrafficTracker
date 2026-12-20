@@ -45,6 +45,7 @@ traffic:
         history-enabled: ${CDOT_VSL_HISTORY_ENABLED:false}
     cdot-snowplows:
         enabled: ${CDOT_SNOWPLOWS_ENABLED:false}
+        history-enabled: ${CDOT_SNOWPLOWS_HISTORY_ENABLED:false}
         poll-seconds: ${CDOT_SNOWPLOWS_POLL_SECONDS:0}
         page-size: ${CDOT_SNOWPLOWS_PAGE_SIZE:2500}
         max-pages: ${CDOT_SNOWPLOWS_MAX_PAGES:3}

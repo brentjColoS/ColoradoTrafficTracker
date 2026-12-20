@@ -238,6 +238,40 @@ and sign feeds continue to advance. If collection degrades an existing feed,
 disable `CDOT_SNOWPLOWS_ENABLED` in the private ingest environment and recreate
 only ingest-service. Keep the additive table and retained traffic data.
 
+#### Optional plow replay history
+
+Leave `CDOT_SNOWPLOWS_HISTORY_ENABLED=false` until a fresh database backup has
+passed checksum and disposable restore checks. Apply the additive V31 migration
+through the normal main release, not the experimental sidecar. Confirm the
+current snapshot still advances. The migration excludes the existing dashboard
+readers from the archive even where new tables normally inherit read access.
+Check both reader roles with `has_table_privilege` after migration and after
+any bulk grants. Keep replay off. Only if public replay is separately approved,
+grant its read-only role `SELECT` on `winter_watch_history`.
+
+Set `CDOT_SNOWPLOWS_HISTORY_ENABLED=true` in the private ingest environment
+and recreate only ingest-service. This requires the existing collector to
+be enabled; it does not schedule extra calls or change the provider budget.
+
+After the next normally scheduled successful poll, compare the latest history
+row with the current snapshot:
+
+```sql
+select s.completed_at, jsonb_array_length(s.reports) as matches,
+       h.reports = s.reports as same_reports,
+       h.latest_source_at is not distinct from s.latest_source_at as same_source_time
+from winter_watch_snapshot s
+left join winter_watch_history h using (completed_at)
+where s.failure is null and s.completed_at is not null;
+```
+
+Expect both checks to be true. No row means there is no successful current poll;
+a null `same_reports` means no matching archive row. Check ingest logs, V31,
+table permissions and lock contention. To pause recording and pruning, set
+`CDOT_SNOWPLOWS_HISTORY_ENABLED=false` and recreate only ingest-service.
+Leave both tables and migration records intact. See
+[history coverage](data-history-coverage.md#winter-watch-plow-history) for retention.
+
 ## 6. Day-Two Commands
 
 Status:
