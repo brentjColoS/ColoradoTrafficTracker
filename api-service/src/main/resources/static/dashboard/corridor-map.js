@@ -88,6 +88,7 @@
 
   function hide() {
     finishResizePreview();
+    container.removeAttribute?.("data-map-camera-moving");
     renderVersion += 1;
     focusedCorridor = undefined;
     focusedHours = undefined;
@@ -208,6 +209,7 @@
       map = undefined;
       sizeObserver?.disconnect();
       mapReady = undefined;
+      container.removeAttribute?.("data-map-camera-moving");
       throw error;
     });
     return mapReady;
@@ -254,7 +256,13 @@
     map.on("mouseenter", "corridor-traffic", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "corridor-traffic", () => { map.getCanvas().style.cursor = ""; });
     map.on("zoom", arrangeMapLabels);
-    map.on("moveend", arrangeMapLabels);
+    map.on("movestart", () => {
+      if (!panel.hidden) container.setAttribute?.("data-map-camera-moving", "");
+    });
+    map.on("moveend", () => {
+      container.removeAttribute?.("data-map-camera-moving");
+      arrangeMapLabels();
+    });
     map.on("resize", arrangeMapLabels);
     sizeObserver?.disconnect();
     if (typeof window.ResizeObserver === "function") {

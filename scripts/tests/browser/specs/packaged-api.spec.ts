@@ -124,6 +124,7 @@ test('packaged page uses one content-versioned script response with conditional 
   await page.goto(origin + '/dashboard/');
   await expect(page.locator('#i25AverageSpeed')).toHaveText('61');
   await expect(page.locator('#i70AverageSpeed')).toHaveText('54');
+  await expect(page.getByRole('button', {name: 'Holiday mode'})).toHaveAttribute('aria-pressed', 'true');
   const scripts = page.locator('script[src]');
   await expect(scripts).toHaveCount(1);
   const source = new URL((await scripts.getAttribute('src'))!, page.url());
@@ -161,6 +162,7 @@ test('packaged overview stays styled when standalone stylesheets cannot load', a
   await expect(page.locator('#i70AverageSpeed')).toHaveText('54');
   expect(await page.locator('body').evaluate(body=>getComputedStyle(body).fontFamily)).toContain('Archivo');
   await expect(page.locator('link[rel="stylesheet"][href*=".css"]')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Holiday mode'})).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
 
