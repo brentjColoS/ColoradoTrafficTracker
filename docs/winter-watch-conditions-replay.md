@@ -28,12 +28,15 @@ recorded checks, not a uniform wall-clock interval. When both routes have
 positions, switch corridors in the dialog without losing the selected check.
 **Jump to run** goes to the first of at least three consecutive moving
 positions for the same plow, corridor and direction. Press **Play** to
-continue from there. Plow icons show the selected check. Fading dots show
-up to four previous positions in the same sequence, not additional plows.
+continue from there. During playback, icons follow the mapped road for
+that direction between consecutive moving reports. This motion is an
+estimate. The clock, speeds and counts stay on the last recorded check.
+Pause freezes the animation; scrubbing goes directly to a recorded check.
+Fading dots show up to four earlier observations, not additional plows.
 Stops, changes of direction, repeated positions or timestamps, missing or
 stale checks, and observation gaps over 7½ minutes break the trail.
-The fallback corridor strip shows only the selected check if the map cannot
-start. Neither display fills in a path or proves that a lane was cleared.
+Reduced motion and the fallback corridor strip show discrete checks only.
+Neither a report nor an animated path proves that a lane was cleared.
 
 Without usable history, I‑70 and the combined view have a dated **I‑70**
 example: 48 checks from Dec 11–12, 2026, peaking at 15 plows. The chart

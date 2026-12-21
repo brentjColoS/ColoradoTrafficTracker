@@ -140,6 +140,45 @@ test('jumps to recorded movement and clears the trail on stop and rewind', async
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test('plays between checks, pauses in place and keeps reduced motion on recorded positions', async ({page, dashboard}) => {
+  await page.clock.setFixedTime(new Date(now));
+  // Two points on the bundled westbound alignment near a bend in I-70.
+  const frames = [[-105.6918074, 39.7322075], [-105.742872, 39.696316]].map(([longitude, latitude], i) => {
+    const completedAt = new Date(Date.parse(now) - (1 - i) * 300000).toISOString();
+    const report = {route: 'I70', id: '4'.repeat(32), observedAt: completedAt,
+      direction: 'WESTBOUND', speed: 42, bearing: 270, longitude, latitude};
+    return {...empty, completedAt, reports: [report]};
+  });
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: empty}));
+  await page.route(dashboard.url + api + 'history?*', route =>
+    route.fulfill({json: {status: 'AVAILABLE', frames}}));
+  await page.goto(dashboard.url + watch);
+  await page.getByRole('button', {name: 'Plow history'}).click();
+  const pin = page.locator('.recorded-pin');
+  await expect(pin).toBeVisible();
+  const play = page.locator('#history-play');
+  const slider = page.locator('#history-seek');
+  const x = () => pin.evaluate(el => el.getBoundingClientRect().left);
+  const start = await x();
+  await play.click();
+  await expect.poll(x).toBeLessThan(start - 1);
+  await play.click();
+  await expect(slider).toHaveValue('0');
+  const paused = await x();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await x()).toBeCloseTo(paused);
+  await play.click();
+  await expect(slider).toHaveValue('1');
+  expect(await x()).toBeLessThan(paused);
+  await slider.press('Home');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+  await play.click();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await x()).toBeCloseTo(start);
+  await expect(slider).toHaveValue('1');
+});
+
 test('changes recorded corridors without shifting time or fetching another window', async ({page, dashboard}) => {
   await page.clock.setFixedTime(new Date(now));
   let reads = 0;

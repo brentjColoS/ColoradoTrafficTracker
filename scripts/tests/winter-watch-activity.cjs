@@ -42,7 +42,7 @@ const activityDialog = `<dialog id="winter-history" aria-labelledby="history-tit
   </footer>
 </dialog>`;
 
-function createActivity(fixture, historyWindow, {parse, mapData, routes, geometry, renderer, mapStyle, icon}) {
+function createActivity(fixture, historyWindow, {parse, mapData, routes, geometry, renderer, mapStyle, icon, reduceMotion, plowPath}) {
   const $ = id => document.getElementById(id);
   const card = $("winter-activity"), dialog = $("winter-history"), seek = $("history-seek");
   const play = $("history-play");
@@ -57,7 +57,8 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   const dateRange = frames => date.formatRange(new Date(frames[0].completedAt), new Date(frames.at(-1).completedAt));
   const peak = frames => frames.reduce((best, item, i) => (item.count ?? -1) > (frames[best].count ?? -1) ? i : best, 0);
   const total = n => n + (n === 1 ? " plow" : " plows");
-  let corridor, selected, timer, activeRequest, quiet;
+  let corridor, selected, activeRequest, quiet;
+  let animation = null, elapsed = 0;
   const distances = new WeakMap();
 
   function draw(id, frames) {
@@ -188,7 +189,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
         const element = document.createElement("div");
         element.innerHTML = icon;
         element.setAttribute("role", "img");
-        pin = new renderer.Marker({element}).setLngLat(position).addTo(replayMap);
+        pin = new renderer.Marker({element, subpixelPositioning: true}).setLngLat(position).addTo(replayMap);
         pins.set(p.id, pin);
       } else pin.setLngLat(position);
       const element = pin.getElement();
@@ -237,6 +238,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   }
 
   function move(index) {
+    elapsed = 0;
     const {frames} = selected;
     seek.value = index;
     const f = frames[index];
@@ -256,9 +258,23 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
     roads(f);
   }
 
+  function pathsToNextCheck() {
+    const next = selected.frames[seek.valueAsNumber + 1];
+    if (!replayMap || reduceMotion.matches || !next?.trail?.length) return [];
+    const destinations = new Map(next.reports.map(p => [p.id, p]));
+    const paths = [];
+    for (const {point, age} of next.trail) {
+      if (age !== 0) continue;
+      const pin = pins.get(point.id);
+      const path = plowPath(point, destinations.get(point.id));
+      if (pin && path) paths.push({pin, path});
+    }
+    return paths;
+  }
+
   function pause() {
-    clearInterval(timer);
-    timer = null;
+    cancelAnimationFrame(animation);
+    animation = null;
     play.textContent = "Play";
   }
   seek.addEventListener("input", () => { pause(); move(seek.valueAsNumber); });
@@ -277,14 +293,35 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   $("history-peak").addEventListener("click", () => { pause(); move(peak(selected.frames)); });
   dialog.addEventListener("close", () => { pause(); closeMap(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+  reduceMotion.addEventListener("change", () => {
+    if (!reduceMotion.matches || !dialog.open || !selected) return;
+    pause();
+    move(seek.valueAsNumber);
+  });
   play.addEventListener("click", () => {
-    if (timer) return pause();
+    if (animation !== null) return pause();
     if (seek.value === seek.max) move(0);
     play.textContent = "Pause";
-    timer = setInterval(() => {
-      if (dialog.open && !document.hidden && seek.value !== seek.max) move(seek.valueAsNumber + 1);
-      if (!dialog.open || document.hidden || seek.value === seek.max) pause();
-    }, 750);
+    let paths = pathsToNextCheck();
+    let start = performance.now() - elapsed;
+    function tick(now) {
+      if (!dialog.open || document.hidden) return pause();
+      // The first frame's timestamp can precede the click that resumed it.
+      elapsed = Math.max(elapsed, now - start);
+      const duration = paths.length ? 1000 : 750;
+      if (elapsed >= duration) {
+        move(seek.valueAsNumber + 1);
+        if (seek.value === seek.max) return pause();
+        paths = pathsToNextCheck();
+        start = now;
+      } else {
+        for (const {pin, path} of paths) {
+          pin.setLngLat(mapData.pointAtRouteDistance(path, path.length * elapsed / duration));
+        }
+      }
+      animation = requestAnimationFrame(tick);
+    }
+    animation = requestAnimationFrame(tick);
   });
 
   function describe(data, index = 0) {
@@ -320,7 +357,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
     seek.max = frames.length - 1;
     play.disabled = seek.disabled = frames.length === 1;
     if (data !== fixture) prepareMap(code);
-    const key = replayMap ? "Dots show up to four earlier positions from consecutive checks." :
+    const key = replayMap ? "Movement between checks is estimated along the road. Dots mark earlier reports." :
       "Each step shows a CDOT check or a gap.";
     $("history-source").textContent = data === fixture
       ? "CDOT fleet counts at each check. This recording didn’t save individual positions."

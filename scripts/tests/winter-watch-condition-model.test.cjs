@@ -23,6 +23,21 @@ const model = createConditionModel(mapData, {I70: alignment});
 const ice = {kind: "surface", tone: "ice", label: "Icy spots", direction: "WESTBOUND"};
 const traction = {kind: "restriction", tone: "restriction", label: "Traction required", direction: "W"};
 
+test("replay follows bends on the correct carriageway, including reversed road coordinates", () => {
+  const bend = [-105.04, 39.98];
+  const west = {type: "LineString", coordinates: [[-105.08, 40], bend, [-105, 40]]};
+  const corridor = {...alignment, directional: {WESTBOUND: west}};
+  const roads = createConditionModel(mapData, {I70: corridor});
+  const from = {route: "I70", direction: "WB", longitude: -105, latitude: 40, observedAt: "2026-01-01T12:00:00Z"};
+  const to = {...from, longitude: -105.08, observedAt: "2026-01-01T12:05:00Z"};
+  const path = roads.plowPath(from, to);
+  const middle = mapData.pointAtRouteDistance(path, path.length / 2);
+  assert.ok(mapData.distanceMiles(middle, bend) < .001);
+  assert.equal(roads.plowPath(from, {...to, latitude: 40.01}), null);
+  assert.equal(roads.plowPath(from, {...to, observedAt: "2026-01-01T12:01:00Z"}), null);
+  assert.equal(roads.plowPath({...from, longitude: to.longitude}, {...to, longitude: from.longitude}), null);
+});
+
 test("uses the affected carriageway and clips reversed endpoints to the calibrated range", () => {
   const [feature] = model.project("I70", [{...ice, start: 225, end: 200}]);
   assert.equal(feature.properties.direction, "WESTBOUND");

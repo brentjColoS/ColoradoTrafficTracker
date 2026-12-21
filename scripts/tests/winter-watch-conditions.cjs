@@ -430,7 +430,7 @@ function createConditionPanel(model, observationTime) {
   }
 
   return {attach, setReports, setSurfaceReports, setScope, setStations, setPlowContext, openReport, setArchive,
-    milepostForStation: model.milepostForStation};
+    milepostForStation: model.milepostForStation, plowPath: model.plowPath};
 }
 
 module.exports = {conditionsMarkup, conditionSummaryMarkup, createConditionPanel};

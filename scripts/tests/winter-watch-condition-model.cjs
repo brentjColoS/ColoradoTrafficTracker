@@ -193,6 +193,27 @@ function createConditionModel(mapData, corridors) {
     return nearestMarker(code, coordinates, null, .5 * 1609.344)?.marker ?? null;
   }
 
+  // History supplies consecutive, same-direction sightings from a single run.
+  function plowPath(from, to) {
+    const line = alignments.get(from.route + directions[from.direction])?.measured;
+    if (!line) return null;
+    const start = [from.longitude, from.latitude], end = [to.longitude, to.latitude];
+    const a = mapData.nearestRouteDistance(line, start);
+    const b = mapData.nearestRouteDistance(line, end);
+    const hours = (Date.parse(to.observedAt) - Date.parse(from.observedAt)) / 3_600_000;
+    // The order of vertices in a directional file need not match travel.
+    const axis = from.route === "I70" ? 0 : 1;
+    const heading = from.direction === "EB" || from.direction === "NB" ? 1 : -1;
+    const orientation = Math.sign(line.coordinates.at(-1)[axis] - line.coordinates[0][axis]);
+    const miles = (b - a) * orientation * heading;
+    // Keep uncertain fixes discrete: wrong way, implausible speed, or outside the collector's 30 m tolerance.
+    if (!(miles > 0 && miles <= hours * 100)) return null;
+    const road = mapData.routeSlice(line, a, b);
+    if (!road.length || mapData.distanceMiles(start, road[0]) * 1609.344 > 30 ||
+        mapData.distanceMiles(end, road.at(-1)) * 1609.344 > 30) return null;
+    return mapData.measuredRoute([start, ...road, end]);
+  }
+
   function compose(features) {
     const byCode = new Map();
     for (const {id, properties: {code, start, end, reports}} of features) {
@@ -232,7 +253,7 @@ function createConditionModel(mapData, corridors) {
     });
   }
 
-  return {project, compose, hazardSigns, primaryFeature, milepostForPlow, milepostForStation, displayName};
+  return {project, compose, hazardSigns, primaryFeature, milepostForPlow, milepostForStation, plowPath, displayName};
 }
 
 module.exports = {createConditionModel};
