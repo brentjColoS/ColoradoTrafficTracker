@@ -89,6 +89,23 @@ test('the tree switches the dashboard and slides between its two positions', asy
   expect(nav!.y).toBeGreaterThanOrEqual(controls!.y + controls!.height);
 });
 
+test('holiday controls and the motion switch leave navigation links clear', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(`${dashboard.url}/dashboard/`);
+  await expect(page.getByRole('button', {name: 'Holiday mode'})).toBeVisible();
+  await expect(page.locator('[data-motion-toggle]')).toBeVisible();
+  for (const width of [320, 390, 805, 851, 960, 1100, 1101, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    const nav = page.locator('.site-nav');
+    const links = (await nav.boundingBox())!;
+    const controls = (await page.locator('.site-controls').boundingBox())!;
+    expect(links.y >= controls.y + controls.height || links.x + links.width <= controls.x,
+      `navigation clear of controls at ${width}px`).toBe(true);
+    expect(await nav.evaluate(node => node.scrollWidth - node.clientWidth),
+      `links fit at ${width}px`).toBeLessThanOrEqual(1);
+  }
+});
+
 test('overlay snow keeps falling while heavier effects yield to map movement', async ({page, dashboard}) => {
   await page.setViewportSize({width: 1440, height: 900});
   await page.goto(`${dashboard.url}/dashboard/?corridor=I70`);
