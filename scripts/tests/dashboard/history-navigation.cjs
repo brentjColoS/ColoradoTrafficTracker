@@ -174,6 +174,8 @@ function historyTouchFixture(corridor = 'I25') {
 
 test('touch history leaves taps, vertical gestures, mouse drags and disabled scrolling alone', () => {
   const f = historyTouchFixture();
+  const drags = [];
+  f.canvas.addEventListener('dashboard-history-drag', event => drags.push(event.detail));
   f.down(); f.move(106,101);
   assert.equal(f.d.run('chartHistory.endTime'), null);
   f.move(104,120); f.move(160,121);
@@ -183,11 +185,14 @@ test('touch history leaves taps, vertical gestures, mouse drags and disabled scr
   f.d.run('chartHistory.enabled=false'); f.down(); f.move(160,100);
   assert.equal(f.d.run('chartHistory.endTime'), null);
   assert.equal(f.clock.timers.size, 0);
+  assert.deepEqual(drags, []);
 });
 
 test('horizontal touch dragging works on both corridor charts and clamps at either history boundary', () => {
   for (const corridor of ['I25','I70']) for (const view of ['overall','zones']) {
     const f = historyTouchFixture(corridor);
+    const drags = [];
+    f.canvas.addEventListener('dashboard-history-drag', event => drags.push(event.detail));
     f.d.context.corridor = corridor; f.d.context.view = view;
     f.d.run('state.focusedCorridor=corridor;state.chartView=view');
     const latest = f.d.run('historyLimits().latest');
@@ -200,6 +205,7 @@ test('horizontal touch dragging works on both corridor charts and clamps at eith
     f.d.run('chartHistory.endTime=historyLimits().firstEnd');
     f.move(200,102);
     assert.equal(f.d.run('chartHistory.endTime'), f.d.run('historyLimits().firstEnd'));
+    assert.deepEqual(drags, [1]);
   }
 });
 

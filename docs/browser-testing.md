@@ -76,6 +76,19 @@ active while explicitly enabling public dashboard reads. Database migrations run
 only in that new disposable database. Logs and tested revision are retained in
 `api-test-results`; no populated environment files are required.
 
+## Dashboard holiday mode
+
+The overview starts with holiday mode on. The tree toggles it and remembers
+that choice. The snow globe offers a lighter snowfall setting. Compare
+`/dashboard/?snow=0` and `/dashboard/?snow=1` to isolate snowfall without
+changing either preference. The switch does not override reduced motion or
+turn holiday mode back on.
+
+Run `./scripts/ci/browser-checks.sh ui dashboard-holidays.spec.ts` to exercise
+those controls, scrolling, ice and the I-70 map handoff. The map
+keeps its existing image during the transition and resizes after it lands.
+The packaged tests also check that the overview works without holiday styles.
+
 ## Debug and maintain tests
 
 ### Bounded concurrent-session measurements

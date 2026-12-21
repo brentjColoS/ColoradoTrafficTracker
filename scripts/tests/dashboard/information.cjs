@@ -572,16 +572,17 @@ test('all dashboard pages use fresh consistent release keys for existing applica
     'dashboard-trace-handoff.js': 'smooth-map-motion-1',
     'dashboard-live-transition.js': 'live-arrival-1',
     'dashboard-chart-axis.js': 'incoming-date-1',
-    'corridor-map.js': 'closure-status-1',
+    'corridor-map.js': 'map-motion-state-1',
     'dashboard-continuous.js': 'incident-links-1',
-    'dashboard-history.js': 'collapse-gap-1',
+    'dashboard-history.js': 'holiday-scroll-1',
     'dashboard-incident-model.js': 'closure-status-1',
     'dashboard-series.js': 'chart-series-1',
     'dashboard-snapshots.js': 'closure-status-1',
     'dashboard-transport.js': 'dispatch-cleanup-1',
     'dashboard-window-summary.js': 'closure-status-1',
     'dashboard.css': 'closure-status-1',
-    'dashboard.js': 'closure-status-1',
+    'dashboard.js': 'i70-map-bitmap-handoff-1',
+    'dashboard-holidays-loader.js': 'holiday-main-1',
     'dashboard-incident-table.js': 'closure-status-1',
     'data-hero-map.js': 'plain-tooltips-1',
     'flow-diagram.css': 'motion-choice-1',
@@ -630,6 +631,7 @@ test('all dashboard pages use fresh consistent release keys for existing applica
   }
   assert.ok(scriptOrder.indexOf('incident-types.js') < scriptOrder.indexOf('dashboard-incident-table.js'));
   assert.ok(scriptOrder.indexOf('dashboard-incident-table.js') < scriptOrder.indexOf('dashboard.js'));
+  assert.ok(scriptOrder.indexOf('dashboard.js') < scriptOrder.indexOf('dashboard-holidays-loader.js'));
   assert.match(indexSource, /vendor\/maplibre-gl\/6\.10\.0\/maplibre-gl\.css"/);
 });
 

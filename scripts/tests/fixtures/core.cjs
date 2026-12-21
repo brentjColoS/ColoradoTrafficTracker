@@ -66,7 +66,9 @@ function dashboard(fetch = async () => { throw new Error('Offline'); }, search =
       replaceChildren() { this.children = []; },
       setAttribute(key, value) { this.attributes[key] = value; },
       removeAttribute(key) { delete this.attributes[key]; },
-      addEventListener(name, handler) { this.events[name] = handler; }, querySelector() { return node(); }, querySelectorAll() { return []; } };
+      addEventListener(name, handler) { this.events[name] = handler; },
+      dispatchEvent(event) { this.events[event.type]?.(event); return !event.defaultPrevented; },
+      querySelector() { return node(); }, querySelectorAll() { return []; } };
   }
   const get = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
   const browserIntl = Object.create(Intl);
@@ -74,7 +76,7 @@ function dashboard(fetch = async () => { throw new Error('Offline'); }, search =
     if (timeZone === null && !options) throw new Error('Timezone detection unavailable');
     return new Intl.DateTimeFormat(locale, { timeZone: timeZone || 'America/Denver', ...options });
   };
-  const context = vm.createContext({ URLSearchParams, URL, AbortSignal, AbortController, console, Date, Path2D: class { constructor(path) { this.path = path; } }, Intl: browserIntl,
+  const context = vm.createContext({ URLSearchParams, URL, AbortSignal, AbortController, CustomEvent, console, Date, Path2D: class { constructor(path) { this.path = path; } }, Intl: browserIntl,
     window: { events: {}, addEventListener(name,handler) { this.events[name]=handler; }, location: { search, pathname }, fetch: batchedFetch, requestAnimationFrame() {},
       setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {},
       localStorage: { getItem() { throw new Error('Blocked'); } } },
