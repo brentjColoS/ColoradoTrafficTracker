@@ -37,7 +37,6 @@
   from { transform: translate(var(--snow-from-x), calc(-1 * var(--snow-tile-height))); }
   to { transform: translate(var(--snow-to-x), 0); }
 }
-.holiday-snow-drift { animation-timing-function: steps(290, end); }
 :root[data-motion='full']:not([data-globe-open], [data-holiday-hidden])[data-holiday-mode='on']
   .snow-preview-viewport {
   visibility: visible;
@@ -56,6 +55,7 @@
   visibility: hidden;
   transition: opacity 180ms ease-out, visibility 0s linear 180ms;
 }
+[data-snow-light] > .holiday-snow-flurry { display: none; }
 .site-header > :is(.brand, .site-nav, .site-controls, .fixture-controls) {
   position: relative;
   z-index: 2;
@@ -239,7 +239,7 @@
 .globe-object {
   display: grid;
   justify-items: center;
-  width: min(100%, 550px, max(140px, calc(100dvh - 211px)));
+  width: min(100%, 550px, max(140px, calc(100dvh - 245px)));
   padding: 0;
   border: 0;
   border-radius: 45% 45% 18% 18%;
@@ -366,6 +366,8 @@
   font-size: 12px;
   text-align: center;
 }
+.snow-light-option { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; color: #e3eff5; font-size: 13px; cursor: pointer; }
+.snow-light-option input { accent-color: #e4bd66; }
 :root[data-motion='reduced'] #globeHint {
   display: none;
 }
