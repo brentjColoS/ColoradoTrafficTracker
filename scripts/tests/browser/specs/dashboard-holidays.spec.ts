@@ -1,6 +1,11 @@
 import type {Page} from '@playwright/test';
 import {expect, test} from '../fixtures/dashboard';
 
+async function waitForPausedFrame(element: Element) {
+  // playState can report "paused" one frame before the browser commits the pause.
+  await Promise.all(element.getAnimations().map(animation => animation.ready));
+}
+
 function watchHolidayRequests(page: Page) {
   const requested = new Set<string>();
   page.on('request', (request) => {
@@ -254,6 +259,7 @@ test('ice grows between updates and holds its current layer while traffic is bus
   await sync.evaluate(button => button.setAttribute('aria-busy', 'true'));
   try {
     await expect.poll(growth).toBe('paused');
+    await glaze.evaluate(waitForPausedFrame);
     const held = await opacity();
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 180)));
     expect(await opacity()).toBe(held);
@@ -376,6 +382,7 @@ test('full-page snowfall keeps moving on clicks and yields to loading', async ({
     await expect(root).toHaveAttribute('data-holiday-paused', '');
     await expect(surface).toHaveCount(0);
     await expect(snowLayer).toBeVisible();
+    await drift.evaluate(waitForPausedFrame);
     const heldFrame = await drift.evaluate((el) => getComputedStyle(el).transform);
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 550)));
     await expect(surface).toHaveCount(0);
