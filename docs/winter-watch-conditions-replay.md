@@ -26,9 +26,14 @@ missing step. Stale checks are also gaps. Zero means a completed check
 with no matching reports. The clock, axis labels and slider follow the
 recorded checks, not a uniform wall-clock interval. When both routes have
 positions, switch corridors in the dialog without losing the selected check.
-The replay map shows only positions reported for that step. A corridor strip
-is the fallback if the map cannot start. Neither display infers a path or
-proves that a lane was cleared.
+**Jump to run** goes to the first of at least three consecutive moving
+positions for the same plow, corridor and direction. Press **Play** to
+continue from there. Plow icons show the selected check. Fading dots show
+up to four previous positions in the same sequence, not additional plows.
+Stops, changes of direction, repeated positions or timestamps, missing or
+stale checks, and observation gaps over 7½ minutes break the trail.
+The fallback corridor strip shows only the selected check if the map cannot
+start. Neither display fills in a path or proves that a lane was cleared.
 
 Without usable history, I‑70 and the combined view have a dated **I‑70**
 example: 48 checks from Dec 11–12, 2026, peaking at 15 plows. The chart

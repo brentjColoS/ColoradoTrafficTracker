@@ -20,7 +20,7 @@ const overviewHeading = '<h1><span data-winter-symbol></span> Winter Watch</h1>'
 const liveHeader = archive => `<header class="winter-overview-page-header">
   ${overviewHeading}
   <nav class="winter-section-links" aria-label="Winter Watch sections">
-    ${archive ? "" : '<button type="button" data-open-activity aria-haspopup="dialog">Plow history</button>'}
+    ${archive ? "" : '<button type="button" data-open-activity aria-haspopup="dialog" disabled>Plow history</button>'}
     <a href="dec5.html" id="winter-storm-link" data-winter-corridor-link>Storm replay</a>
     <a href="#winter-conditions-title" id="winter-conditions-link" hidden>Road conditions <span aria-hidden="true">↓</span></a>
     <a href="#winter-roadside" id="winter-weather-link">Weather <span aria-hidden="true">↓</span></a>

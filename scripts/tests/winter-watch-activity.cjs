@@ -29,6 +29,7 @@ const activityDialog = `<dialog id="winter-history" aria-labelledby="history-tit
     <div class="history-actions">
       <button class="refresh-button" id="history-play">Play</button>
       <button class="refresh-button" id="history-peak">Jump to peak</button>
+      <select id="history-run" class="refresh-button" aria-label="Jump to a plow run" hidden></select>
       <span id="history-step"></span>
     </div>
     <div id="history-map" role="region" aria-label="Recorded plow positions" hidden></div>
@@ -45,6 +46,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   const $ = id => document.getElementById(id);
   const card = $("winter-activity"), dialog = $("winter-history"), seek = $("history-seek");
   const play = $("history-play");
+  const runs = $("history-run");
   const cache = new Map(), labels = {I25: "I-25", I70: "I-70", both: "I-25 & I-70"};
   const format = options => new Intl.DateTimeFormat("en-US", {timeZone: "America/Denver", ...options});
   const clock = format({hour: "numeric", minute: "2-digit", timeZoneName: "short"});
@@ -110,14 +112,14 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
   }
 
   const inset = $("history-map");
-  let replayMap, replayBounds, pins = [];
+  let replayMap, replayBounds;
+  const pins = new Map(), dots = new Map();
   function fitReplay() {
     const padding = inset.clientWidth < 640 ? {top: 20, right: 22, bottom: 64, left: 22} : 30;
     replayMap.fitBounds(replayBounds, {padding, maxZoom: 11, duration: 0});
   }
   function closeMap() {
-    pins.forEach(pin => pin.remove());
-    pins = [];
+    plotPositions([]);
     replayMap?.remove();
     replayMap = null;
     inset.hidden = true;
@@ -150,24 +152,59 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
     fitReplay();
   }
 
-  function plotPositions(reports) {
-    pins.forEach(pin => pin.remove());
-    pins = reports.map(p => {
-      const element = document.createElement("div");
-      element.className = "recorded-pin " + (p.speed == null ? "unknown" : p.speed ? "moving" : "stopped");
-      element.innerHTML = icon;
-      element.title = labels[p.route] + " · " + (p.speed == null ? "Unknown speed" : Math.round(p.speed) + " mph") +
-        " · " + stamp(p.observedAt);
-      element.setAttribute("role", "img");
-      element.setAttribute("aria-label", element.title);
-      return new renderer.Marker({element}).setLngLat([p.longitude, p.latitude]).addTo(replayMap);
-    });
+  function reportLabel(p) {
+    const road = labels[p.route] + (p.direction === "Unknown" ? "" : " " + p.direction);
+    return road + " · " + (p.speed == null ? "Unknown speed" : Math.round(p.speed) + " mph");
   }
 
-  function roads(reports) {
+  function plotPositions(reports, trail = []) {
+    const shown = new Set(reports.map(p => p.id));
+    const earlier = new Set(trail.map(dot => dot.point));
+    for (const [key, marker] of pins) {
+      if (shown.has(key)) continue;
+      marker.remove();
+      pins.delete(key);
+    }
+    for (const [point, marker] of dots) {
+      if (earlier.has(point)) continue;
+      marker.remove();
+      dots.delete(point);
+    }
+    for (const {point, age} of trail) {
+      let dot = dots.get(point);
+      if (!dot) {
+        const element = document.createElement("div");
+        element.className = "recorded-dot";
+        element.setAttribute("aria-hidden", "true");
+        dot = new renderer.Marker({element}).setLngLat([point.longitude, point.latitude]).addTo(replayMap);
+        dots.set(point, dot);
+      }
+      dot.getElement().style.opacity = String(1 - age * .18);
+    }
+    for (const p of reports) {
+      const position = [p.longitude, p.latitude];
+      let pin = pins.get(p.id);
+      if (!pin) {
+        const element = document.createElement("div");
+        element.innerHTML = icon;
+        element.setAttribute("role", "img");
+        pin = new renderer.Marker({element}).setLngLat(position).addTo(replayMap);
+        pins.set(p.id, pin);
+      } else pin.setLngLat(position);
+      const element = pin.getElement();
+      element.classList.add("recorded-pin");
+      element.classList.toggle("moving", p.speed > 0);
+      element.classList.toggle("unknown", p.speed == null);
+      element.classList.toggle("stopped", p.speed === 0);
+      element.title = reportLabel(p) + " · " + stamp(p.observedAt);
+      element.setAttribute("aria-label", element.title);
+    }
+  }
+
+  function roads({reports, trail}) {
     const road = $("history-road");
     road.replaceChildren();
-    if (replayMap) return plotPositions(reports ?? []);
+    if (replayMap) return plotPositions(reports ?? [], trail);
     if (!reports?.length) return;
     for (const code of Object.keys(routes)) {
       const group = reports.filter(p => p.route === code);
@@ -213,9 +250,10 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
     const unknown = f.count - f.moving - f.stopped;
     $("history-split").textContent = f.count == null ? "No complete reading for this interval." :
       f.moving + " moving · " + f.stopped + " stopped" + (unknown ? " · " + unknown + " unknown" : "");
+    if (f.reports?.length === 1) $("history-split").append(" · " + reportLabel(f.reports[0]));
     $("history-bars").querySelector(".current")?.classList.remove("current");
     $("history-bars").children[index].classList.add("current");
-    roads(f.reports);
+    roads(f);
   }
 
   function pause() {
@@ -224,6 +262,12 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
     play.textContent = "Play";
   }
   seek.addEventListener("input", () => { pause(); move(seek.valueAsNumber); });
+  runs.addEventListener("change", () => {
+    if (!runs.value) return;
+    pause();
+    move(Number(runs.value));
+    runs.selectedIndex = 0;
+  });
   $("history-bars").addEventListener("click", event => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const progress = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
@@ -264,13 +308,23 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
       $("history-description").textContent += data === fixture ? " Only I-70 was recorded." :
         " Only " + labels[code] + " has recorded plow positions in this window.";
     }
-    $("history-source").textContent = data === fixture
-      ? "CDOT fleet counts at each check. This recording didn’t save individual positions."
-      : "Each step shows a CDOT check or a gap. Positions are approximate. A plow report doesn’t confirm that a lane was cleared.";
     draw("history-bars", frames);
+    runs.hidden = !data.runs?.length;
+    runs.replaceChildren(new Option("Jump to run", ""));
+    for (const {start, points} of data.runs ?? []) {
+      const p = points[0];
+      const range = tickTime.formatRange(new Date(frames[start].completedAt),
+        new Date(frames[start + points.length - 1].completedAt));
+      runs.add(new Option(labels[p.route] + " " + p.direction + " · " + range, String(start)));
+    }
     seek.max = frames.length - 1;
     play.disabled = seek.disabled = frames.length === 1;
     if (data !== fixture) prepareMap(code);
+    const key = replayMap ? "Dots show up to four earlier positions from consecutive checks." :
+      "Each step shows a CDOT check or a gap.";
+    $("history-source").textContent = data === fixture
+      ? "CDOT fleet counts at each check. This recording didn’t save individual positions."
+      : key + " Plow locations are approximate and don’t confirm a lane was cleared.";
     move(index);
   }
 
@@ -332,6 +386,7 @@ function createActivity(fixture, historyWindow, {parse, mapData, routes, geometr
       const data = await load(code);
       if (dialog.open && code === corridor) showDialog(data);
     });
+    button.disabled = false;
   }
 
   return function update(code, state) {

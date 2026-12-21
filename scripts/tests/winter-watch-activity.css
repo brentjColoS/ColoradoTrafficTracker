@@ -39,12 +39,27 @@ body:has(#winter-activity:not([hidden])) #selection { display: none; }
 }
 #history-map { height: clamp(175px, 30dvh, 320px); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
 .recorded-pin {
+  z-index: 1; box-shadow: 0 1px 5px #001d1b99;
   width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;
   background: var(--panel); color: var(--activity-green); border: 2px solid currentColor;
 }
 .recorded-pin svg { width: 18px; height: 18px; fill: currentColor; }
 .recorded-pin.stopped { color: var(--activity-stop); }
 .recorded-pin.unknown { color: var(--muted); }
+.recorded-dot {
+  width: 9px; height: 9px; border-radius: 50%; pointer-events: none;
+  background: #fff9d9; border: 2px solid #10372f; box-shadow: 0 0 0 1px #fff9d97a;
+}
+#history-run { width: 9.5em; max-width: 100%; cursor: pointer; }
+#history-run option { background: var(--panel); color: var(--ink); }
+html[data-motion="full"] .recorded-dot { animation: plow-check-in .38s ease-out; }
+@keyframes plow-check-in {
+  from { scale: 1.7; }
+  to { scale: 1; }
+}
+@media (max-width: 38rem) {
+  #history-run { order: 1; width: 100%; }
+}
 #history-map:not([hidden]) + #history-road { display: none; }
 .history-actions { margin: 7px 0 14px; }
 #history-play { min-width: 6em; }

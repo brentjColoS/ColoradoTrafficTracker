@@ -90,6 +90,56 @@ test('reads history on demand with active plows and never carries a position thr
   expect(reads).toBe(1);
 });
 
+test('only offers plow history once its controls can respond', async ({page, dashboard}) => {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/maplibre-gl.mjs', async route => {
+    await ready;
+    await route.continue();
+  });
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: empty}));
+  const history = page.getByRole('button', {name: 'Plow history'});
+  try {
+    await page.goto(dashboard.url + watch, {waitUntil: 'commit'});
+    await expect(history).toBeVisible();
+    await expect(history).toBeDisabled();
+  } finally {
+    release();
+  }
+  await history.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('jumps to recorded movement and clears the trail on stop and rewind', async ({page, dashboard}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.clock.setFixedTime(new Date(now));
+  const frames = [null, 27, 26, 23, 0].map((speed, i) => {
+    const completedAt = new Date(Date.parse(now) - (4 - i) * 300000).toISOString();
+    const reports = speed == null ? [] : [{route: 'I70', observedAt: completedAt, id: '3'.repeat(32),
+      direction: 'WESTBOUND', latitude: 39.73, longitude: -105.47 - i * .04, speed, bearing: 270}];
+    return {...empty, completedAt, reports};
+  });
+  await page.route(dashboard.url + api + 'current', route => route.fulfill({json: empty}));
+  await page.route(dashboard.url + api + 'history?*', route =>
+    route.fulfill({json: {status: 'AVAILABLE', frames}}));
+  await page.goto(dashboard.url + watch);
+  await page.getByRole('button', {name: 'Plow history'}).click();
+  const dialog = page.getByRole('dialog');
+  const slider = dialog.getByRole('slider');
+  await dialog.getByRole('combobox', {name: 'Jump to a plow run'}).selectOption({index: 1});
+  await expect(dialog.locator('#history-split')).toContainText('I-70 WB · 27 mph');
+  await slider.press('ArrowRight');
+  await slider.press('ArrowRight');
+  await expect(dialog.locator('.recorded-dot')).toHaveCount(2);
+  await expect(dialog.locator('.recorded-pin')).toHaveCount(1);
+  await slider.press('ArrowRight');
+  await expect(dialog.locator('.recorded-pin.stopped')).toBeVisible();
+  await expect(dialog.locator('.recorded-dot')).toHaveCount(0);
+  await slider.press('Home');
+  await expect(dialog.locator('.recorded-pin, .recorded-dot')).toHaveCount(0);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('changes recorded corridors without shifting time or fetching another window', async ({page, dashboard}) => {
   await page.clock.setFixedTime(new Date(now));
   let reads = 0;
