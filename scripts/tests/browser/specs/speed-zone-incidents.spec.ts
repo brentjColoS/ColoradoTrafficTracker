@@ -8,7 +8,8 @@ for(const corridor of ['I25','I70']) for(const width of [1440,2560]) test(`${cor
   const finder=page.getByRole('button',{name:'Zone Finder',exact:true});
   await control.click();await expect(comparison).toHaveClass(/speed-zone-incidents/);
   const settled=async()=>{
-    await expect(page.locator('.zone-layout-moving')).toHaveCount(0);
+    // The view changes on click, one frame before individual panels start moving.
+    await expect(page.locator('.map-view-changing,.zone-layout-moving')).toHaveCount(0);
     await expect.poll(()=>page.locator('.corridor-map-stage').evaluate(node=>node.getAnimations().length)).toBe(0);
   };
   await settled();

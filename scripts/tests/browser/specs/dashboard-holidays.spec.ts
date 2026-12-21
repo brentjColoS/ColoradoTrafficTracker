@@ -96,13 +96,18 @@ test('holiday controls and the motion switch leave navigation links clear', asyn
   await expect(page.locator('[data-motion-toggle]')).toBeVisible();
   for (const width of [320, 390, 805, 851, 960, 1100, 1101, 1440]) {
     await page.setViewportSize({width, height: 900});
-    const nav = page.locator('.site-nav');
-    const links = (await nav.boundingBox())!;
-    const controls = (await page.locator('.site-controls').boundingBox())!;
-    expect(links.y >= controls.y + controls.height || links.x + links.width <= controls.x,
-      `navigation clear of controls at ${width}px`).toBe(true);
-    expect(await nav.evaluate(node => node.scrollWidth - node.clientWidth),
-      `links fit at ${width}px`).toBeLessThanOrEqual(1);
+    const layout = await page.evaluate(async () => {
+      // Read both rows in the same frame after the responsive rules take effect.
+      await new Promise(requestAnimationFrame);
+      const nav = document.querySelector('.site-nav')!;
+      const links = nav.getBoundingClientRect();
+      const controls = document.querySelector('.site-controls')!.getBoundingClientRect();
+      return {width: innerWidth, clear: links.top >= controls.bottom || links.right <= controls.left,
+        overflow: nav.scrollWidth - nav.clientWidth};
+    });
+    expect(layout.width).toBe(width);
+    expect(layout.clear, `navigation clear of controls at ${width}px`).toBe(true);
+    expect(layout.overflow, `links fit at ${width}px`).toBeLessThanOrEqual(1);
   }
 });
 
