@@ -30,6 +30,7 @@
     { name: 'drift', width: 877, height: 493, count: 33, duration: 14500 },
     { name: 'flurry', width: 1123, height: 617, count: 15, duration: 6500 },
   ];
+  const lightSnowDepths = [{ name: 'drift', width: 400, height: 300, count: 9, duration: 8800 }];
   let snowTheme;
   let snowSettling;
 
@@ -94,7 +95,17 @@
         <span class="globe-pedestal"><span class="globe-plaque">Shake globe</span></span>
       </button>
       <p id="globeHint">Swipe the glass or press Shake globe</p>
+      <label class="snow-light-option"><input id="lightSnowToggle" type="checkbox"> Lighter page snow (fewer animated layers)</label>
     </section>`;
+    const lightSnowToggle = dialog.querySelector('#lightSnowToggle');
+    const lightSnowPreference = 'ctt-light-snow';
+    try { lightSnowToggle.checked = localStorage.getItem(lightSnowPreference) === 'on'; } catch {}
+    const applyLightSnow = () => { snowLayer.toggleAttribute('data-snow-light', lightSnowToggle.checked); if (snowLayer.isConnected) { snowLayer.replaceChildren(); prepareSnow(); } };
+    applyLightSnow();
+    lightSnowToggle.addEventListener('change', () => {
+      applyLightSnow();
+      try { localStorage.setItem(lightSnowPreference, lightSnowToggle.checked ? 'on' : 'off'); } catch {}
+    });
     document.body.append(dialog);
     const scenery = dialog.querySelector('.globe-scenery');
     let globeModule;
@@ -377,7 +388,7 @@
     if (!snowLayer.isConnected) document.body.prepend(snowLayer);
     const sprites = snowSprites();
     if (!sprites) return;
-    for (const depth of snowDepths) {
+    for (const depth of (snowLayer.hasAttribute('data-snow-light') ? lightSnowDepths : snowDepths)) {
       const surface = depth.surface ??= document.createElement('div');
       surface.className = `holiday-snow-sheet holiday-snow-${depth.name}`;
       surface.style.setProperty('--snow-tile-width', `${depth.width}px`);
@@ -1069,7 +1080,7 @@
     const snowRemaining = snowQuietUntil - now;
     const activeInput = dashboardBusy || foregroundPointers.size > 0;
     const paused = activeInput || mapMoving || remaining > 0;
-    const pauseSnow = activeInput || snowRemaining > 0;
+    const pauseSnow = dashboardBusy || snowRemaining > 0;
     const decorationsChanged = decorationsPaused !== paused;
     if (decorationsChanged || snowPaused !== pauseSnow) {
       decorationsPaused = paused;
@@ -1084,7 +1095,7 @@
     }
   }
 
-  function holdDecorations(pauseSnow = true) {
+  function holdDecorations(pauseSnow = false) {
     quietUntil = performance.now() + quietPeriod;
     if (pauseSnow) snowQuietUntil = quietUntil;
     if (!decorationsPaused || (pauseSnow && !snowPaused) || resumeDecorations == null)
@@ -1143,7 +1154,7 @@
     document.addEventListener(
       event,
       (action) => {
-        if (isDashboardInput(action)) holdDecorations(!isMapInput(action.target));
+        if (isDashboardInput(action)) holdDecorations();
       },
       { capture: true, passive: true },
     );
@@ -1151,14 +1162,13 @@
 
   document.addEventListener('wheel', (event) => {
     if (!isDashboardInput(event)) return;
-    const editingChart = event.defaultPrevented && event.target.closest('.chart-canvas-wrap');
-    holdDecorations(Boolean(editingChart));
+    holdDecorations();
   }, { passive: true });
 
-  const pageScrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+  // Direct input yields heavier effects without stopping snow.
   document.addEventListener('keydown', (event) => {
     if (isDashboardInput(event))
-      holdDecorations(!isMapInput(event.target) && (event.defaultPrevented || !pageScrollKeys.has(event.key)));
+      holdDecorations();
   }, { passive: true });
 
   dashboard?.addEventListener('dashboard-history-drag', (event) => {

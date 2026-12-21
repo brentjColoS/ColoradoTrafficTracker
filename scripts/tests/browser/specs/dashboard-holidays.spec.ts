@@ -36,6 +36,7 @@ test('the tree switches the experimental dashboard and slides between its two po
   await expect(snowSurface).toHaveCSS('z-index', '41');
   await expect(snowSurface).toHaveCSS('pointer-events', 'none');
   await expect(snowSurface.locator('.holiday-snow-sheet')).toHaveCount(2);
+  await expect(snowSurface.locator('.holiday-snow-drift')).toHaveCSS('animation-timing-function', 'linear');
   await expect(snowSurface.locator('canvas')).toHaveCount(0);
   await expect(page.locator('.globe-glass canvas')).toHaveAttribute('width', '1');
   const globeModule = 'dashboard-holiday-globe.mjs';
@@ -302,7 +303,7 @@ test('chart ledges ice across their full span while the title clearance sweeps',
   }
 });
 
-test('full-page snowfall yields to dashboard interactions and loading', async ({page, dashboard}) => {
+test('full-page snowfall keeps moving on clicks and yields to loading', async ({ page, dashboard }) => {
   await page.goto(`${dashboard.url}/dashboard-experimental/`);
   const root = page.locator('html');
   const surface = page.locator('.snow-preview-viewport[data-snow-active]');
@@ -331,7 +332,9 @@ test('full-page snowfall yields to dashboard interactions and loading', async ({
   try {
     await page.mouse.move(box.x + box.width * 0.5, y, {steps: 3});
     await expect(root).toHaveAttribute('data-holiday-paused', '');
-    await expect(surface).toHaveCount(0);
+    expect(await surface.count()).toBe(1);
+    const heldTransform = await drift.evaluate((el) => getComputedStyle(el).transform);
+    await expect(drift).not.toHaveCSS('transform', heldTransform);
   } finally {
     await page.mouse.up();
   }
@@ -341,7 +344,7 @@ test('full-page snowfall yields to dashboard interactions and loading', async ({
   await corridor.click();
   await expect(corridor).toHaveAttribute('aria-pressed', 'true');
   await expect(root).toHaveAttribute('data-holiday-paused', '');
-  await expect(surface).toHaveCount(0);
+  expect(await surface.count()).toBe(1);
   await expect(root).not.toHaveAttribute('data-twinkles-active');
   await expect(page.locator('.holiday-light-spill')).toBeVisible();
   await expect(surface).toBeVisible();
@@ -386,4 +389,41 @@ test('full-page snowfall yields to dashboard interactions and loading', async ({
   await expect(flurry).toHaveCSS('opacity', '0');
   await expect(flurry).toHaveCSS('animation-play-state', 'paused');
   await expect(drift).toHaveCSS('animation-play-state', 'running');
+});
+test('lighter page snow persists and can be restored', async ({ page, dashboard }) => {
+  await page.goto(`${dashboard.url}/dashboard-experimental/`);
+  const openGlobe = page.getByRole('button', { name: 'Open the snow globe' });
+  const layer = page.locator('.snow-preview-viewport');
+  await expect(layer.locator('.holiday-snow-sheet')).toHaveCount(2);
+  await openGlobe.click();
+  const lighter = page.getByLabel('Lighter page snow (fewer animated layers)');
+  await expect(lighter).not.toBeChecked();
+  await lighter.check();
+  await expect(layer.locator('.holiday-snow-sheet')).toHaveCount(1);
+  await expect(layer.locator('.holiday-snow-drift')).toHaveCSS('--snow-tile-width', '400px');
+  await page.getByRole('button', { name: 'Close the snow globe' }).click();
+  const surface = page.locator('.snow-preview-viewport[data-snow-active]');
+  await expect(surface).toBeVisible();
+  const chart = page.locator('#i25Chart');
+  await chart.scrollIntoViewIfNeeded();
+  const box = (await chart.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  expect(await surface.count()).toBe(1);
+  const lightDrift = layer.locator('.holiday-snow-drift');
+  const heldTransform = await lightDrift.evaluate((el) => getComputedStyle(el).transform);
+  await expect(lightDrift).not.toHaveCSS('transform', heldTransform);
+  await page.mouse.up();
+  await page.keyboard.press('ArrowDown');
+  const afterKey = await lightDrift.evaluate((el) => getComputedStyle(el).transform);
+  await expect(lightDrift).not.toHaveCSS('transform', afterKey);
+  await page.mouse.wheel(0, 50);
+  const afterWheel = await lightDrift.evaluate((el) => getComputedStyle(el).transform);
+  await expect(lightDrift).not.toHaveCSS('transform', afterWheel);
+  await page.reload();
+  await expect(layer.locator('.holiday-snow-sheet')).toHaveCount(1);
+  await openGlobe.click();
+  await expect(lighter).toBeChecked();
+  await lighter.uncheck();
+  await expect(layer.locator('.holiday-snow-sheet')).toHaveCount(2);
 });
