@@ -1,0 +1,11 @@
+[Unit]
+Description=Export Colorado Traffic Tracker weather history daily
+
+[Timer]
+OnCalendar=*-*-* 04:15:20 UTC
+AccuracySec=1s
+Persistent=true
+Unit=colorado-traffic-tracker-weather-backup.service
+
+[Install]
+WantedBy=timers.target
