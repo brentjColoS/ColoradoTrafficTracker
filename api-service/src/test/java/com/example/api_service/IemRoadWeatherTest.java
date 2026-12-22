@@ -31,6 +31,8 @@ class IemRoadWeatherTest {
         assertThat(station.key()).isEqualTo("CO071");
         assertThat(station.name()).isEqualTo("Floyd Hill");
         assertThat(station.code()).isEqualTo("I70");
+        assertThat(station.source()).isEqualTo("IEM");
+        assertThat(station.marker()).isNull();
         assertThat(station.coordinates()).containsExactly(-105.41, 39.7209);
         assertThat(station.at()).isEqualTo(NOW.minusSeconds(1200));
         assertThat(station.expiresAt()).isEqualTo(NOW.plusSeconds(6000).toEpochMilli());

@@ -196,6 +196,11 @@ for variant in old experimental; do
   if grep -Eq 'TOMTOM_|CDOT_|ingest-service:|^  db:|^  routes-service:' "$file"; then exit 1; fi
 done
 if grep -Fq 'must-not-be-rendered' "$test_root/docker.log"; then exit 1; fi
+if grep -Fq 'docker-compose.experimental-weather.yml' "$test_root/docker.log"; then exit 1; fi
+EXPERIMENT_WINTER_SNAPSHOT=1 "$script" old config "$test_root/sidecar.env"
+if grep -Fq 'docker-compose.experimental-weather.yml' "$test_root/docker.log"; then exit 1; fi
+EXPERIMENT_WINTER_SNAPSHOT=1 "$script" experimental config "$test_root/sidecar.env"
+grep -Fq 'docker-compose.experimental-weather.yml' "$test_root/docker.log"
 
 mkdir -p "$test_root/source/scripts"
 cat > "$test_root/source/scripts/prepare-winter-watch-sidecar.cjs" <<'EOF'

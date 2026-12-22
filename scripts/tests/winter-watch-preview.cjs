@@ -270,6 +270,7 @@ __DASHBOARD_HEADER__
         <span data-overview-plow-key><svg class="travel-arrow-swatch" viewBox="0 0 20 20" aria-hidden="true"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg> Direction of travel</span>
         ${overview?.live ? '<span id="winter-map-stale-key" hidden><i class="winter-stale-swatch" aria-hidden="true"></i> Last known position</span><span id="winter-condition-map-key" hidden></span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-live-station-legend" hidden>Weather station</span>' : ""}
+        ${overview?.live && !overview.archive ? '<span id="winter-pavement-status" hidden></span>' : ""}
       </footer>
     </div>
   </section>
@@ -282,7 +283,7 @@ __DASHBOARD_HEADER__
       <div class="incident-table-wrap"><table><thead><tr><th scope="col">Report · Select to locate</th><th scope="col">Direction</th><th scope="col">Reported speed</th><th scope="col">Motion</th><th scope="col">Observation</th></tr></thead><tbody id="roster-rows"></tbody></table></div>
     </article>
   </section>`}
-  ${overview?.live ? '<footer class="winter-credit">CDOT via COtrip · Roadside stations via NOAA MADIS and Iowa State · Radar by Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
+  ${overview?.live ? '<footer class="winter-credit">Roads, plows and stations: CDOT via COtrip · Additional station data: NOAA MADIS via Iowa State · Radar: Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M3.5 12.5 10 5.5l6.5 7-6.5-2.4Z"/></symbol></svg>

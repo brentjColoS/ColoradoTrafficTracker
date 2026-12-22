@@ -7,6 +7,20 @@ function createConditionModel(mapData, corridors) {
   const priority = {closure: 10, avalanche: 9, crash: 8, slide: 7, ice: 6, snow: 5,
     fog: 4, wind: 3, wet: 2, restriction: 1, disabled: 0};
   const isPavementReport = report => report.kind === "surface" && report.source === "CDOT road conditions";
+  function pavementReport(report) {
+    // Color only explicit conditions. Neither temperature nor a missing report describes the road.
+    const label = report.label;
+    let tone = "reported";
+    if (!/\b(no|not|without|possible|risk)\b/i.test(label)) {
+      if (/\b(ice|icy|black ice)\b/i.test(label)) tone = "ice";
+      else if (/\b(snow|snowy|slush|slushy|snowpacked)\b/i.test(label)) tone = "snow";
+      else if (/\b(wind|winds|windy)\b/i.test(label)) tone = "wind";
+      else if (/\b(fog|foggy)\b/i.test(label)) tone = "fog";
+      else if (/\bwet\b/i.test(label)) tone = "wet";
+      else if (/\bdry\b/i.test(label)) tone = "dry";
+    }
+    return {...report, kind: "surface", source: "CDOT road conditions", tone};
+  }
   const alignments = new Map();
 
   for (const [code, {geometry, directional, anchors}] of Object.entries(corridors)) {
@@ -232,7 +246,7 @@ function createConditionModel(mapData, corridors) {
     });
   }
 
-  return {project, compose, hazardSigns, primaryFeature, milepostForPlow, milepostForStation, displayName};
+  return {project, compose, hazardSigns, primaryFeature, pavementReport, milepostForPlow, milepostForStation, displayName};
 }
 
 module.exports = {createConditionModel};

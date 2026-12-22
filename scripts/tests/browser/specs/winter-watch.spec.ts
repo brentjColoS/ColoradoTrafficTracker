@@ -395,6 +395,59 @@ test('draws current road conditions without extending point-only reports', async
   await expect(page.locator('#map')).toBeVisible();
 });
 
+test('uses a compact CDOT overview, independent road ranges and corridor fallback', async ({page, dashboard}) => {
+  const checked = '2026-12-10T00:15:00Z';
+  const expiresAt = Date.parse(checked) + 25 * 60_000;
+  await page.clock.setFixedTime(new Date(checked));
+  await page.setViewportSize({width: 1440, height: 960});
+  const stations = Array.from({length: 25}, (_, n) => ({
+    key: 'CDOT-' + n, code: n < 9 ? 'I25' : 'I70', marker: 209 + n * 2, source: 'CDOT',
+    coordinates: n < 9 ? [-104.98, 39.76 + n * .06] : [-105.95 + (n - 9) * .06, 39.7],
+    temperature: 38 - n, airF: n ? 41 - n : null, gust: n * 2, at: checked, expiresAt
+  }));
+  let fallback = false;
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: {
+    status: 'FRESH', completedAt: checked, staleCorridors: [], reports: []
+  }}));
+  await page.route('**/dashboard-experimental-api/traffic/latest?*', route => route.fulfill({json: {
+    corridor: new URL(route.request().url()).searchParams.get('corridor'), incidentProvider: 'cdot', incidentFetchedAt: checked
+  }}));
+  await page.route('**/dashboard-experimental-api/traffic/map/incidents/recent?*', route =>
+    route.fulfill({json: {type: 'FeatureCollection', features: []}}));
+  await page.route('**/winter-watch/weather/radar', route => route.fulfill({status: 503}));
+  await page.route('**/winter-watch/weather/observations', route => route.fulfill({json: {
+    stations: fallback ? [...stations.slice(0, 9), {...stations[10], key: 'CO164', name: 'Georgetown', source: 'IEM'}] : stations,
+    pavementCheckedAt: fallback ? null : checked,
+    surface: fallback ? [] : [{code: 'I70', start: 206, end: 218, direction: 'shared',
+      label: 'Snow, Wet in areas with icy spots', at: checked, expiresAt}], failed: false
+  }}));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1');
+  const grid = page.locator('#roadside-grid');
+  const status = page.locator('#winter-pavement-status');
+  await expect(status).toContainText('Pavement checked');
+  await expect(page.locator('#winter-condition-map-key')).toContainText('Ice report');
+  await expect(page.locator('#roadside-status')).toContainText('25 stations');
+  await expect(grid).toContainText('Highest gust');
+  await expect(grid).toContainText('Coldest pavement');
+  await page.getByRole('button', {name: 'Show all 25 stations'}).click();
+  await expect(grid.locator('button')).toHaveCount(25);
+  await expect(grid.locator('time').first()).toContainText('CDOT updated');
+  await page.setViewportSize({width: 390, height: 844});
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(status).toContainText('No pavement reports');
+  await expect(page.locator('#winter-condition-map-key')).toBeHidden();
+  await expect(grid).not.toContainText('I-70');
+  fallback = true;
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await page.getByRole('button', {name: 'Sync now'}).click();
+  await expect(status).toContainText('unavailable');
+  await expect(page.locator('#winter-condition-map-key')).toBeHidden();
+  await expect(grid).toContainText('Georgetown');
+  await expect(grid).toContainText('Iowa State');
+  await expect(grid).not.toContainText('CDOT updated');
+});
+
 test('layers live radar, reported pavement and plows on the same map', async ({page, dashboard}) => {
   const checked = '2026-12-10T00:15:00Z';
   const now = Date.parse(checked);

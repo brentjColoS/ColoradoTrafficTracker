@@ -23,6 +23,25 @@ const model = createConditionModel(mapData, {I70: alignment});
 const ice = {kind: "surface", tone: "ice", label: "Icy spots", direction: "WESTBOUND"};
 const traction = {kind: "restriction", tone: "restriction", label: "Traction required", direction: "W"};
 
+test("direct winter driving language informs the map without turning a temperature into ice", () => {
+  for (const [label, tone] of [["Snow, Wet in areas with icy spots", "ice"], ["High wind, Dry", "wind"],
+    ["Snow packed", "snow"], ["Wet in areas", "wet"], ["Dry", "dry"], ["No ice reported", "reported"],
+    ["Unknown", "reported"]]) {
+    const road = model.pavementReport({code: "I70", direction: "shared", start: 214, end: 218, label});
+    assert.equal(road.label, label);
+    assert.equal(road.tone, tone);
+    assert.equal(road.source, "CDOT road conditions");
+  }
+});
+
+test("direct pavement remains underneath a traction stripe and yields to a closure", () => {
+  const road = model.pavementReport({direction: "shared", start: 214, end: 218, label: "Snow, Wet in areas with icy spots"});
+  const features = model.project("I70", [road, {...traction, start: 214, end: 218},
+    {...traction, start: 217, end: 218, tone: "closure", label: "Road closed"}]);
+  const spans = model.compose(features).map(({properties: r}) => [r.tone, r.start, r.end]);
+  assert.deepEqual(spans, [["ice", 214, 217], ["closure", 217, 218], ["restriction", 214, 217]]);
+});
+
 test("uses the affected carriageway and clips reversed endpoints to the calibrated range", () => {
   const [feature] = model.project("I70", [{...ice, start: 225, end: 200}]);
   assert.equal(feature.properties.direction, "WESTBOUND");

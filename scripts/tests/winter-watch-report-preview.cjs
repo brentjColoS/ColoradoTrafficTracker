@@ -179,7 +179,8 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
         label.setAttribute("aria-label", label.textContent + " · Locate station near " + milepost);
       }
       const distance = miles < .05 ? "Near plow milepost" : number.format(miles) + " mi along " + routeName(station.code);
-      detail.textContent = [milepost, distance, shortTime.format(new Date(station.at)),
+      const source = station.source === "CDOT" ? "CDOT updated " : station.source === "IEM" ? "Observed via Iowa State " : "";
+      detail.textContent = [milepost, distance, source + shortTime.format(new Date(station.at)),
         Date.now() - Date.parse(station.at) >= 30 * 60_000 ? "Delayed" : ""].filter(Boolean).join(" · ");
       row.append(label, detail);
       rows.push(row);

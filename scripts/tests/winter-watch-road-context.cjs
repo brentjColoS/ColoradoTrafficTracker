@@ -180,7 +180,7 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     const state = !features ? "unavailable" : !freshIncidents ? "overdue" : partial ? "partial" : reports.length ? "current" : "quiet";
     target.reports.dataset.state = state;
     setText(target.reports, "data-road-state", {
-      unavailable: "Unavailable", overdue: "Check overdue", partial: "Partial results", current: "Active reports", quiet: "No active reports"
+      unavailable: "Unavailable", overdue: "Check overdue", partial: "Partial results", current: "Active reports", quiet: "No active incidents"
     }[state]);
     setText(target.reports, "data-road-checked", Number.isFinite(Date.parse(checkedAt))
       ? "CDOT checked " + observationTime.format(new Date(checkedAt)) : "CDOT check time unavailable");
@@ -190,7 +190,7 @@ function createRoadContext(paths, limit, { observationTime, types, fetch, onCond
     else if (!freshIncidents) message.textContent = "The last CDOT check is overdue or unknown. Select Sync now to retry.";
     else if (truncated) message.textContent = "The CDOT response reached the report limit. Additional reports may be available.";
     else if (delayed) message.textContent = "Some reports are too old to show. Select Sync now to check again.";
-    else if (!reports.length) message.textContent = "No active winter reports or vehicle incidents in the latest CDOT check.";
+    else if (!reports.length) message.textContent = "No active incidents or restrictions in this check. Pavement conditions are reported separately.";
     else message.hidden = true;
 
     const list = target.reports.querySelector("[data-road-list]");

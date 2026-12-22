@@ -122,9 +122,15 @@
 .winter-station-detail time { color: var(--muted); font: 500 10px/1.35 var(--font-mono); }
 .winter-station-marker {
   display: grid; place-items: center; width: 14px; height: 14px; padding: 0;
-  border-radius: 50%; background: #d8b8ff; border: 2px solid #222c42; cursor: pointer;
+  border-radius: 50%; background: var(--station-color, #d8b8ff); border: 1px solid #222c42; cursor: pointer;
+  box-shadow: inset 0 0 0 2px #d8b8ff, inset 0 0 0 3px #222c42;
 }
-.winter-station-marker:hover { border-color: #f3ecff; }
+.winter-station-marker:is(:hover, :focus, [aria-pressed="true"]) { z-index: 2; }
+.winter-station-marker:is(:hover, :focus)::after {
+  content: attr(data-location); position: absolute; bottom: calc(100% + 7px);
+  width: max-content; max-width: 160px; padding: 4px 7px; border: 1px solid #d8b8ff; border-radius: 5px;
+  pointer-events: none; background: var(--panel); color: var(--ink); font: 600 12px/1.4 var(--font-mono);
+}
 .corridor-map .plow-marker { z-index: 1; }
 #winter-live-station-legend::before {
   content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 5px;

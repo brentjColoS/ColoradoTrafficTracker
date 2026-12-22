@@ -33,8 +33,6 @@ final class IemRoadWeather {
     private IemRoadWeather() {}
 
     private record Site(String code, String name, double longitude, double latitude) {}
-    record Station(String key, String code, String name, List<Double> coordinates, Double temperature, Double gust,
-                   Double airF, Double windMph, Double visibilityMiles, String surface, Instant at, long expiresAt) {}
 
     static URI uri(Instant now) {
         Instant bucket = Instant.ofEpochSecond(Math.floorDiv(now.getEpochSecond(), 300) * 300);
@@ -43,17 +41,17 @@ final class IemRoadWeather {
             + "&src=atmos&tz=UTC&what=txt&delim=tab&sts=" + bucket.minus(MAX_AGE) + "&ets=" + bucket.plusSeconds(300));
     }
 
-    static List<Station> read(Instant now) throws IOException, InterruptedException {
+    static List<RoadsideStation> read(Instant now) throws IOException, InterruptedException {
         return parse(new String(IemHttp.get(uri(now), 128_000), StandardCharsets.UTF_8), now);
     }
 
-    static List<Station> parse(String text, Instant now) throws IOException {
+    static List<RoadsideStation> parse(String text, Instant now) throws IOException {
         String[] lines = text.split("\\r?\\n");
         if (lines.length == 1 && lines[0].matches("(?i)Sorry, no results found for query!?")) return List.of();
         if (lines.length == 0 || lines.length > 401) throw new IOException("Unexpected RWIS row count");
         List<String> columns = Arrays.asList(lines[0].split("\t", -1));
         if (!columns.containsAll(REQUIRED)) throw new IOException("Unexpected RWIS columns");
-        var latest = new TreeMap<String, Station>();
+        var latest = new TreeMap<String, RoadsideStation>();
         for (int i = 1; i < lines.length; i++) {
             String[] cells = lines[i].split("\t", -1);
             if (cells.length != columns.size()) throw new IOException("Incomplete RWIS row");
@@ -79,8 +77,8 @@ final class IemRoadWeather {
                 surface = null;
             }
             if (air == null && pavement == null && gust == null && wind == null && visibility == null && surface == null) continue;
-            latest.put(key, new Station(key, site.code(), site.name(), List.of(site.longitude(), site.latitude()),
-                pavement, gust, air, wind, visibility, surface, at, at.plus(MAX_AGE).toEpochMilli()));
+            latest.put(key, new RoadsideStation(key, site.code(), site.name(), List.of(site.longitude(), site.latitude()),
+                pavement, gust, air, wind, visibility, surface, at, at.plus(MAX_AGE).toEpochMilli(), "IEM", null));
         }
         return List.copyOf(latest.values());
     }
