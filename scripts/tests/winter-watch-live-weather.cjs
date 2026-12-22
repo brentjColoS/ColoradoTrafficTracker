@@ -371,9 +371,11 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
         if (!Number.isFinite(at) || at > Date.now() || !Number.isFinite(result.expiresAt) || result.expiresAt <= Date.now() ||
             !Array.isArray(result.bounds) || result.bounds.length !== 4 || !result.bounds.every(Number.isFinite) ||
             !/^n0q_\d{12}\.png$/.test(file)) throw new Error("Invalid radar frame");
-        if (frame?.at === result.at) return;
+        // A release can change the crop while a five-minute PNG is still cached.
+        const extent = result.bounds.join(",");
+        if (frame?.at === result.at && frame.bounds.join(",") === extent) return;
         const image = new Image();
-        image.src = endpoint + "/radar/" + file;
+        image.src = endpoint + "/radar/" + file + "?bounds=" + extent;
         await image.decode();
         frame = {...result, image};
         radarState = "ready";

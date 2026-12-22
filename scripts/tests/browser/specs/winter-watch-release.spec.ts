@@ -38,7 +38,7 @@ test('packaged Winter Watch links live reports and isolated archives without pre
     await page.route(weather + 'radar', route => failed ? route.fulfill({status: 503}) : route.fulfill({json: {
       at: '2026-12-10T00:10:00Z', bounds: [-107.35, 38.95, -103.95, 41.05], expiresAt: now + 900_000, image
     }}));
-    await page.route(weather + 'radar/' + image, route =>
+    await page.route(weather + 'radar/' + image + '?bounds=*', route =>
       route.fulfill({path: join(output, 'winter-watch/storm-radar', image)}));
     await page.route(dashboard.url + api + 'winter-watch/current', route => route.fulfill({json: {
       status: 'FRESH', completedAt: checked, staleCorridors: [], reports: [{id: 'f'.repeat(32), route: 'I70',

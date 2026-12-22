@@ -70,7 +70,9 @@ including failures, at most once per five minutes per source.
   one earlier slot. Some IEM archive edges redirect to `iem.weather.im`.
   Only one HTTP 302 to that exact HTTPS host and the same N0Q file is
   accepted, within the original timeout. Station reads never redirect.
-  The reader crops the mosaic server-side. With no usable frame,
+  The reader crops the same national mosaic server-side, extending the live
+  view about 200 miles beyond each edge of the original regional crop.
+  The browser keys cached images by time and bounds. With no usable frame,
   metadata returns HTTP 503. A request for `radar/{file}` can only read the
   current or previous unexpired image; a miss returns 404 without fetching
   an archive file.
@@ -81,7 +83,7 @@ Other layers can remain useful. No direct CDOT weather request is needed.
 
 Live and replay radar fade into the basemap at the edge of the regional
 crop. This is a display boundary, not a change in precipitation. Neither
-tracked corridor is in the fade. The source pixels and map bounds are unchanged.
+tracked corridor is in the fade. Archived frames retain their recorded bounds.
 
 ## Recorded storms
 
