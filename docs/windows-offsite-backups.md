@@ -14,6 +14,9 @@ site keeps running and the next scheduled run or logon retries. The production
 server keeps 13 weekly snapshots, or about three months. Windows never removes completed
 snapshots automatically.
 
+The same task can also pull the [weather archive](#weather-archive).
+Its daily increments and receipt are independent of the weekly dumps.
+
 The platform-neutral server scripts live in `scripts/backups`. The Windows-only
 client is deliberately segregated in `operations/windows-backup`.
 
@@ -232,6 +235,68 @@ setup work is not reported as an outage.
 At least quarterly, restore a copy into a disposable PostgreSQL database. A
 checksum proves that transport did not corrupt the file; a restore drill proves
 that the backup can actually recover the application.
+
+## Weather archive
+
+The [weather collector](../operations/road-weather/README.md) stores private
+SQLite history outside PostgreSQL. Once it has recorded checks, use Python
+3.11+ on the VPS with the backup account and directories from step 1:
+
+```bash
+cd /opt/colorado-traffic-tracker
+install -m 0644 deploy/systemd/colorado-traffic-tracker-weather-backup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl start colorado-traffic-tracker-weather-backup.service
+systemctl enable --now colorado-traffic-tracker-weather-backup.timer
+```
+
+At 04:15 UTC the exporter takes a consistent read between collection cycles.
+Only new readings and checks plus the current pause state go into a gzip
+part under `/var/backups/colorado-traffic-tracker/database/weather`. A retry
+without changes adds nothing. The first part is the base; **keep every part**.
+Do not apply dump rotation to this directory. Track size with `du -sh`.
+The backup account reads exports, not the collector database.
+
+**Existing Windows task:** pause it and let a running pull finish. Update
+`Backup-Weather.ps1`, `Sync-ColoradoTrafficBackup.ps1` and
+`Test-ColoradoTrafficArchive.ps1` together in its script directory. Keep
+the local settings, keys and schedule. Run the sync twice as in step 3,
+then `.\Test-ColoradoTrafficArchive.ps1` and re-enable the task. No Python
+is needed to pull. The client still expects the normal dump listing.
+
+Check `last-run.json` and `integrity-report.json` for `weather.status` =
+`success`, a positive `verifiedCount` and no errors. With no new export,
+the second sync should show zero weather parts downloaded. Check the separate
+`/var/lib/colorado-traffic-tracker/backups/offsite-weather-last-success`:
+match its SHA-256 to the Windows index and check `latest_at` (export time),
+not just `completed_at` (pull time). The weekly monitor only covers dumps.
+An older client won't pull weather. A server without a weather directory
+shows `absent` on a new installation.
+
+**Restore drill:** copy the entire Windows `weather` directory, including
+`index.sha256` and `index.sha256.sha256`, into a private scratch directory
+on Linux. From a matching checkout, use a new destination:
+
+```bash
+python3 -B operations/road-weather/backup.py restore /private/drill/weather /private/drill/check.sqlite3
+python3 -B operations/road-weather/collect.py /private/drill/check.sqlite3 --report
+```
+
+For a VPS-only rehearsal supply `--sha256` with the index digest recorded
+at export instead of the Windows sidecar. Restore checks the index, every
+part, sequence, references and SQLite integrity. Compare counts and last
+checks with the source at export. Never overwrite the live archive. Before
+returning a restored copy to service follow the collector handoff procedure,
+including pause reconciliation and a 24-hour wait from the last possible
+request if any request history is missing.
+
+If a check fails, preserve both copies. Inspect the service journal, compare
+the last verified index and recover missing parts before retrying. If a
+publish was interrupted, move an unindexed tail aside privately only after
+verifying that the source still covers it and the published prefix is intact.
+Never shorten a published index. To stop exports disable the weather backup
+timer with `systemctl disable --now colorado-traffic-tracker-weather-backup.timer`
+and let the service finish. Retain the chain and keep normal dump pulls running.
 
 ## Removing the task
 
