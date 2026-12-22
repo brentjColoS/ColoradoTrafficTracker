@@ -43,7 +43,10 @@ esac
 
 env_file="${3:-$ROOT_DIR/.env.$variant}"
 source_ref="${4:-$default_source}"
-compose_file="$ROOT_DIR/docker-compose.$variant-dashboard.yml"
+compose_files=(-f "$ROOT_DIR/docker-compose.$variant-dashboard.yml")
+if [[ "$variant" == experimental && "${EXPERIMENT_WINTER_SNAPSHOT:-0}" == 1 ]]; then
+  compose_files+=(-f "$ROOT_DIR/docker-compose.experimental-weather.yml")
+fi
 
 revision() {
   if [[ "$source_ref" =~ ^[a-f0-9]{40}$ ]]; then
@@ -70,7 +73,7 @@ compose_image() {
   shift
   OLD_DASHBOARD_IMAGE="$image" EXPERIMENT_DASHBOARD_IMAGE="$image" \
     "$DOCKER_BIN" compose --project-name "$project_name" --env-file "$env_file" \
-      -f "$compose_file" "$@"
+      "${compose_files[@]}" "$@"
 }
 
 compose() {

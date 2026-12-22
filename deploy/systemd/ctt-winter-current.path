@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh experimental Winter Watch after the collector closes its archive
+
+[Path]
+PathChanged=/var/lib/ctt-road-weather/archive.sqlite3
+
+[Install]
+WantedBy=multi-user.target

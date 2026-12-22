@@ -1,0 +1,9 @@
+services:
+  experimental-dashboard:
+    volumes:
+      - type: bind
+        source: /run/ctt-winter
+        target: /run/ctt-winter
+        read_only: true
+        bind:
+          create_host_path: false
