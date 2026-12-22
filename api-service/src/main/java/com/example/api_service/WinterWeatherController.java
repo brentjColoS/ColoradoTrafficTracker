@@ -1,9 +1,11 @@
 package com.example.api_service;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
@@ -21,54 +23,80 @@ final class WinterWeatherController {
     private static final Duration INTERVAL = Duration.ofMinutes(5);
     private final Clock clock;
     private final Source source;
+    private final Path weatherFile;
     private Instant nextRead = Instant.MIN;
-    private CompletableFuture<Snapshot> cache = CompletableFuture.completedFuture(new Snapshot(List.of(), null, true));
+    private CompletableFuture<Fallback> cache = CompletableFuture.completedFuture(new Fallback(List.of(), null, true));
 
     @FunctionalInterface
     interface Source {
-        List<IemRoadWeather.Station> read(Instant now) throws IOException, InterruptedException;
+        List<RoadsideStation> read(Instant now) throws IOException, InterruptedException;
     }
 
-    record Snapshot(List<IemRoadWeather.Station> stations, Instant receivedAt, boolean failed) {
-        Snapshot current(Instant now) {
-            return new Snapshot(stations.stream()
-                .filter(station -> !station.at().isAfter(now) && station.expiresAt() > now.toEpochMilli())
-                .toList(), receivedAt, failed);
-        }
-    }
+    private record Fallback(List<RoadsideStation> stations, Instant receivedAt, boolean failed) {}
+
+    record Snapshot(List<RoadsideStation> stations, Instant receivedAt, boolean failed,
+                    Instant stationsCheckedAt, List<CdotRoadWeather.Surface> surface, Instant pavementCheckedAt) {}
 
     WinterWeatherController() {
-        this(Clock.systemUTC(), IemRoadWeather::read);
+        this(Clock.systemUTC(), IemRoadWeather::read, Path.of("/run/ctt-winter/current.json"));
     }
 
-    WinterWeatherController(Clock clock, Source source) {
+    WinterWeatherController(Clock clock, Source source, Path weatherFile) {
         this.clock = clock;
         this.source = source;
+        this.weatherFile = weatherFile;
     }
 
     @GetMapping("/dashboard-api/winter-watch/weather/observations")
-    synchronized CompletableFuture<ResponseEntity<Snapshot>> observations() {
+    CompletableFuture<ResponseEntity<Snapshot>> observations() {
         Instant now = clock.instant();
+        CdotRoadWeather local = CdotRoadWeather.read(weatherFile, now);
+        if (local.coversBoth()) return CompletableFuture.completedFuture(direct(local));
+        return fallback(now).thenApply(iem -> {
+            // The local snapshot can expire or be replaced while an IEM request is in flight.
+            Instant sent = clock.instant();
+            CdotRoadWeather current = CdotRoadWeather.read(weatherFile, sent);
+            if (current.coversBoth()) return direct(current);
+            var stations = new ArrayList<>(current.stations());
+            for (var station : iem.stations()) {
+                if (!current.covers(station.code()) && !station.at().isAfter(sent) && station.expiresAt() > sent.toEpochMilli()) {
+                    stations.add(station);
+                }
+            }
+            return response(current, List.copyOf(stations), iem.receivedAt(), iem.failed());
+        });
+    }
+
+    private ResponseEntity<Snapshot> direct(CdotRoadWeather weather) {
+        return response(weather, weather.stations(), weather.stationsCheckedAt(), false);
+    }
+
+    private ResponseEntity<Snapshot> response(CdotRoadWeather weather, List<RoadsideStation> stations,
+                                              Instant receivedAt, boolean failed) {
+        var snapshot = new Snapshot(stations, receivedAt, failed, weather.stationsCheckedAt(),
+            weather.surface(), weather.pavementCheckedAt());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(snapshot);
+    }
+
+    private synchronized CompletableFuture<Fallback> fallback(Instant now) {
         // One fetch per interval, including failures. No servlet threads wait on a cold source.
         if (cache.isDone() && !now.isBefore(nextRead)) {
-            Snapshot previous = cache.join();
+            Fallback previous = cache.join();
             nextRead = now.plus(INTERVAL);
             cache = CompletableFuture.supplyAsync(() -> refresh(now, previous), Thread::startVirtualThread);
         }
-        return cache.thenApply(snapshot -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(snapshot.current(clock.instant())));
+        return cache;
     }
 
-    private Snapshot refresh(Instant now, Snapshot previous) {
+    private Fallback refresh(Instant now, Fallback previous) {
         try {
-            List<IemRoadWeather.Station> stations = source.read(now);
-            return new Snapshot(stations, clock.instant(), false);
+            return new Fallback(source.read(now), clock.instant(), false);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException error) {
             log.warn("IEM roadside weather refresh failed ({}); check the RWIS feed if the next refresh fails.",
                 error.getClass().getSimpleName());
         }
-        return new Snapshot(previous.stations(), previous.receivedAt(), true).current(clock.instant());
+        return new Fallback(previous.stations(), previous.receivedAt(), true);
     }
 }
