@@ -749,6 +749,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   let reports = live ? [] : initialReports;
   let corridor = previewRoute, direction = "all", layer = live ? "plows" : "both", scenario = live ? (createOverview ? "loading" : "unavailable") : createOverview ? previewScenario : "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
+  let autoFitBounds = null;
   const reportNumbers = new Map();
   let nextReportNumber = 1;
   const reportNumber = report => reportNumbers.get(report.id);
@@ -1326,7 +1327,13 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       }));
     });
     map.getSource("corridor-traffic").setData(layer==="plows"?empty:{type:"FeatureCollection",features:traffic});
-    if(fit){map.resize();const bounds=new renderer.LngLatBounds();roadFeatures.forEach(f=>mapData.geometryBounds(f.geometry)?.forEach(c=>bounds.extend(c)));map.fitBounds(bounds,{padding:45,maxZoom:11,duration:0});}
+    if (fit) {
+      autoFitBounds = new renderer.LngLatBounds();
+      for (const road of roadFeatures) {
+        mapData.geometryBounds(road.geometry)?.forEach(point => autoFitBounds.extend(point));
+      }
+      map.resize();
+    }
     if (overview && !live) {
       const route = measuredRoutes.I70;
       overview.mapRestriction(renderer, map, mapData.pointAtRouteDistance(route, route.length * .59), codes.includes("I70"));
@@ -1530,6 +1537,21 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     map=new renderer.Map({container:"map",center:[-105.45,40],zoom:8,attributionControl:true,cooperativeGestures:true,
       refreshExpiredTiles:false,style:mapStyle(document.documentElement.dataset.theme)});
     map.addControl(new renderer.NavigationControl({showCompass:false}),"top-right");
+    // MapLibre fires resize after measuring the container, including on corridor changes.
+    map.on("resize", () => {
+      if (!autoFitBounds) return;
+      const padding = 45;
+      const {clientWidth, clientHeight} = map.getContainer();
+      if (Math.min(clientWidth, clientHeight) <= padding * 2) return;
+      map.fitBounds(autoFitBounds, {padding, maxZoom: 11, duration: 0}, {corridorFit: true});
+    });
+    map.on("movestart", event => {
+      if (event.originalEvent) autoFitBounds = null;
+    });
+    // Box zoom and some wheel events can start without an original input event.
+    map.on("zoomstart", event => {
+      if (!event.corridorFit) autoFitBounds = null;
+    });
     map.once("style.load", () => {
       mapReady = true;
       replay?.attach(map);
