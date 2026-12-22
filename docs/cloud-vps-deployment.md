@@ -176,6 +176,11 @@ Required edits:
 Keep `HOST_BIND_ADDRESS=127.0.0.1` so only Caddy is public.
 Before enabling the CDOT feed publicly, confirm its retention, display, and attribution terms for this deployment.
 
+For private station, pavement and Iowa State history, see the
+[corridor weather collector](../operations/road-weather/README.md).
+It uses a separate opt-in systemd timer and SQLite archive, not the
+production PostgreSQL database or the subscribed plow feed.
+
 Start the Compose stack:
 
 ```bash

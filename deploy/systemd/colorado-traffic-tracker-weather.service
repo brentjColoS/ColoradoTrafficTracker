@@ -1,0 +1,20 @@
+[Unit]
+Description=Collect Colorado Traffic Tracker roadside weather and pavement reports
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=true
+User=ctt-road-weather
+StateDirectory=ctt-road-weather
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/colorado-traffic-tracker/operations/road-weather/collect.py /var/lib/ctt-road-weather/archive.sqlite3
+TimeoutStartSec=100s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
