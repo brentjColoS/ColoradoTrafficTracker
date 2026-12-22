@@ -331,6 +331,33 @@ test('estimates a completed road leg once, preserving the latest fix and respect
   await expect.poll(center).toBeLessThan(1);
 });
 
+test('does not collapse converging plows before they meet', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const start = Date.parse('2026-12-10T00:05:00Z');
+  await page.clock.setFixedTime(new Date(start - 300_000));
+  let arriving = false;
+  await page.route('**/dashboard-experimental-api/winter-watch/current', r => {
+    const completedAt = new Date(arriving ? start : start - 300_000).toISOString();
+    const west = {observedAt: completedAt, route: 'I70', direction: 'WESTBOUND', speed: 12, bearing: 290};
+    return r.fulfill({json: {status: 'FRESH', completedAt, staleCorridors: [], reports: [
+      {...west, id: '1'.repeat(32), longitude: arriving ? -105.5514417 : -105.5348102,
+        latitude: arriving ? 39.7514765 : 39.7443275},
+      {...west, id: '2'.repeat(32), longitude: -105.5522394, latitude: 39.7517113}
+    ]}});
+  });
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const pins = page.locator('.plow-marker:visible');
+  await expect(pins).toHaveCount(2);
+  arriving = true;
+  await page.clock.setFixedTime(new Date(start));
+  await page.locator('#refreshButton').click();
+  await expect(page.getByRole('button', {name: /estimated movement/})).toBeVisible();
+  await expect(pins).toHaveCount(2);
+  await page.clock.setFixedTime(new Date(start + 300_000));
+  await expect(pins).toHaveCount(1);
+  await expect(pins).toHaveAccessibleName(/Moving close together/);
+});
+
 test('keeps opposite directions at the same position visible and separate', async ({page, dashboard}) => {
   const reports = ['EASTBOUND', 'WESTBOUND'].map((direction, index) => ({
     id: String(index + 1).repeat(32), route: 'I70', direction, longitude: -105.72, latitude: 39.72,

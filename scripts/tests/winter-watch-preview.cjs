@@ -827,7 +827,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     if (locate && motion) {
       located.add(id);
       // A crew shares one pin, even if a different member represents it later.
-      for (const member of groupsById.get(id)?.members ?? []) located.add(member.id);
+      const group = groupsById.get(id);
+      if (group?.formation) for (const member of group.members) located.add(member.id);
     }
     if (locate && plowToggle?.getAttribute("aria-pressed") === "false") setPlowsVisible(true);
     if(layer==="traffic"){layer="both";render();applyMap();}
@@ -1028,7 +1029,9 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const element = marker.getElement();
       const stale = live && isReportStale(report);
       element.dataset.positionStale = String(stale);
-      const group = groupsById.get(report.id);
+      // A single meeting at the latest fix does not describe the trip there.
+      let group = groupsById.get(report.id);
+      if (group && !group.formation && progress < 1 && group.members.some(p => movementPath(p.id))) group = null;
       const label = group ? group.members.length + " plows · " + routeName(report.route) + " " + report.direction + " · " + group.label : "";
       const representative = group?.members.find(p => p.id === selected) ?? group?.members[0];
       if (group && representative !== report) element.dataset.groupedAway = "true";
