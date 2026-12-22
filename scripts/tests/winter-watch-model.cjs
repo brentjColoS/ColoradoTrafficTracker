@@ -32,6 +32,10 @@ function createWinterWatchModel() {
   function routeBearing(pointAtDistance, route, distance, direction) {
     const sign = routeSign[direction];
     if (!sign) return null;
+    return pathBearing(pointAtDistance, route, distance, sign);
+  }
+
+  function pathBearing(pointAtDistance, route, distance, sign = 1) {
     const before = pointAtDistance(route, distance - sign * .035);
     const after = pointAtDistance(route, distance + sign * .035);
     const east = (after[0] - before[0]) * Math.cos((before[1] + after[1]) * Math.PI / 360);
@@ -151,7 +155,7 @@ function createWinterWatchModel() {
     };
   }
 
-  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, smoothBearing, roadCollision, placeNameTag };
+  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, pathBearing, smoothBearing, roadCollision, placeNameTag };
 }
 
 module.exports = { createWinterWatchModel };

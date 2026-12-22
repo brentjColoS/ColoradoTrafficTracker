@@ -85,6 +85,35 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     stationDetail.replaceChildren(label, reading, time);
   }
 
+  let plows = new Map();
+  function arrangeStations(current = plows) {
+    plows = current;
+    if (!map || !stationMarkers.size) return;
+    const pins = [];
+    for (const marker of plows.values()) {
+      const element = marker.getElement();
+      if (element.dataset.groupedAway) continue;
+      const point = map.project(marker.getLngLat());
+      const [x, y] = (element.dataset.offset ?? "0 0").split(" ").map(Number);
+      pins.push({x: point.x + x, y: point.y + y});
+    }
+    const placed = [];
+    const height = map.getContainer().clientHeight;
+    for (const marker of stationMarkers.values()) {
+      const point = map.project(marker.getLngLat());
+      const offsets = point.y < 78 ? [0, 38, -38, 62, -62] : [0, -38, 38, -62, 62];
+      const y = offsets.find(dy => (!dy || (point.y + dy >= 10 && point.y + dy <= height - 22))
+        && !pins.some(p => Math.abs(p.x - point.x) < 34 && Math.abs(p.y - point.y - dy) < 34)
+        && !placed.some(p => Math.abs(p.x - point.x) < 22 && Math.abs(p.y - point.y - dy) < 22)) ?? 0;
+      placed.push({x: point.x, y: point.y + y});
+      if (marker.getOffset().y === y) continue;
+      marker.setOffset([0, y]);
+      const style = marker.getElement().style;
+      style.setProperty("--leader", Math.abs(y) + "px");
+      style.setProperty("--anchor", Math.min(0, -y) + "px");
+    }
+  }
+
   function renderMarkers(inView) {
     const points = inView.filter(station => station.coordinates);
     const available = Boolean(map && points.length);
@@ -124,6 +153,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
       button.setAttribute("aria-pressed", String(station.key === selectedStation));
       button.setAttribute("aria-label", "Weather station " + stationLabel(station) + " · " + measurements(station) + " · " + stationTime(station));
     }
+    arrangeStations();
     renderStationDetail(points.find(station => station.key === selectedStation));
   }
 
@@ -364,12 +394,14 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
 
   return {
     refresh,
+    arrangeStations,
     visible: () => isVisible,
     locateStation: key => selectStation(key, true),
     setScope(value) { if (value !== scope) {scope = value; renderStations();} },
     attach(mapper, MarkerClass) {
       map = mapper;
       Marker = MarkerClass;
+      map.on("moveend", () => arrangeStations());
       radar.attach(map);
       ready = true;
       renderStations();

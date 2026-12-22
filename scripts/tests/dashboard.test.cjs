@@ -3,6 +3,7 @@ require('./flow-diagram.test.cjs');
 require('./stored-observations.test.cjs');
 require('./traffic-estimates.test.cjs');
 require('./winter-watch-model.test.cjs');
+require('./winter-watch-plow-motion.test.cjs');
 require('./winter-watch-condition-model.test.cjs');
 require('./winter-watch-entry.test.cjs');
 require('./dashboard/illustrations.cjs');

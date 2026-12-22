@@ -29,8 +29,29 @@ of its heading. Stopped observations and observations with unknown speed or
 bearing must be within 15 meters, and their corridor direction remains unknown.
 If competing corridors are within 15 meters of each other by projected
 distance, the observation is excluded. Estimates can still include a nearby
-parallel road. Markers retain the coordinates CDOT supplied. Live motion
-transitions between reported fixes and stops at the newest position.
+parallel road.
+
+### Reading the map
+
+Rings show the reported direction: cyan eastbound, gold westbound, green
+northbound and rose southbound. A white pause mark means stopped. Gray
+means speed or direction is unknown. A short stem connects an offset pin
+to its location when symbols overlap.
+
+A numbered pin groups nearby plows moving in the same direction at
+similar speeds. After the same vehicles advance together on consecutive
+fresh checks, a double-plow symbol marks a **possible formation**. Each
+plow still counts individually. Select a member for its recorded speed,
+time and coordinates. Proximity does not confirm lane use or treatment.
+
+The first snapshot displays reported positions. Once the page has two
+distinct fresh checks, eligible markers follow the mapped carriageway
+between fixes. The movement is an estimate, not a prediction: the last
+completed stretch plays over the next check interval. Stops, turnarounds,
+stale data, implausible travel and gaps over 7½ minutes break continuity.
+**Locate on map** centers the chosen plow at its latest recorded position
+and holds its pin there until the next check. Reduced motion shows only
+reported positions. No additional provider or history requests are made.
 
 The current-only snapshot keeps minimal normalized reports with opaque
 identifiers, coordinates, route assignment, speed in mph, bearing and source

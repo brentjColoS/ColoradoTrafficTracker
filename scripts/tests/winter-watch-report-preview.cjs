@@ -6,6 +6,11 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
     <h2 id="winter-plow-report-title" aria-live="polite">Checking plow positions</h2>
   </header>
   <p class="winter-report-message" id="winter-report-message" role="status">Waiting for CDOT’s latest snapshot.</p>
+  <section id="winter-plow-group" aria-label="Plows traveling together" hidden>
+    <strong></strong>
+    <p></p>
+    <div></div>
+  </section>
   <div id="winter-report-telemetry" hidden>
     <div class="winter-report-instruments">
       <div class="winter-report-speed">
@@ -44,7 +49,7 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
   </div>
 </section>`;
 
-function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, openRoadReport, openStation }) {
+function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, openRoadReport, openStation, select, reportNumber }) {
   const $ = id => document.getElementById(id);
   const root = $("selection");
   const telemetry = $("winter-report-telemetry");
@@ -188,7 +193,32 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     $("winter-plow-context-items").replaceChildren(...rows);
   }
 
-  function render({ report, index, selected, stale, state, canLocate }) {
+  function renderGroup(group, report) {
+    const section = $("winter-plow-group");
+    section.hidden = !group;
+    if (!group) return;
+    section.querySelector("strong").textContent = group.label + " · " + group.members.length + " plows " + report.direction;
+    section.querySelector("p").textContent = group.formation
+      ? "These plows stayed close over consecutive checks. Lane coverage is unknown."
+      : "These plows were reported near each other on the same side of the highway.";
+    const buttons = section.querySelector("div");
+    const focused = document.activeElement?.dataset.member;
+    const members = [...group.members].sort((a, b) => reportNumber(a) - reportNumber(b));
+    buttons.replaceChildren(...members.map(member => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "refresh-button";
+      button.dataset.member = member.id;
+      button.setAttribute("aria-pressed", String(report.id === member.id));
+      button.textContent = "Report " + reportNumber(member) + " · " + Math.round(member.speed) + " mph";
+      button.addEventListener("click", () => select(member.id));
+      return button;
+    }));
+    if (focused) [...buttons.children].find(b => b.dataset.member === focused)?.focus({preventScroll: true});
+  }
+
+  function render({ report, index, selected, stale, state, canLocate, group }) {
+    renderGroup(group, report);
     mapAvailable = canLocate;
     root.dataset.selected = String(selected);
     root.dataset.reportStale = String(stale);

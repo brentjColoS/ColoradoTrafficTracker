@@ -42,6 +42,66 @@ test("direct pavement remains underneath a traction stripe and yields to a closu
   assert.deepEqual(spans, [["ice", 214, 217], ["closure", 217, 218], ["restriction", 214, 217]]);
 });
 
+test("groups moving sets without chaining a line of vehicles or folding in stationary reports", () => {
+  const at = "2026-12-21T12:00:00Z";
+  const plow = (id, offset, overrides) => ({id, route:"I70", direction:"EB", longitude:-104.8 + offset,
+    latitude:39.999, speed:28, observedAt:at, ...overrides});
+  const set = [plow("a",0), plow("b",.001), plow("c",.002)];
+  const others = [plow("d",.004), plow("e",.001,{speed:0}), plow("f",.001,{speed:null}),
+    plow("g",0,{direction:"WB",latitude:40.001}), plow("h",0,{direction:"Unknown"}),
+    plow("i",0,{speed:58}), plow("j",0,{observedAt:"2026-12-21T11:39:00Z"})];
+  const [group] = model.plowGroups([...others,...set],at);
+  assert.deepEqual(group.members,set);
+  assert.equal(group.formation,false);
+});
+
+test("accounts for asynchronous fixes but never invents evidence across a stale or repeated check", () => {
+  const at = "2026-12-21T12:05:00Z";
+  const p = {route:"I70",direction:"EB",latitude:39.999,speed:30};
+  const prior = {completedAt:"2026-12-21T12:00:00Z",reports:["a","b"].map((id,i) =>
+    ({...p,id,longitude:-104.95 + i * .001,observedAt:"2026-12-21T12:00:00Z"}))};
+  const pair = [{...p,id:"a",longitude:-104.91,observedAt:"2026-12-21T12:04:00Z"},
+    {...p,id:"b",longitude:-104.90,observedAt:at}];
+  assert.equal(model.plowGroups(pair,at,prior)[0].formation,true);
+  assert.equal(model.plowGroups(pair,at,{reports:pair,completedAt:at})[0].formation,false);
+  assert.equal(model.plowGroups(pair,at,{...prior,completedAt:"2026-12-21T11:50:00Z"})[0].formation,false);
+  assert.equal(model.plowGroups(pair,at,null)[0].formation,false);
+  assert.deepEqual(model.plowGroups([{...pair[0],observedAt:at},pair[1]],at),[]);
+});
+
+test("plow motion follows bends on the correct carriageway, including reversed road coordinates", () => {
+  const bend = [-105.04, 39.98];
+  const west = {type: "LineString", coordinates: [[-105.08, 40], bend, [-105, 40]]};
+  const corridor = {...alignment, directional: {WESTBOUND: west}};
+  const roads = createConditionModel(mapData, {I70: corridor});
+  const from = {route: "I70", direction: "WB", longitude: -105, latitude: 40, observedAt: "2026-01-01T12:00:00Z"};
+  const to = {...from, longitude: -105.08, observedAt: "2026-01-01T12:05:00Z"};
+  const path = roads.plowPath(from, to);
+  const middle = mapData.pointAtRouteDistance(path, path.length / 2);
+  assert.ok(mapData.distanceMiles(middle, bend) < .001);
+  assert.equal(roads.plowPath(from, {...to, latitude: 40.01}), null);
+  assert.equal(roads.plowPath(from, {...to, observedAt: "2026-01-01T12:01:00Z"}), null);
+  assert.equal(roads.plowPath({...from, longitude: to.longitude}, {...to, longitude: from.longitude}), null);
+});
+
+test("nearby I-25 plows stay on their own side of the road and cannot group across a turnaround", () => {
+  const highway = {type: "LineString", coordinates: [[-105, 40.1], [-105, 40]]};
+  const roads = createConditionModel(mapData, {I25: {geometry: highway,
+    directional: {NORTHBOUND: highway, SOUTHBOUND: highway}, anchors: []}});
+  const start = "2026-12-21T12:00:00Z", end = "2026-12-21T12:05:00Z";
+  const plow = (id, direction, latitude, observedAt) => ({
+    id, route: "I25", direction, latitude, longitude: -105, observedAt, speed: 33
+  });
+  const previous = [plow("a", "NB", 40.01, start), plow("b", "NB", 40.011, start), plow("c", "SB", 40.09, start)];
+  const current = [plow("a", "NB", 40.05, end), plow("b", "NB", 40.051, end), plow("c", "SB", 40.05, end)];
+  const groups = roads.plowGroups(current, end, {reports: previous, completedAt: start});
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].members, current.slice(0, 2));
+  assert.equal(groups[0].formation, true);
+  assert.ok(roads.plowPath(previous[2], current[2]));
+  assert.equal(roads.plowPath(previous[0], {...current[0], direction: "SB"}), null);
+});
+
 test("uses the affected carriageway and clips reversed endpoints to the calibrated range", () => {
   const [feature] = model.project("I70", [{...ice, start: 225, end: 200}]);
   assert.equal(feature.properties.direction, "WESTBOUND");
