@@ -649,6 +649,53 @@ test('uses a compact CDOT overview, independent road ranges and corridor fallbac
   await expect(grid).not.toContainText('CDOT updated');
 });
 
+test('regional radar tapers on all sides without dimming either road or retaining earlier echoes', async ({page}) => {
+  const {createRadarLayer} = require('../../winter-watch-radar-layer.cjs');
+  await page.addScriptTag({content: `window.radar = (${createRadarLayer})({matches: false});`});
+  const result = await page.evaluate(async () => {
+    const input = document.createElement('canvas');
+    input.width = 680;
+    input.height = 421;
+    const paint = input.getContext('2d')!;
+    paint.fillStyle = 'rgba(0, 120, 255, .8)';
+    paint.fillRect(0, 0, input.width, input.height);
+    const radar = (window as any).radar;
+    let displayed: CanvasImageSource;
+    radar.attach({
+      addSource() {}, addLayer() {}, moveLayer() {}, setPaintProperty() {},
+      getSource: () => ({updateImage: ({image}: {image: CanvasImageSource}) => { displayed = image; }})
+    });
+    async function render() {
+      const scan = new Image();
+      scan.src = input.toDataURL();
+      await scan.decode();
+      radar.show(scan, [-107.35, 38.95, -103.95, 41.05]);
+      const output = document.createElement('canvas');
+      output.width = input.width;
+      output.height = input.height;
+      const ctx = output.getContext('2d')!;
+      ctx.drawImage(displayed, 0, 0);
+      return (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+    }
+    const alpha = await render();
+    paint.clearRect(0, 0, input.width, input.height);
+    const clear = await render();
+    return {
+      outside: [alpha(0, 210), alpha(679, 210), alpha(340, 0), alpha(340, 420)],
+      halfway: [alpha(41, 210), alpha(639, 210), alpha(340, 34), alpha(340, 387)],
+      roads: [alpha(258, 280), alpha(474, 94), alpha(472, 270)],
+      cleared: clear(472, 270)
+    };
+  });
+  expect(result.outside).toEqual([0, 0, 0, 0]);
+  for (const opacity of result.halfway) {
+    expect(opacity).toBeGreaterThan(70);
+    expect(opacity).toBeLessThan(135);
+  }
+  expect(result.roads).toEqual([204, 204, 204]);
+  expect(result.cleared).toBe(0);
+});
+
 test('layers live radar, reported pavement and plows on the same map', async ({page, dashboard}) => {
   const checked = '2026-12-10T00:15:00Z';
   const now = Date.parse(checked);

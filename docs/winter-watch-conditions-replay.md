@@ -79,6 +79,10 @@ If a layer is unavailable, check its timestamp and use **Sync now**. For
 persistent failures, inspect the corresponding reader logs and IEM availability.
 Other layers can remain useful. No direct CDOT weather request is needed.
 
+Live and replay radar fade into the basemap at the edge of the regional
+crop. This is a display boundary, not a change in precipitation. Neither
+tracked corridor is in the fade. The source pixels and map bounds are unchanged.
+
 ## Recorded storms
 
 The slider shows radar time in Mountain Time. A **Road highlights** button
