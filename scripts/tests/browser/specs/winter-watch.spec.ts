@@ -376,6 +376,7 @@ for (const gesture of ['pan', 'zoom']) test(`Winter Watch refits on resize but p
   await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
   const map = page.locator('#map');
   const marker = map.locator('.plow-marker');
+  const reset = map.getByRole('button', {name: 'Reset view'});
   // At constant zoom and center the same road point keeps its offset from the map center.
   const offset = () => marker.evaluate(pin => {
     const view = document.getElementById('map')!.getBoundingClientRect();
@@ -393,6 +394,7 @@ for (const gesture of ['pan', 'zoom']) test(`Winter Watch refits on resize but p
   await expectPhoneFit();
   await page.setViewportSize({width: 1440, height: 1000});
   await expectOffset(initial);
+  await expect(reset).toBeHidden();
 
   if (gesture === 'zoom') {
     await map.locator('.maplibregl-ctrl-zoom-in').click();
@@ -408,12 +410,29 @@ for (const gesture of ['pan', 'zoom']) test(`Winter Watch refits on resize but p
     await expect.poll(offset).toBeGreaterThan(initial + 60);
   }
   const manual = await offset();
+  await expect(reset).toBeVisible();
   await page.setViewportSize({width: 1080, height: 900});
   await expectOffset(manual);
+  await page.setViewportSize({width: 1440, height: 1000});
+  await expectOffset(manual);
+  if (gesture === 'zoom') {
+    await reset.press('Enter');
+    await expect(map.locator('canvas')).toBeFocused();
+  } else {
+    await reset.click();
+  }
+  await expect(reset).toBeHidden();
+  await expectOffset(initial);
+  await page.setViewportSize({width: 390, height: 844});
+  await expectPhoneFit();
+  await expect(reset).toBeHidden();
+
+  await map.locator('.maplibregl-ctrl-zoom-in').click();
+  await expect(reset).toBeVisible();
   await page.getByRole('button', {name: /^I-25, north/}).click();
   await expect(marker).toHaveCount(0);
+  await expect(reset).toBeHidden();
   await page.getByRole('button', {name: /^I-70, east/}).click();
-  await page.setViewportSize({width: 390, height: 844});
   await expectPhoneFit();
 });
 

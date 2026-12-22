@@ -34,8 +34,9 @@ parallel road.
 ### Reading the map
 
 The map fits the selected corridor as the window changes size. Once you
-pan or zoom, it keeps your view through resizes. Select a different corridor
-or Both Corridors to fit the new route automatically.
+pan or zoom, it keeps your view through resizes. Use **Reset view** below
+the zoom buttons to see the full corridor and resume automatic fitting.
+Switching corridors or selecting Both Corridors also fits the new route.
 
 Rings show the reported direction: cyan eastbound, gold westbound, green
 northbound and rose southbound. A white pause mark means stopped. Gray
