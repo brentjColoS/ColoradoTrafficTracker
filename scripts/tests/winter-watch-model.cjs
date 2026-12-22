@@ -11,6 +11,20 @@ function createWinterWatchModel() {
   const motion = report => report.speed == null ? "Unknown speed" : report.speed === 0 ? "Stationary" : "Moving";
   // I-25 is stored north to south and I-70 west to east in the route catalog.
   const routeSign = { NB: -1, SB: 1, EB: 1, WB: -1 };
+  const plowNames = [
+    "Aspen", "Birch", "Cedar", "Drift", "Echo", "Frost", "Grove", "Hawk", "Iris",
+    "Juniper", "Kestrel", "Lynx", "Maple", "Nest", "Owl", "Pine", "Quartz", "Ridge",
+    "Summit", "Timber", "Umber", "Vale", "Willow", "Xylem", "Yarrow", "Zebulon"
+  ];
+
+  function plowAlias(index) {
+    const word = plowNames[(index - 1) % plowNames.length];
+    const round = Math.ceil(index / plowNames.length);
+    return {
+      code: word[0] + (round > 1 ? round : ""),
+      name: round > 1 ? word + " " + round : word
+    };
+  }
 
   function nextObservation(reports, routes, simulatedSeconds) {
     return reports.map(report => {
@@ -155,7 +169,7 @@ function createWinterWatchModel() {
     };
   }
 
-  return { routes, directionNames, motion, summarize, view, nextObservation, interpolateDistance, routeBearing, pathBearing, smoothBearing, roadCollision, placeNameTag };
+  return { routes, directionNames, motion, plowAlias, summarize, view, nextObservation, interpolateDistance, routeBearing, pathBearing, smoothBearing, roadCollision, placeNameTag };
 }
 
 module.exports = { createWinterWatchModel };

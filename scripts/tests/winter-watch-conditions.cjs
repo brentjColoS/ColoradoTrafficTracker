@@ -418,8 +418,15 @@ function createConditionPanel(model, observationTime) {
     scheduleExpiry();
   }
 
+  // The map, speed rows and detail card use the same reported fix, not its animated pin.
+  const mileposts = new WeakMap();
+  function milepostForPlow(report) {
+    if (!mileposts.has(report)) mileposts.set(report, model.milepostForPlow(report));
+    return mileposts.get(report);
+  }
+
   function setPlowContext(report, renderContext) {
-    plowPosition = report ? model.milepostForPlow(report) : null;
+    plowPosition = report ? milepostForPlow(report) : null;
     renderPlowContext = renderContext;
     updatePlowContext();
   }
@@ -445,7 +452,7 @@ function createConditionPanel(model, observationTime) {
   }
 
   return {attach, setReports, setSurfaceReports, setScope, setStations, setPlowContext, openReport, setArchive,
-    milepostForStation: model.milepostForStation, plowPath: model.plowPath, plowGroups: model.plowGroups};
+    milepostForPlow, milepostForStation: model.milepostForStation, plowPath: model.plowPath, plowGroups: model.plowGroups};
 }
 
 module.exports = {conditionsMarkup, conditionSummaryMarkup, createConditionPanel};

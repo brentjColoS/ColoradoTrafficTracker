@@ -131,23 +131,41 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .plow-pin[data-direction="SB"] { --ring: #ff8da2; }
 .plow-pin[data-motion="unknown"] { --ring: #aebfca; }
 .plow-pin[data-motion="stopped"] { --ring: #f8f7ed; }
+.plow-tag {
+  display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 3px 6px;
+  color: var(--ring); background: var(--pin-bg); border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ring) 68%, var(--pin-bg));
+  font: 750 14px/1 var(--font-body, sans-serif); letter-spacing: 0;
+}
+.plow-tag.plow-pin > svg { width: 17px; height: 17px; }
 .plow-marker.plow-pin {
   --pin-size: 36px;
   display: grid; place-items: center; box-sizing: border-box; padding: 0;
   width: var(--pin-size); height: var(--pin-size); overflow: visible;
   background: var(--pin-bg); color: #fffcef; border: 3px solid var(--ring);
-  border-radius: 50%; box-shadow: 0 0 0 1.5px var(--pin-bg), 0 2px 6px #001d1b80;
+  border-radius: 50%; box-shadow: 0 0 0 4px var(--pin-bg), 0 2px 7px #001d1b80;
 }
-.plow-marker { cursor: pointer; }
+.plow-marker { cursor: pointer; z-index: 1; }
+.plow-identifier {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  transform: translate(var(--label-x, 0px), var(--label-y, -39px));
+  min-width: 26px; padding: 2px 6px; box-sizing: border-box;
+  border: 1.5px solid var(--ring); border-radius: 12px;
+  background: var(--pin-bg); color: #fffcef; box-shadow: 0 1px 4px #001d1b80;
+  font: 750 14px/18px var(--font-mono); text-align: center; white-space: pre;
+  pointer-events: none;
+}
+#map:not([data-identifiers]) .plow-identifier, [data-no-label] .plow-identifier { display: none; }
+.plow-marker[data-crowded] { visibility: hidden; pointer-events: none; }
+@media (max-width: 48rem) {
+  [data-winter-overview][data-live-watch][data-winter-overview-report-detail="true"] .watch .map-wrap {
+    grid-template-rows: auto 460px auto;
+  }
+}
 .plow-pin > svg { width: 78%; height: 78%; fill: currentColor; pointer-events: none; }
 .plow-pin[data-grouped-away="true"] { visibility: hidden; pointer-events: none; }
-.plow-pin[data-offset]::before {
-  content: ""; position: absolute; top: 50%; left: calc(50% - 1px); width: 2px;
-  height: calc(var(--pin-size) * .5 + 9px); pointer-events: none;
-  transform-origin: top; transform: rotate(var(--stem)) translateY(calc(var(--pin-size) * .5));
-  background: var(--ring); box-shadow: 0 0 0 1px var(--pin-bg);
-}
-.plow-pin[data-over-peer]::before { height: 9px; }
+.plow-leaders { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.plow-leader { stroke: var(--ring); stroke-width: 2; stroke-linecap: round; }
 .plow-pin .plow-crew-icon, .plow-pin[data-formation] .plow-single-icon { display: none; }
 .plow-pin[data-formation] .plow-crew-icon { display: block; width: 94%; height: 94%; }
 .corridor-map .plow-pin[data-formation] { z-index: 2; }
@@ -160,23 +178,23 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .plow-pin[data-plow-count]:not([data-formation])::after {
   background: var(--pin-bg); color: #fffcef; border-color: var(--ring);
 }
-.plow-pin[data-plow-count][data-count-left]::after { right: auto; left: -10px; }
+.plow-pin[data-plow-count][data-count-left]::after {
+  top: auto; bottom: -8px; right: auto; left: -10px;
+}
 .plow-marker[data-motion="stopped"]::after {
   content: ""; height: 18px; min-width: 18px; top: -6px; right: -7px;
   background: linear-gradient(var(--pin-bg) 0 0) 4px center / 3px 8px no-repeat,
     linear-gradient(var(--pin-bg) 0 0) 9px center / 3px 8px no-repeat, var(--ring);
 }
 .corridor-map .plow-marker:is([data-selected=true], :focus-visible) {
-  z-index: 3; outline: 2px solid #fff; outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--pin-bg), 0 3px 9px #001d1b80;
+  z-index: 3; outline: 2px solid #fff; outline-offset: 1px;
 }
-.watch { --travel-accent: #eadfb8; --travel-keyline: #0b2421; }
 .travel-bearing { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--heading)); }
-.plow-marker .travel-arrow {
-  position: absolute; left: 50%; top: -15px; translate: -50% 0;
-  width: 20px; height: 20px; --travel-accent: var(--ring);
+.travel-arrow {
+  position: absolute; left: 50%; top: -25px; translate: -50% 0;
+  width: 24px; height: 20px; fill: var(--ring); stroke: var(--pin-bg);
+  stroke-width: 3; stroke-linejoin: round; paint-order: stroke fill;
 }
-.travel-arrow-face { fill: var(--travel-accent); stroke: var(--travel-keyline); stroke-width: 1.8; stroke-linejoin: round; }
 .plow-marker:not([data-heading=true]) .travel-bearing { display: none; }
 .plow-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .plow-key:empty { display: none; }
@@ -184,9 +202,6 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .plow-key i { height: 12px; width: 12px; border: 3px solid var(--ring); background: var(--pin-bg);
   box-sizing: border-box; border-radius: 50%; box-shadow: 0 0 0 1px var(--pin-bg); }
 .plow-key .crew-total { font-weight: 700; }
-@media (prefers-reduced-motion: no-preference) {
-  .plow-marker { transition: translate .18s ease; }
-}
 .crew-total svg { --pin-bg: #0b2421; --ring: #ffc342; width: 22px; height: 22px;
   background: var(--pin-bg); color: #fffcef; border-radius: 50%; }
 .plow-name-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
@@ -306,7 +321,7 @@ __DASHBOARD_HEADER__
           </div>
           <div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div>
         </div>`}
-        ${overview?.live && !overview.archive ? liveLayerControls : ""}
+        ${overview?.live && !overview.archive ? '<button type="button" class="refresh-button winter-identifiers" id="winter-identifiers" aria-controls="map" aria-pressed="true" title="Show plow letters. On for the first minute unless you change it.">Identifiers</button>' + liveLayerControls : ""}
         ${overview?.live ? conditionSummaryMarkup : ""}
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Loading map</b><span id="map-note-detail"></span></p></div>
@@ -317,6 +332,7 @@ __DASHBOARD_HEADER__
         ${overview && !overview.live ? '<span><i class="winter-overview-legend-closure" aria-hidden="true"></i>Snow report</span>' : ""}
         ${overview?.live ? '<span class="winter-corridor-key">Tracked corridor</span>' : ""}
         <div id="plow-key" class="plow-key" data-overview-plow-key></div>
+        <span id="plow-space" hidden>Zoom in or select a plow from the list to see crowded markers.</span>
         ${overview?.live ? '<span id="winter-map-stale-key" hidden><i class="winter-stale-swatch" aria-hidden="true"></i> Last known position</span><span id="winter-condition-map-key" hidden></span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-live-station-legend" hidden>Weather station</span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-pavement-status" hidden></span>' : ""}
@@ -335,7 +351,10 @@ __DASHBOARD_HEADER__
   ${overview?.live ? '<footer class="winter-credit">Roads, plows and stations: CDOT via COtrip · Additional station data: NOAA MADIS via Iowa State · Radar: Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
-<svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M3.5 12.5 10 5.5l6.5 7-6.5-2.4Z"/></symbol></svg>
+<svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 24 20">
+  <path d="M12 2 22 18 12 14 2 18Z"/>
+  <path d="M12 5 17 13.8 12 11.7 7 13.8Z" stroke="none" fill="white" fill-opacity=".88"/>
+</symbol></svg>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-crew" viewBox="0 0 40 40">
   <use href="#snowplow" x="11" y="0" width="25" height="25" style="color:var(--ring)"/>
   <use href="#snowplow" x="2" y="13" width="28" height="28" stroke="var(--pin-bg)" stroke-width="3" paint-order="stroke"/>
@@ -483,10 +502,11 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const $ = id => document.getElementById(id);
   const icon = '<svg class="plow-single-icon" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
   const pinIcon = icon + '<svg class="plow-crew-icon" viewBox="0 0 40 40" aria-hidden="true"><use href="#winter-crew"/></svg>';
+  const pinMotion = report => report.speed == null ? "unknown" : report.speed === 0 ? "stopped" : "moving";
   function stylePin(element, report, group) {
     element.classList.add("plow-pin");
     element.dataset.direction = report.direction;
-    element.dataset.motion = report.speed == null ? "unknown" : report.speed === 0 ? "stopped" : "moving";
+    element.dataset.motion = pinMotion(report);
     if (group) element.dataset.plowCount = group.members.length;
     else delete element.dataset.plowCount;
     if (group?.formation) element.dataset.formation = "true";
@@ -517,45 +537,178 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     }
     key.replaceChildren(...legend);
   }
+  // Reserve the pointer only on its leading side, so parallel plows can stay close.
+  function pinFootprint(pin, size) {
+    const element = pin.getElement();
+    const parts = [{x: 0, y: 0, r: size / 2 + 4}];
+    const heading = markerPoses.get(pin)?.screenHeading;
+    if (heading != null) {
+      const angle = heading * Math.PI / 180;
+      parts.push({x: 30 * Math.sin(angle), y: -30 * Math.cos(angle), r: 12});
+    }
+    if (element.dataset.plowCount || element.dataset.motion === "stopped") {
+      const side = element.hasAttribute("data-count-left") ? -1 : 1;
+      parts.push({x: side * (size / 2 - 3), y: -side * (size / 2 - 5), r: 10});
+    }
+    return parts;
+  }
+  // Keep room for the bubble even after the intro ends, so the map doesn't
+  // shuffle an entire cluster when a visitor toggles letters.
+  const identifierSizes = new WeakMap();
+  // Dense groups at corridor zoom can fill the first ring. Search outwards
+  // only as far as needed instead of putting the last plow back atop a peer.
+  function* pinOffsets(direction, previous, width, height) {
+    if (previous) yield previous;
+    const start = {WB: 0, NB: 1, EB: 2, SB: 3}[direction] ?? 0;
+    for (const radius of [52, 74]) {
+      for (const turn of [0, 2, 1, 3]) {
+        const angle = (start + turn + (radius === 74 ? .5 : 0)) * Math.PI / 2;
+        yield [Math.round(radius * Math.sin(angle)), -Math.round(radius * Math.cos(angle))];
+      }
+    }
+    for (let radius = 48; radius < Math.hypot(width, height); radius += 10) {
+      const count = Math.ceil(2 * Math.PI * radius / 12);
+      for (let i = 0; i < count; i++) {
+        const angle = i * 2 * Math.PI / count;
+        yield [Math.round(radius * Math.sin(angle)), -Math.round(radius * Math.cos(angle))];
+      }
+    }
+  }
+  function placeIdentifier(label, x, y, width, height, parts, placed) {
+    const dx = Math.max(label.w + 3 - x, Math.min(0, width - 3 - label.w - x));
+    // Leave room for the arrow's entire sweep. Keep the last side through
+    // bends and use the tighter spacing only when the map is crowded.
+    const sides = (label.y ?? label.side) > 0 ? [1, -1] : [-1, 1];
+    for (const side of sides) {
+      for (const gap of [45, 27]) {
+        const dy = side * (gap + label.h);
+        if (y + dy < label.h + 3 || y + dy > height - label.h - (width < 640 ? 50 : 26)) continue;
+        if (x + dx + label.w > width - 46 && y + dy - label.h < 75) continue;
+        const clear = (px, py, radius) => Math.abs(px - dx) > label.w + radius + 2 ||
+          Math.abs(py - dy) > label.h + radius + 2;
+        if (parts.every(p => clear(p.x, p.y, p.r)) && placed.every(p => clear(p.x - x, p.y - y, p.r))) {
+          return {dx, dy};
+        }
+      }
+    }
+  }
+  // A marker's transform creates its own stacking context. Keep all leaders
+  // in one plane above the road but below every marker, including the selected one.
+  const leaders = new Map();
+  let leaderLayer;
+  function drawLeader(pin, point, dx, dy) {
+    let line = leaders.get(pin);
+    if (!dx && !dy) {
+      line?.remove();
+      leaders.delete(pin);
+      return;
+    }
+    const element = pin.getElement();
+    if (!line) {
+      const ns = "http://www.w3.org/2000/svg";
+      if (!leaderLayer) {
+        leaderLayer = document.createElementNS(ns, "svg");
+        leaderLayer.classList.add("plow-leaders");
+        leaderLayer.setAttribute("aria-hidden", "true");
+        map.getCanvasContainer().append(leaderLayer);
+      }
+      line = document.createElementNS(ns, "line");
+      line.classList.add("plow-leader", "plow-pin");
+      leaderLayer.append(line);
+      leaders.set(pin, line);
+    }
+    line.dataset.direction = element.dataset.direction;
+    line.dataset.motion = element.dataset.motion;
+    line.setAttribute("x1", point.x);
+    line.setAttribute("y1", point.y);
+    line.setAttribute("x2", point.x + dx);
+    line.setAttribute("y2", point.y + dy);
+  }
+  function followPin(pin) {
+    const offset = identifierSizes.get(pin.getElement())?.offset;
+    if (offset && leaders.has(pin)) drawLeader(pin, map.project(pin.getLngLat()), ...offset);
+  }
   // Offset only the symbols, never the coordinates used for tracks or group detection.
   function separatePins(view, pins, size, viewport) {
-    if (!view || !pins.size) return;
+    if (!view) return;
+    let crowded = false;
     const width = viewport?.width ?? view.getContainer().clientWidth;
     const height = viewport?.height ?? view.getContainer().clientHeight;
     const placed = [];
-    const step = size + 9;
-    const moves = {up:[0,-step,0], down:[0,step,180], left:[-step,0,-90], right:[step,0,90]};
-    const order = {WB:["up","down"], EB:["down","up"], NB:["right","left"], SB:["left","right"]};
-    const focus = pins === markers && located.has(selected) && pins.get(selected);
+    // When two crews pass, move the neighboring symbol rather than the one being followed.
+    const focus = pins === markers && pins.get(selected);
     const ordered = focus ? [focus, ...Array.from(pins.values()).filter(pin => pin !== focus)] : pins.values();
     for (const pin of ordered) {
       const element = pin.getElement();
-      if (element.dataset.groupedAway) continue;
+      if (element.dataset.groupedAway) {
+        drawLeader(pin, null, 0, 0);
+        continue;
+      }
       const point = view.project(pin.getLngLat());
-      const clear = (x, y) => !placed.some(other => Math.hypot(x-other.x,y-other.y) < size + 5);
-      let dx = 0, dy = 0, angle = 0;
-      if (!clear(point.x, point.y)) {
-        const preferred = order[element.dataset.direction] ?? [];
-        for (const side of new Set([...preferred, "up","down","right","left"])) {
-          const [x,y,rotation] = moves[side];
+      const parts = pinFootprint(pin, size);
+      const clear = (x, y) => parts.every(part => !placed.some(other =>
+        Math.hypot(x + part.x - other.x, y + part.y - other.y) < part.r + other.r + 1));
+      const label = identifierSizes.get(element);
+      const inView = point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height;
+      let position = label && inView && placeIdentifier(label, point.x, point.y, width, height, parts, placed);
+      let dx = 0, dy = 0;
+      const fits = (x, y) => parts.every(part => {
+        const px = x + part.x, py = y + part.y;
+        return px >= part.r && py >= part.r && px <= width - part.r &&
+          py <= height - part.r - (width < 640 ? 50 : 26) &&
+          (px + part.r < width - 43 || py - part.r > 73);
+      });
+      let placedPin = fits(point.x, point.y) && clear(point.x, point.y);
+      if (inView && (!placedPin || (label && !position))) {
+        position = null;
+        for (const [x,y] of pinOffsets(element.dataset.direction, label?.offset, width, height)) {
           const px = point.x + x, py = point.y + y;
-          const footer = width < 640 ? 54 : 26;
-          if (px < size/2 || py < size/2 + 8 || px > width-size/2 - 9 ||
-              py > height-size/2 - footer || !clear(px,py)) continue;
-          dx = x; dy = y; angle = rotation;
+          if (!fits(px,py) || !clear(px,py)) continue;
+          // Keep the nearest safe icon-only spot if no bubble can also fit.
+          if (!placedPin) {
+            dx = x; dy = y;
+            placedPin = true;
+          }
+          if (label) {
+            const next = placeIdentifier(label, px, py, width, height, parts, placed);
+            if (!next) continue;
+            position = next;
+          }
+          dx = x; dy = y;
           break;
         }
       }
+      element.toggleAttribute("data-crowded", inView && !placedPin);
+      element.toggleAttribute("data-no-label", !position);
+      if (!inView || !placedPin) {
+        if (inView) crowded = true;
+        drawLeader(pin, null, 0, 0);
+        element.style.translate = "";
+        delete element.dataset.offset;
+        continue;
+      }
       const offset = dx || dy ? dx + " " + dy : undefined;
-      const overPeer = offset && placed.some(other => Math.hypot(point.x-other.x, point.y-other.y) < size/2);
-      element.toggleAttribute("data-over-peer", Boolean(overPeer));
-      placed.push({x: point.x + dx, y: point.y + dy});
+      if (label) label.offset = offset ? [dx,dy] : null;
+      drawLeader(pin, point, dx, dy);
+      for (const part of parts) placed.push({x: point.x + dx + part.x, y: point.y + dy + part.y, r: part.r});
+      if (label && position) {
+        const {dx: lx, dy: ly} = position;
+        if (label.x !== lx || label.y !== ly) {
+          label.x = lx; label.y = ly;
+          element.style.setProperty("--label-x", lx + "px");
+          element.style.setProperty("--label-y", ly + "px");
+        }
+        const half = Math.max(0, label.w - label.h);
+        for (const edge of new Set([-half, 0, half])) {
+          placed.push({x: point.x + dx + lx + edge, y: point.y + dy + ly, r: label.h + 1});
+        }
+      }
       if (element.dataset.offset === offset) continue;
       if (offset) element.dataset.offset = offset;
       else delete element.dataset.offset;
       element.style.translate = offset ? dx + "px " + dy + "px" : "";
-      element.style.setProperty("--stem", angle + "deg");
     }
+    $("plow-space").hidden = !crowded;
   }
   const reduceMotion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
   const returnScene = $("winter-return-shortcut");
@@ -620,6 +773,20 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const weather = createWeather?.(radar, conditions, observationTime, () =>
     applyTheme(document.documentElement.dataset.theme));
   const plowToggle = $("winter-live-plows");
+  const identifiers = $("winter-identifiers");
+  if (identifiers) {
+    const showIdentifiers = enabled => {
+      identifiers.setAttribute("aria-pressed", String(enabled));
+      $("map").toggleAttribute("data-identifiers", enabled);
+      if (enabled && mapReady) separatePins(map, markers, 36);
+    };
+    showIdentifiers(true);
+    const intro = setTimeout(() => showIdentifiers(false), 60_000);
+    identifiers.addEventListener("click", () => {
+      clearTimeout(intro);
+      showIdentifiers(identifiers.getAttribute("aria-pressed") !== "true");
+    });
+  }
   const overview = createOverview?.({ selectScenario, live, observationTime, onConditions: conditions?.setReports, replay });
   const sharedMapStyle = window.CorridorMapStyle.create({emptyCollection:empty, usgsBasemap:{
     tileUrl:"https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
@@ -653,12 +820,24 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   }
   document.querySelectorAll("[data-winter-symbol]").forEach(el=>el.appendChild(window.IncidentTypes.svg(document,"Snow")));
   const routeName = code => model.routes[code].name;
+  const markerNumber = new Intl.NumberFormat("en-US", {maximumFractionDigits: 1});
+  function plowLabel(report) {
+    const index = reportNumber(report);
+    const {name, code} = model.plowAlias(index);
+    const marker = conditions?.milepostForPlow(report)?.marker;
+    const location = Number.isFinite(marker) ? "Near MM " + markerNumber.format(marker) : "MM unavailable";
+    const road = routeName(report.route) + (report.direction === "Unknown" ? "" : " " + report.direction);
+    const motion = pinMotion(report);
+    const badge = '<span class="plow-pin plow-tag" aria-hidden="true" data-direction="' + report.direction +
+      '" data-motion="' + motion + '">' + icon + code + '</span>';
+    return {name, code, index, road, marker, location, badge, motion};
+  }
   const reportPanel = createReportPanel?.({
     dateFormat: observationTime,
     routeName,
     directionNames: model.directionNames,
     motion: model.motion,
-    reportNumber, select,
+    reportNumber, plowLabel, select,
     locate: id => select(id, true),
     openRoadReport: id => conditions.openReport(id),
     openStation: weather?.locateStation
@@ -684,7 +863,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const bar = (count, total) => '<div class="bar" aria-hidden="true"><i style="width:'+(total?100*count/total:0)+'%"></i></div>';
   const directionBadge = dir => '<span class="incident-direction" data-direction="'+(dir==="Unknown"?"U":dir[0])+'" title="'+model.directionNames[dir]+'">'+(dir==="Unknown"?"?":'<svg aria-hidden="true"><use href="#icon-arrow"/></svg>'+dir)+'</span>';
   const speedBoard = createSpeedBoard?.({
-    dateFormat: observationTime, directionBadge, reportNumber,
+    dateFormat: observationTime, directionBadge, plowLabel,
     select: id => select(id), locate: id => select(id, true)
   });
   const metric = (name, count, symbol, note, unit="") => '<div class="corridor-metric"><svg class="metric-icon '+(symbol==="snowplow"?"mini-plow":"")+'" aria-hidden="true"'+(symbol==="snowplow"?' viewBox="0 0 50 50"':'')+'><use href="#'+symbol+'"/></svg><dt>'+name+'</dt><dd><span>'+value(count)+'</span>'+(count!=null&&unit?' <small>'+unit+'</small>':'')+'<small class="metric-note">'+note+'</small></dd></div>';
@@ -717,7 +896,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       '<button type="button" class="direction-card" data-direction-filter="'+d.direction+'" aria-pressed="'+(view.filter===d.direction)+'"><div class="stat-head"><span>'+directionBadge(d.direction)+d.name+'</span><strong>'+value(d.count)+'</strong></div>'+bar(d.count,focus.count)+'<div class="details"><span><strong>'+value(d.moving)+'</strong> moving · <strong>'+value(d.stationary)+'</strong> stopped</span><span><strong>'+value(d.meanSpeed)+'</strong>'+(d.meanSpeed==null?'':' mph')+' mean</span></div><div class="details"><span>'+value(d.unknownSpeed)+' unknown speed</span></div></button>').join("")+'</div><p>Choose a direction to filter the map and report list. The summary above stays corridor-wide.</p>';
     $("roster-title").textContent=focus.name+(live && !view.known ? " · Last reported plows" : " · Current reported plows");
     $("roster-count").textContent=view.known?view.shown.length+" of "+focus.count+" reports · "+(view.filter==="all"?"All directions":titles[view.filter]):"Current reports unavailable";
-    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><span>'+reportTitle(p, 'Report '+(reports.indexOf(p)+1))+' · Locate on map</span></button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel(p)+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports.")+'</td></tr>';
+    $("roster-rows").innerHTML=view.shown.map(p=>'<tr class="report-row" data-selected="'+(p.id===selected)+'"><td><button type="button" class="report-select" data-id="'+p.id+'" aria-pressed="'+(p.id===selected)+'"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><span>'+reportTitle(p, live ? plowLabel(p).name : 'Plow '+(reports.indexOf(p)+1))+' · Locate on map</span></button></td><td>'+directionBadge(p.direction)+'</td><td>'+displaySpeed(p.speed)+'</td><td>'+model.motion(p)+'</td><td data-demo-observation>'+observationLabel(p)+'</td></tr>').join("")||'<tr><td colspan="5">'+(view.known?"No reports in this view.":"No current usable reports.")+'</td></tr>';
   }
   function renderLiveState() {
     const state = liveScenario();
@@ -787,7 +966,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const report = picked ?? (current.length ? current : items).reduce((newest, item) =>
         !newest || Date.parse(item.observedAt) > Date.parse(newest.observedAt) ? item : newest, null);
       reportPanel.render({
-        report, index: report ? reportNumber(report) : null, selected: Boolean(picked), group: groupsById.get(report?.id),
+        report, selected: Boolean(picked), group: groupsById.get(report?.id),
         stale: Boolean(report && isReportStale(report)),
         state: liveScenario(), canLocate: mapReady
       });
@@ -870,14 +1049,16 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       : live ? (report.speed > 0 ? report.bearing : null)
       : (report.speed > 0 || Math.abs(distance - report.distance) > .0001)
         ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
-    const bearing = reduceMotion.matches ? target : model.smoothBearing(previous?.bearing, target, now - (previous?.time ?? now));
+    // A static fix has no next animation frame to finish a turn.
+    const bearing = reduceMotion.matches || (live && !path) ? target
+      : model.smoothBearing(previous?.bearing, target, now - (previous?.time ?? now));
     const screenHeading = bearing == null ? null : bearing - map.getBearing();
     const hasHeading = String(screenHeading != null);
     if (element.dataset.heading !== hasHeading) element.dataset.heading = hasHeading;
     if (screenHeading != null && previous?.screenHeading !== screenHeading) {
       element.style.setProperty("--heading", screenHeading + "deg");
-      const angle = (screenHeading + 360) % 360;
-      element.toggleAttribute("data-count-left", angle > 5 && angle < 95);
+      const angle = (screenHeading % 360 + 360) % 360;
+      element.toggleAttribute("data-count-left", angle > 345 || angle < 105);
     }
     markerPoses.set(marker, { distance, position, bearing, screenHeading, time: now });
   }
@@ -999,6 +1180,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     const shown = new Set(items.map(report => report.id));
     for (const [id, marker] of markers) {
       if (shown.has(id)) continue;
+      drawLeader(marker, null, 0, 0);
       marker.remove();
       markers.delete(id);
       const tag = nameTags.get(id);
@@ -1015,7 +1197,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         const element = document.createElement("button");
         element.className = "plow-marker";
         element.type = "button";
-        element.innerHTML = pinIcon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 20 20"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg></span>';
+        element.innerHTML = pinIcon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 24 20"><use href="#winter-travel-arrow"/></svg></span>';
+        if (identifiers) element.insertAdjacentHTML("beforeend", '<span class="plow-identifier" aria-hidden="true"></span>');
         element.addEventListener("click", () => select(report.id));
         marker = new renderer.Marker({ element, anchor: "center", subpixelPositioning: true });
         placeMarker(marker, report, progress, now);
@@ -1025,7 +1208,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       } else {
         placeMarker(marker, report, progress, now);
       }
-      const name = report.name ? report.name + ", " : speedBoard ? "Report " + reportNumber(report) + ", " : "";
+      const identity = live ? plowLabel(report) : null;
+      const name = report.name ? report.name + ", " : "";
       const element = marker.getElement();
       const stale = live && isReportStale(report);
       element.dataset.positionStale = String(stale);
@@ -1040,13 +1224,34 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       stylePin(element, report, representative === report ? group : null);
       const estimated = progress < 1 && movementPath(report.id);
       if (estimated && !element.dataset.groupedAway) movingPins = true;
-      if (estimated) element.title = (label ? label + " · " : "") + "Estimated position";
-      else if (label) element.title = label;
+      const members = group && identity ? group.members.map(plowLabel).sort((a,b) => a.index - b.index) : null;
+      if (identifiers && !element.dataset.groupedAway) {
+        const bubble = element.querySelector(".plow-identifier");
+        const codes = members ? members.map(p => p.code) : [identity.code];
+        const rows = [];
+        for (let i = 0; i < codes.length; i += 4) {
+          rows.push(codes.slice(i, i + 4).join(codes.length > 2 ? "·" : " · "));
+        }
+        const letters = rows.join("\n");
+        if (bubble.textContent !== letters) {
+          bubble.textContent = letters;
+          // Allow for monospace glyphs and padding without measuring DOM during movement.
+          // Start opposing crews on opposite sides of the highway.
+          const side = identifierSizes.get(element)?.y ?? (report.direction === "EB" ? 1 : -1);
+          identifierSizes.set(element, {side, w: 8 + 4.5 * Math.max(...rows.map(row => row.length)), h: 4 + 9 * rows.length});
+        }
+      }
+      const detail = identity ? [
+        label || identity.name + " · " + identity.road,
+        members ? members.map(p => p.name).join(", ") :
+          report.speed === 0 ? "Stopped" : displaySpeed(report.speed),
+        identity.marker != null ? "Last reported near MM " + markerNumber.format(identity.marker) : "",
+        stale ? "Last known position" : estimated ? "estimated movement between reports" : ""
+      ].filter(Boolean).join(" · ") : name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) +
+        (report.speed === 0 ? " stopped" : "") + " simulated plow";
+      if (identity) element.title = detail;
       else element.removeAttribute("title");
-      element.setAttribute("aria-label", (label || name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) +
-        (report.speed === 0 ? " stopped" : "") +
-        (stale ? " last known plow position" : live ? " reported plow" : " simulated plow")) +
-        (estimated ? " · estimated movement between reports" : ""));
+      element.setAttribute("aria-label", detail);
       markSelected(marker, report.id);
     }
     if (live) separatePins(map, markers, 36);
@@ -1070,7 +1275,10 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         lastPaint = now;
         for (const report of reports) {
           const marker = markers.get(report.id);
-          if (marker && movementPath(report.id)) placeMarker(marker, report, progress, now);
+          if (marker && movementPath(report.id)) {
+            placeMarker(marker, report, progress, now);
+            followPin(marker);
+          }
         }
         if (now - lastLayout > 200) {
           lastLayout = now;
@@ -1340,6 +1548,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       });
     });
     for (const event of ["move", "resize"]) map.on(event, () => {
+      for (const pin of leaders.keys()) followPin(pin);
       nameMapLayout = undefined;
       layoutNameTags();
     });

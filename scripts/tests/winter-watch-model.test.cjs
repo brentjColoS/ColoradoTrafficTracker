@@ -15,6 +15,17 @@ const reports = [
   { route: "I70", direction: "Unknown", speed: null }
 ];
 
+test("Plow nicknames follow the alphabet and stay distinct after the first 26 reports", () => {
+  const aliases = Array.from({length: 53}, (_, i) => model.plowAlias(i + 1));
+  assert.equal(aliases.slice(0, 26).map(label => label.name[0]).join(""), "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  assert.equal(new Set(aliases.map(label => label.name)).size, aliases.length);
+  assert.equal(new Set(aliases.map(label => label.code)).size, aliases.length);
+  assert.deepEqual(aliases[0], {code: "A", name: "Aspen"});
+  assert.deepEqual(aliases[25], {code: "Z", name: "Zebulon"});
+  assert.deepEqual(aliases[26], {code: "A2", name: "Aspen 2"});
+  assert.deepEqual(aliases[52], {code: "A3", name: "Aspen 3"});
+});
+
 test("Both is compact; each focus excludes the other route, including its totals", () => {
   const both = model.view(reports);
   assert.equal(both.focus, null);

@@ -2,13 +2,13 @@
 
 const speedBoard = `<section class="winter-speed-board incident-panel" id="winter-roster" aria-labelledby="roster-title">
   <header class="winter-board-header">
-    <div><h2 id="roster-title" tabindex="-1">Plow speeds by direction</h2><p>Latest speed reported by each plow on the selected corridors.</p></div>
+    <div><h2 id="roster-title" tabindex="-1">Plow speeds by direction</h2><p>Latest speeds and approximate mile markers in travel order. Nicknames identify plows for this visit only.</p></div>
     <button type="button" class="refresh-button" id="winter-board-locate" hidden>Locate selected plow</button>
   </header>
   <div class="winter-board-routes" id="winter-board-routes"></div>
 </section>`;
 
-function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadge, reportNumber }) {
+function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadge, plowLabel }) {
   const root = document.getElementById("winter-roster");
   const panels = document.getElementById("winter-board-routes");
   const locateButton = document.getElementById("winter-board-locate");
@@ -21,15 +21,17 @@ function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadg
   });
   locateButton.addEventListener("click", () => locate(displayedSelection));
 
-  function reportRow(report, index, maximum, selected) {
+  function reportRow({report, label}, maximum, selected) {
     const speed = report.speed;
-    const reportName = "Report " + index;
+    const {name, road, location, badge} = label;
     const speedLabel = speed == null ? "Not reported" : number.format(speed) + " mph";
-    return `<li><button type="button" class="winter-board-row" data-id="${report.id}" aria-pressed="${report.id === selected}">
-      <span class="winter-board-row-name"><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg><b>${reportName}</b></span>
+    const time = dateFormat.format(new Date(report.observedAt));
+    return `<li><button type="button" class="winter-board-row" data-id="${report.id}" aria-pressed="${report.id === selected}"
+        aria-label="${name} · ${road} · ${location} · ${speedLabel} · ${time}">
+      <span class="winter-board-row-name">${badge}<b>${name}</b><span>${location}</span></span>
       <span class="winter-board-row-speed">${speedLabel}</span>
       <span class="winter-board-bar" aria-hidden="true">${speed == null ? "" : `<i style="inline-size:${100 * (speed / maximum)}%"></i>`}</span>
-      <time datetime="${new Date(report.observedAt).toISOString()}">${dateFormat.format(new Date(report.observedAt))}</time>
+      <time datetime="${new Date(report.observedAt).toISOString()}">${time}</time>
     </button></li>`;
   }
 
@@ -42,7 +44,7 @@ function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadg
     for (const report of view.shown) {
       const key = report.route + report.direction;
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(report);
+      groups.get(key).push({report, label: plowLabel(report)});
       fastest = Math.max(fastest, report.speed ?? 0);
     }
     const rounded = Math.ceil(fastest / 20) * 20;
@@ -67,11 +69,17 @@ function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadg
         <header><h3 id="winter-board-${route.code}"><img src="../interstate-${route.code.slice(1)}.svg" alt="">${route.name}<small>${route.subtitle}</small></h3><span class="winter-board-status">${status}</span></header>
         ${hasReports ? axis + directions.map(group => {
           const items = groups.get(route.code + group.direction) ?? [];
-          items.sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
+          const sign = group.direction === "WB" || group.direction === "SB" ? -1 : 1;
+          items.sort((a, b) => {
+            const left = a.label.marker, right = b.label.marker;
+            const byPosition = left == null || right == null
+              ? Number(left == null) - Number(right == null) : (left - right) * sign;
+            return byPosition || a.label.index - b.label.index;
+          });
           const label = "winter-board-" + route.code + "-" + group.direction;
           return `<section class="winter-board-direction" aria-labelledby="${label}">
             <h4 id="${label}">${directionBadge(group.direction)}<span>${group.name}</span></h4>
-            ${items.length ? `<ul>${items.map(report => reportRow(report, reportNumber(report), maximum, selected)).join("")}</ul>`
+            ${items.length ? `<ul>${items.map(item => reportRow(item, maximum, selected)).join("")}</ul>`
               : '<p class="winter-board-empty">No positions reported in this direction.</p>'}
           </section>`;
         }).join("") : `<p class="winter-board-empty winter-board-empty-route">${empty}</p>`}

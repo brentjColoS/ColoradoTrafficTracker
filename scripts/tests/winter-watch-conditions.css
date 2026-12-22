@@ -91,11 +91,33 @@
   display: block; margin-top: 2px; color: var(--muted); font: 500 10px/1.3 var(--font-mono);
 }
 .winter-live-layers { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.winter-live-layers .refresh-button { padding: 5px 8px; font-size: var(--read-small); }
-.winter-live-layers .refresh-button[aria-pressed="true"] {
+.winter-identifiers { margin-inline-start: auto; }
+:is(.winter-live-layers .refresh-button, .winter-identifiers) {
+  display: inline-flex; gap: 7px; padding: 6px 9px; font-size: var(--read-small); align-items: center;
+}
+:is(.winter-live-layers .refresh-button, .winter-identifiers)::before {
+  content: ""; width: 28px; height: 16px; border-radius: 10px; flex: none;
+  background: radial-gradient(circle at 8px 50%, white 5px, transparent 6px) #63716c;
+}
+:is(.winter-live-layers .refresh-button, .winter-identifiers)[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 20px 50%, #0f2a1c 5px, transparent 6px) #86daa5;
+  box-shadow: 0 0 0 1px #347951;
+}
+@media (max-width: 40rem) {
+  .winter-live-layers { display: grid; grid-template-columns: auto auto; width: 100%; }
+  :is(.winter-live-layers .refresh-button, .winter-identifiers) { justify-content: flex-start; min-height: 40px; }
+  .watch .winter-map-directions { height: auto; }
+  .watch .winter-map-directions button { height: auto; min-height: 42px; }
+}
+@media (max-width: 24rem) {
+  .winter-identifiers { flex-basis: 100%; }
+  .watch .winter-map-directions button { flex: 1 0 50%; }
+  .watch .winter-map-directions button:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+:is(.winter-live-layers .refresh-button, .winter-identifiers)[aria-pressed="true"] {
   color: var(--ink); background: var(--panel-muted); border-color: var(--line-strong);
 }
-.winter-live-layers .refresh-button[aria-pressed="false"] { color: var(--muted); }
+:is(.winter-live-layers .refresh-button, .winter-identifiers)[aria-pressed="false"] { color: var(--muted); }
 .map-wrap header .winter-live-radar-time {
   flex-basis: 100%; color: var(--muted); font: 500 11px/1.4 var(--font-mono);
 }

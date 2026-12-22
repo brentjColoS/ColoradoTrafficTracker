@@ -38,7 +38,8 @@
   background: color-mix(in srgb, var(--gold-data) 10%, var(--panel));
 }
 .winter-board-row:focus-visible { outline: 2px solid var(--control-accent-text); outline-offset: -2px; }
-.winter-board-row-name { display: flex; align-items: center; gap: 6px; }
+.winter-board-row-name { display: flex; align-items: center; gap: 3px 7px; flex-wrap: wrap; }
+.winter-board-row-name > span:last-child { color: var(--muted); }
 .winter-board-row-speed {
   color: var(--ink); font: 700 var(--read-small)/1.3 var(--font-mono); text-align: right; overflow-wrap: anywhere;
 }
