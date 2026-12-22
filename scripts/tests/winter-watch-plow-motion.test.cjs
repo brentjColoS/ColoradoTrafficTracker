@@ -1,0 +1,48 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createPlowMotion} = require("./winter-watch-plow-motion.cjs");
+const {plan, progress} = createPlowMotion((a,b) => a.latitude < b.latitude ? [a.latitude,b.latitude] : null);
+const start = Date.parse("2026-12-21T20:00Z");
+const time = minute => new Date(start + minute * 60000).toISOString();
+function frame(minute, changes = {}) {
+  return {status: "FRESH", completedAt: time(minute), staleCorridors: [], reports: [{
+    id: "a".repeat(32), route: "I25", direction: "NB", longitude: -105, latitude: 40 + minute / 100,
+    speed: 35, bearing: 0, observedAt: time(minute), ...changes
+  }]};
+}
+const old = frame(-5);
+const current = frame(0);
+
+test("motion has a fixed deadline even on repeat polls and never predicts past the latest fix", () => {
+  const first = plan(old, current, start);
+  assert.deepEqual(first.paths.get(current.reports[0].id), [39.95,40]);
+  assert.equal(first.start, start);
+  assert.equal(first.duration, 300_000);
+  assert.deepEqual(plan(old, current, start + 120_000), first);
+  assert.equal(plan(old, current, start + 300_000), null);
+  assert.equal(plan(old, current, start - 1), null);
+});
+
+test("a delayed poll starts at the last fix and resuming mid-leg follows the running clock", () => {
+  const firstSeen = start + 20_000;
+  const received = plan(old, current, firstSeen, firstSeen);
+  assert.equal(progress(received, firstSeen), 0);
+  assert.equal(progress(received, start + 160_000), .5);
+  assert.equal(progress(received, start + 300_000), 1);
+  const joined = plan(old, current, start + 150_000);
+  assert.equal(progress(joined, start + 150_000), .5);
+});
+
+test("do not bridge missing, late, stopped, reversed or unrouteable fixes", () => {
+  for (const before of [null, current, frame(-10), {...old, reports: []},
+    {...old, staleCorridors: ["I25"]}, {...old, status: "STALE"}, frame(-5, {speed: 0})]) {
+    assert.equal(plan(before, current, start), null);
+  }
+  for (const change of [{speed: 0}, {speed: null}, {speed: 101}, {observedAt: time(-5)}, {observedAt: time(1)},
+    {direction: "SB"}, {route: "I70"}, {latitude: 39.94}, {id: "b".repeat(32)}]) {
+    assert.equal(plan(old, frame(0, change), start), null);
+  }
+  assert.equal(plan(frame(-5, {observedAt: time(-9)}), current, start), null);
+});

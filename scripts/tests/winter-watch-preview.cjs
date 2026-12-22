@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createWinterWatchModel } = require("./winter-watch-model.cjs");
 const { createWinterWatchLiveClient } = require("./winter-watch-live-client.cjs");
+const { createPlowMotion } = require("./winter-watch-plow-motion.cjs");
 const { reportPanel: liveReportPanel, createWinterWatchReport } = require("./winter-watch-report-preview.cjs");
 const { speedBoard: liveSpeedBoard, createWinterWatchSpeedBoard } = require("./winter-watch-speed-board.cjs");
 const { conditionsMarkup, conditionSummaryMarkup, createConditionPanel } = require("./winter-watch-conditions.cjs");
@@ -123,22 +124,71 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .map-wrap .corridor-map-status { font-size: 11px; max-width: min(280px,calc(100% - 64px)); }
 .corridor-map-status b { display: block; color: var(--incident-weather); margin-bottom: 3px; }
 .mini-plow { width: 19px; height: 19px; vertical-align: middle; color: var(--gold-data); fill: currentColor; }
-.plow-marker {
-  display: grid; place-items: center; padding: 4px; width: 35px; height: 35px;
-  background: var(--panel); color: var(--gold-data); border: 1.5px solid var(--gold-data);
-  border-radius: 7px; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); cursor: pointer;
+.plow-pin { --ring: #aebfca; --pin-bg: #0b2421; }
+.plow-pin[data-direction="EB"] { --ring: #4cd9ff; }
+.plow-pin[data-direction="WB"] { --ring: #ffc342; }
+.plow-pin[data-direction="NB"] { --ring: #65e5a2; }
+.plow-pin[data-direction="SB"] { --ring: #ff8da2; }
+.plow-pin[data-motion="unknown"] { --ring: #aebfca; }
+.plow-pin[data-motion="stopped"] { --ring: #f8f7ed; }
+.plow-marker.plow-pin {
+  --pin-size: 36px;
+  display: grid; place-items: center; box-sizing: border-box; padding: 0;
+  width: var(--pin-size); height: var(--pin-size); overflow: visible;
+  background: var(--pin-bg); color: #fffcef; border: 3px solid var(--ring);
+  border-radius: 50%; box-shadow: 0 0 0 1.5px var(--pin-bg), 0 2px 6px #001d1b80;
 }
-.plow-marker svg { width: 25px; height: 25px; pointer-events: none; fill: currentColor; }
-.plow-marker[data-selected=true] { border-color: var(--incident-weather); box-shadow: 0 0 0 3px color-mix(in srgb, var(--incident-weather) 35%, transparent), 0 2px 8px rgb(0 0 0 / 40%); }
-.watch { --travel-accent: #eadfb8; --travel-keyline: var(--forest-deep); }
+.plow-marker { cursor: pointer; }
+.plow-pin > svg { width: 78%; height: 78%; fill: currentColor; pointer-events: none; }
+.plow-pin[data-grouped-away="true"] { visibility: hidden; pointer-events: none; }
+.plow-pin[data-offset]::before {
+  content: ""; position: absolute; top: 50%; left: calc(50% - 1px); width: 2px;
+  height: calc(var(--pin-size) * .5 + 9px); pointer-events: none;
+  transform-origin: top; transform: rotate(var(--stem)) translateY(calc(var(--pin-size) * .5));
+  background: var(--ring); box-shadow: 0 0 0 1px var(--pin-bg);
+}
+.plow-pin[data-over-peer]::before { height: 9px; }
+.plow-pin .plow-crew-icon, .plow-pin[data-formation] .plow-single-icon { display: none; }
+.plow-pin[data-formation] .plow-crew-icon { display: block; width: 94%; height: 94%; }
+.corridor-map .plow-pin[data-formation] { z-index: 2; }
+.plow-pin[data-plow-count]::after, .plow-marker[data-motion="stopped"]::after {
+  content: attr(data-plow-count); position: absolute; top: -8px; right: -10px;
+  min-width: 20px; padding: 0 4px; box-sizing: border-box; text-align: center;
+  background: var(--ring); color: var(--pin-bg); border: 1.5px solid var(--pin-bg);
+  font: 800 13px/17px var(--font-body, sans-serif); border-radius: 20px;
+}
+.plow-pin[data-plow-count]:not([data-formation])::after {
+  background: var(--pin-bg); color: #fffcef; border-color: var(--ring);
+}
+.plow-pin[data-plow-count][data-count-left]::after { right: auto; left: -10px; }
+.plow-marker[data-motion="stopped"]::after {
+  content: ""; height: 18px; min-width: 18px; top: -6px; right: -7px;
+  background: linear-gradient(var(--pin-bg) 0 0) 4px center / 3px 8px no-repeat,
+    linear-gradient(var(--pin-bg) 0 0) 9px center / 3px 8px no-repeat, var(--ring);
+}
+.corridor-map .plow-marker:is([data-selected=true], :focus-visible) {
+  z-index: 3; outline: 2px solid #fff; outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--pin-bg), 0 3px 9px #001d1b80;
+}
+.watch { --travel-accent: #eadfb8; --travel-keyline: #0b2421; }
 .travel-bearing { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--heading)); }
 .plow-marker .travel-arrow {
-  position: absolute; left: 50%; top: -10px; translate: -50% 0;
-  width: 18px; height: 18px;
+  position: absolute; left: 50%; top: -15px; translate: -50% 0;
+  width: 20px; height: 20px; --travel-accent: var(--ring);
 }
 .travel-arrow-face { fill: var(--travel-accent); stroke: var(--travel-keyline); stroke-width: 1.8; stroke-linejoin: round; }
 .plow-marker:not([data-heading=true]) .travel-bearing { display: none; }
-.travel-arrow-swatch { display: inline-block; width: 17px; height: 17px; vertical-align: middle; }
+.plow-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.plow-key:empty { display: none; }
+.plow-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.plow-key i { height: 12px; width: 12px; border: 3px solid var(--ring); background: var(--pin-bg);
+  box-sizing: border-box; border-radius: 50%; box-shadow: 0 0 0 1px var(--pin-bg); }
+.plow-key .crew-total { font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .plow-marker { transition: translate .18s ease; }
+}
+.crew-total svg { --pin-bg: #0b2421; --ring: #ffc342; width: 22px; height: 22px;
+  background: var(--pin-bg); color: #fffcef; border-radius: 50%; }
 .plow-name-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .plow-name-tag {
   position: absolute; inset: 0 auto auto 0; z-index: 1; overflow: hidden; width: max-content;
@@ -266,8 +316,7 @@ __DASHBOARD_HEADER__
         <span><i class="corridor-map-flow-swatch is-slowing" aria-hidden="true"></i>Slowing</span>`}
         ${overview && !overview.live ? '<span><i class="winter-overview-legend-closure" aria-hidden="true"></i>Snow report</span>' : ""}
         ${overview?.live ? '<span class="winter-corridor-key">Tracked corridor</span>' : ""}
-        <span data-overview-plow-key><svg class="mini-plow" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg> Reported plow</span>
-        <span data-overview-plow-key><svg class="travel-arrow-swatch" viewBox="0 0 20 20" aria-hidden="true"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg> Direction of travel</span>
+        <div id="plow-key" class="plow-key" data-overview-plow-key></div>
         ${overview?.live ? '<span id="winter-map-stale-key" hidden><i class="winter-stale-swatch" aria-hidden="true"></i> Last known position</span><span id="winter-condition-map-key" hidden></span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-live-station-legend" hidden>Weather station</span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-pavement-status" hidden></span>' : ""}
@@ -287,6 +336,10 @@ __DASHBOARD_HEADER__
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 20 20"><path d="M3.5 12.5 10 5.5l6.5 7-6.5-2.4Z"/></symbol></svg>
+<svg class="icon-sprite" aria-hidden="true"><symbol id="winter-crew" viewBox="0 0 40 40">
+  <use href="#snowplow" x="11" y="0" width="25" height="25" style="color:var(--ring)"/>
+  <use href="#snowplow" x="2" y="13" width="28" height="28" stroke="var(--pin-bg)" stroke-width="3" paint-order="stroke"/>
+</symbol></svg>
 <!-- Snow Plow Truck by SVG Repo (CC0), adapted only to use currentColor.
      https://www.svgrepo.com/svg/490222/snow-plow-truck -->
 <svg class="icon-sprite" aria-hidden="true"><symbol id="snowplow" viewBox="0 0 50 50"><path fill="currentColor" d="M23.8125 5C22.863281 5 22.058594 5.664063 21.875 6.59375L21.375 9L14.46875 9C11.996094 9 9.882813 10.835938 9.53125 13.28125L8.125 23.09375C6.34375 23.496094 5 25.097656 5 27L5 30L10 30L10 28C10 27.449219 10.449219 27 11 27L15 27C15.550781 27 16 27.449219 16 28L16 30L34 30L34 28C34 27.449219 34.449219 27 35 27L39 27C39.550781 27 40 27.449219 40 28L40 30L45 30L45 27C45 25.097656 43.65625 23.496094 41.875 23.09375L40.46875 13.28125C40.117188 10.832031 38.003906 9 35.53125 9L28.625 9L28.15625 6.59375C27.96875 5.664063 27.136719 5 26.1875 5 Z M 14.46875 11L35.53125 11C37.011719 11 38.289063 12.09375 38.5 13.5625L39.40625 20L10.59375 20L11.5 13.5625C11.710938 12.09375 12.984375 11 14.46875 11 Z M 7 14C5.898438 14 5 14.898438 5 16L5 20C5 20.773438 5.449219 21.449219 6.09375 21.78125C6.167969 21.742188 6.238281 21.695313 6.3125 21.65625L7.40625 14 Z M 42.59375 14L43.6875 21.65625C43.761719 21.695313 43.832031 21.742188 43.90625 21.78125C44.550781 21.449219 45 20.773438 45 20L45 16C45 14.898438 44.101563 14 43 14 Z M 2 32C1.710938 32 1.441406 32.125 1.25 32.34375C1.058594 32.5625 0.957031 32.871094 1 33.15625C1.953125 39.769531 0.0820313 43.574219 0.0625 43.625C-0.0585938 43.933594 0 44.289063 0.1875 44.5625C0.375 44.835938 0.667969 45 1 45L49 45C49.328125 45 49.625 44.835938 49.8125 44.5625C50 44.289063 50.054688 43.933594 49.9375 43.625C49.917969 43.578125 48.085938 39.746094 49 33.125C49.039063 32.839844 48.941406 32.5625 48.75 32.34375C48.558594 32.125 48.289063 32 48 32Z"/></symbol></svg>
@@ -311,7 +364,7 @@ const liveWeather = ${overview?.live && !overview.archive ? '(' + createLiveWeat
 const module = await import("${assetHref}${renderer}maplibre-gl.mjs").catch(() => null);
 app(module ? (module.default || module) : null, createModel(), createLiveClient, overview, createReportPanel, createSpeedBoard,
   conditionRoutes ? (mapData, observationTime) => createConditions(conditionModel(mapData, conditionRoutes), observationTime) : null,
-  replay, radarLayer, liveWeather, examples);
+  replay, radarLayer, liveWeather, examples, (${createPlowMotion.toString()}));
 </script>
 </body></html>`;
 
@@ -426,9 +479,84 @@ const demoReports = [
     {id:"demo-8",route:"I70",fraction:.83,direction:"Unknown",speed:null}
   ];
 async function browserApp(renderer, model, createLiveClient, createOverview, createReportPanel, createSpeedBoard,
-  createConditions, createReplay, createRadar, createWeather, initialReports) {
+  createConditions, createReplay, createRadar, createWeather, initialReports, createMotion) {
   const $ = id => document.getElementById(id);
-  const icon = '<svg viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
+  const icon = '<svg class="plow-single-icon" viewBox="0 0 50 50" aria-hidden="true"><use href="#snowplow"/></svg>';
+  const pinIcon = icon + '<svg class="plow-crew-icon" viewBox="0 0 40 40" aria-hidden="true"><use href="#winter-crew"/></svg>';
+  function stylePin(element, report, group) {
+    element.classList.add("plow-pin");
+    element.dataset.direction = report.direction;
+    element.dataset.motion = report.speed == null ? "unknown" : report.speed === 0 ? "stopped" : "moving";
+    if (group) element.dataset.plowCount = group.members.length;
+    else delete element.dataset.plowCount;
+    if (group?.formation) element.dataset.formation = "true";
+    else delete element.dataset.formation;
+  }
+  function plowKey(key, items, groups) {
+    const directions = new Set(items.map(p => p.speed === 0 ? "Stopped" :
+      p.speed == null || p.direction === "Unknown" ? "Unknown" : p.direction));
+    const crews = [...groups].filter(group => group.formation);
+    const legend = [];
+    for (const name of ["EB", "WB", "NB", "SB", "Stopped", "Unknown"]) {
+      if (!directions.has(name)) continue;
+      const swatch = document.createElement("i");
+      swatch.className = "plow-pin";
+      swatch.dataset.direction = name;
+      if (name === "Stopped") swatch.dataset.motion = "stopped";
+      const label = document.createElement("span");
+      label.append(swatch, name === "Unknown" ? "Speed or direction unknown" : model.directionNames[name] ?? name);
+      legend.push(label);
+    }
+    if (crews.length) {
+      const crew = document.createElement("span");
+      crew.className = "crew-total";
+      crew.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#winter-crew"/></svg>';
+      crew.append(crews.length + (crews.length === 1 ? " possible crew" : " possible crews") +
+        " · " + crews.reduce((count, group) => count + group.members.length, 0) + " plows");
+      legend.push(crew);
+    }
+    key.replaceChildren(...legend);
+  }
+  // Offset only the symbols, never the coordinates used for tracks or group detection.
+  function separatePins(view, pins, size, viewport) {
+    if (!view || !pins.size) return;
+    const width = viewport?.width ?? view.getContainer().clientWidth;
+    const height = viewport?.height ?? view.getContainer().clientHeight;
+    const placed = [];
+    const step = size + 9;
+    const moves = {up:[0,-step,0], down:[0,step,180], left:[-step,0,-90], right:[step,0,90]};
+    const order = {WB:["up","down"], EB:["down","up"], NB:["right","left"], SB:["left","right"]};
+    const focus = pins === markers && located.has(selected) && pins.get(selected);
+    const ordered = focus ? [focus, ...Array.from(pins.values()).filter(pin => pin !== focus)] : pins.values();
+    for (const pin of ordered) {
+      const element = pin.getElement();
+      if (element.dataset.groupedAway) continue;
+      const point = view.project(pin.getLngLat());
+      const clear = (x, y) => !placed.some(other => Math.hypot(x-other.x,y-other.y) < size + 5);
+      let dx = 0, dy = 0, angle = 0;
+      if (!clear(point.x, point.y)) {
+        const preferred = order[element.dataset.direction] ?? [];
+        for (const side of new Set([...preferred, "up","down","right","left"])) {
+          const [x,y,rotation] = moves[side];
+          const px = point.x + x, py = point.y + y;
+          const footer = width < 640 ? 54 : 26;
+          if (px < size/2 || py < size/2 + 8 || px > width-size/2 - 9 ||
+              py > height-size/2 - footer || !clear(px,py)) continue;
+          dx = x; dy = y; angle = rotation;
+          break;
+        }
+      }
+      const offset = dx || dy ? dx + " " + dy : undefined;
+      const overPeer = offset && placed.some(other => Math.hypot(point.x-other.x, point.y-other.y) < size/2);
+      element.toggleAttribute("data-over-peer", Boolean(overPeer));
+      placed.push({x: point.x + dx, y: point.y + dy});
+      if (element.dataset.offset === offset) continue;
+      if (offset) element.dataset.offset = offset;
+      else delete element.dataset.offset;
+      element.style.translate = offset ? dx + "px " + dy + "px" : "";
+      element.style.setProperty("--stem", angle + "deg");
+    }
+  }
   const reduceMotion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
   const returnScene = $("winter-return-shortcut");
   if (returnScene) {
@@ -448,6 +576,22 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const liveClient = live ? createLiveClient(window.fetch.bind(window)) : null;
   const observationTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"});
   let liveSnapshot = null, liveTimer = 0, liveBusy = false;
+  let lastGroupCheck, previousCheck;
+  const groupsById = new Map();
+  function groupSnapshot(snapshot) {
+    groupsById.clear();
+    if (!conditions || snapshot?.status !== "FRESH") {
+      lastGroupCheck = previousCheck = null;
+      return;
+    }
+    // Page refreshes are more frequent than the collector. Only distinct checks count.
+    if (snapshot.completedAt !== lastGroupCheck?.completedAt) previousCheck = lastGroupCheck;
+    const reports = snapshot.reports.filter(p => !snapshot.staleCorridors.includes(p.route));
+    lastGroupCheck = {...snapshot, reports};
+    for (const group of conditions.plowGroups(reports, snapshot.completedAt, previousCheck)) {
+      for (const member of group.members) groupsById.set(member.id, group);
+    }
+  }
   let reports = live ? [] : initialReports;
   let corridor = previewRoute, direction = "all", layer = live ? "plows" : "both", scenario = live ? (createOverview ? "loading" : "unavailable") : createOverview ? previewScenario : "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
@@ -465,6 +609,12 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const conditions = createConditions?.(mapData, observationTime);
+  const motion = conditions && !createReplay ? createMotion(conditions.plowPath) : null;
+  const located = new Set();
+  let leg = null, firstSeen, onScreen = true, movingPins = false;
+  const animateLeg = () => leg && !reduceMotion.matches;
+  const legProgress = () => motion.progress(leg, Date.now());
+  const movementPath = id => !located.has(id) && leg?.paths.get(id);
   const radar = createRadar?.(reduceMotion);
   const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>
@@ -508,6 +658,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     routeName,
     directionNames: model.directionNames,
     motion: model.motion,
+    reportNumber, select,
     locate: id => select(id, true),
     openRoadReport: id => conditions.openReport(id),
     openStation: weather?.locateStation
@@ -636,7 +787,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const report = picked ?? (current.length ? current : items).reduce((newest, item) =>
         !newest || Date.parse(item.observedAt) > Date.parse(newest.observedAt) ? item : newest, null);
       reportPanel.render({
-        report, index: report ? reportNumber(report) : null, selected: Boolean(picked),
+        report, index: report ? reportNumber(report) : null, selected: Boolean(picked), group: groupsById.get(report?.id),
         stale: Boolean(report && isReportStale(report)),
         state: liveScenario(), canLocate: mapReady
       });
@@ -673,12 +824,18 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   }
   function select(id, locate=false) {
     selected=id;
+    if (locate && motion) {
+      located.add(id);
+      // A crew shares one pin, even if a different member represents it later.
+      const group = groupsById.get(id);
+      if (group?.formation) for (const member of group.members) located.add(member.id);
+    }
     if (locate && plowToggle?.getAttribute("aria-pressed") === "false") setPlowsVisible(true);
     if(layer==="traffic"){layer="both";render();applyMap();}
-    else {render();markers.forEach((m,key)=>markSelected(m,key));}
+    else {render();syncMarkers();}
     if(locate&&mapReady&&markers.has(id)) {
       const marker=markers.get(id), pos=marker.getLngLat();
-      if(!map.getBounds().contains(pos))map.easeTo({center:pos,duration:reduceMotion.matches?0:250});
+      if (motion || !map.getBounds().contains(pos)) map.easeTo({center:pos,duration:reduceMotion.matches?0:250});
       $("map").scrollIntoView({block:"nearest",behavior:reduceMotion.matches?"instant":"auto"});
       marker.getElement().focus({preventScroll:true});
     }
@@ -689,6 +846,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     element.setAttribute("aria-pressed",active);
   }
   function progressAt(now) {
+    if (live) return animateLeg() ? legProgress() : 1;
     if (!transition) return 1;
     const running = transition.startedAt == null ? 0 : Math.max(0, now - transition.startedAt);
     return Math.min(1, (transition.elapsed + running) / transition.duration);
@@ -701,15 +859,15 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     const route = measuredRoutes[report.route];
     const previous = markerPoses.get(marker);
     const distance = live ? null : displayedDistance(report, progress);
+    const path = live && progress < 1 && movementPath(report.id);
     let position;
     if (live) {
-      const from = transition?.from.get(report.id);
-      position = from ? [model.interpolateDistance(from.lng, report.longitude, progress),
-        model.interpolateDistance(from.lat, report.latitude, progress)] : [report.longitude, report.latitude];
+      position = path ? mapData.pointAtRouteDistance(path, path.length * progress) : [report.longitude, report.latitude];
       if (previous?.position?.[0] !== position[0] || previous?.position?.[1] !== position[1]) marker.setLngLat(position);
     } else if (previous?.distance !== distance) marker.setLngLat(mapData.pointAtRouteDistance(route, distance));
     const element = marker.getElement();
-    const target = live ? (report.speed > 0 ? report.bearing : null)
+    const target = path ? model.pathBearing(mapData.pointAtRouteDistance, path, path.length * progress)
+      : live ? (report.speed > 0 ? report.bearing : null)
       : (report.speed > 0 || Math.abs(distance - report.distance) > .0001)
         ? model.routeBearing(mapData.pointAtRouteDistance, route, distance, report.direction) : null;
     const bearing = reduceMotion.matches ? target : model.smoothBearing(previous?.bearing, target, now - (previous?.time ?? now));
@@ -718,6 +876,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     if (element.dataset.heading !== hasHeading) element.dataset.heading = hasHeading;
     if (screenHeading != null && previous?.screenHeading !== screenHeading) {
       element.style.setProperty("--heading", screenHeading + "deg");
+      const angle = (screenHeading + 360) % 360;
+      element.toggleAttribute("data-count-left", angle > 5 && angle < 95);
     }
     markerPoses.set(marker, { distance, position, bearing, screenHeading, time: now });
   }
@@ -835,6 +995,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   function syncMarkers() {
     if (!mapReady) return;
     const items = layer === "traffic" || plowToggle?.getAttribute("aria-pressed") === "false" ? [] : visible();
+    plowKey($("plow-key"), items, new Set(items.map(p => groupsById.get(p.id)).filter(Boolean)));
     const shown = new Set(items.map(report => report.id));
     for (const [id, marker] of markers) {
       if (shown.has(id)) continue;
@@ -847,15 +1008,14 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     }
     const now = performance.now();
     const progress = progressAt(now);
+    movingPins = false;
     for (const report of items) {
       let marker = markers.get(report.id);
       if (!marker) {
         const element = document.createElement("button");
         element.className = "plow-marker";
         element.type = "button";
-        element.dataset.route = report.route;
-        element.dataset.direction = report.direction;
-        element.innerHTML = icon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 20 20"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg></span>';
+        element.innerHTML = pinIcon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 20 20"><use class="travel-arrow-face" href="#winter-travel-arrow"/></svg></span>';
         element.addEventListener("click", () => select(report.id));
         marker = new renderer.Marker({ element, anchor: "center", subpixelPositioning: true });
         placeMarker(marker, report, progress, now);
@@ -869,15 +1029,58 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const element = marker.getElement();
       const stale = live && isReportStale(report);
       element.dataset.positionStale = String(stale);
-      element.setAttribute("aria-label", name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) +
-        (stale ? " last known plow position" : live ? " reported plow" : " simulated plow"));
+      // A single meeting at the latest fix does not describe the trip there.
+      let group = groupsById.get(report.id);
+      if (group && !group.formation && progress < 1 && group.members.some(p => movementPath(p.id))) group = null;
+      const label = group ? group.members.length + " plows · " + routeName(report.route) + " " + report.direction + " · " + group.label : "";
+      const representative = group?.members.find(p => p.id === selected) ?? group?.members[0];
+      if (group && representative !== report) element.dataset.groupedAway = "true";
+      else delete element.dataset.groupedAway;
+      element.dataset.route = report.route;
+      stylePin(element, report, representative === report ? group : null);
+      const estimated = progress < 1 && movementPath(report.id);
+      if (estimated && !element.dataset.groupedAway) movingPins = true;
+      if (estimated) element.title = (label ? label + " · " : "") + "Estimated position";
+      else if (label) element.title = label;
+      else element.removeAttribute("title");
+      element.setAttribute("aria-label", (label || name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) +
+        (report.speed === 0 ? " stopped" : "") +
+        (stale ? " last known plow position" : live ? " reported plow" : " simulated plow")) +
+        (estimated ? " · estimated movement between reports" : ""));
       markSelected(marker, report.id);
     }
+    if (live) separatePins(map, markers, 36);
+    if (live) resumeAnimation();
+    weather?.arrangeStations(markers);
     nameMapLayout = undefined;
     layoutNameTags(now);
   }
+  let lastPaint = 0, lastLayout = 0;
   function frame(now) {
     animationFrame = 0;
+    if (live) {
+      if (!animateLeg() || !onScreen || document.hidden || !movingPins) return;
+      const progress = legProgress();
+      if (progress >= 1) {
+        leg = null;
+        syncMarkers();
+        return;
+      }
+      if (now - lastPaint >= 32) {
+        lastPaint = now;
+        for (const report of reports) {
+          const marker = markers.get(report.id);
+          if (marker && movementPath(report.id)) placeMarker(marker, report, progress, now);
+        }
+        if (now - lastLayout > 200) {
+          lastLayout = now;
+          separatePins(map, markers, 36);
+          weather?.arrangeStations(markers);
+        }
+      }
+      resumeAnimation();
+      return;
+    }
     const progress = progressAt(now);
     paintPositions(now);
     if (progress === 1) transition = null;
@@ -892,8 +1095,13 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     paintPositions();
   }
   function resumeAnimation() {
-    if (!transition || animationFrame || document.hidden || reduceMotion.matches) return;
-    transition.startedAt = performance.now();
+    if (animationFrame || document.hidden || reduceMotion.matches) return;
+    if (live) {
+      if (!animateLeg() || !onScreen || !movingPins) return;
+    } else {
+      if (!transition) return;
+      transition.startedAt = performance.now();
+    }
     animationFrame = requestAnimationFrame(frame);
   }
   function applyMap(fit=false) {
@@ -990,19 +1198,14 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const snapshot = await liveClient.read();
       if (document.hidden) return;
       freezeAnimation();
-      const previous = new Map(reports.map(report => [report.id, report]));
-      const from = new Map();
-      if (mapReady && !reduceMotion.matches) for (const report of snapshot.reports) {
-        const old = previous.get(report.id);
-        const marker = markers.get(report.id);
-        if (old?.route === report.route && marker && Date.parse(report.observedAt) > Date.parse(old.observedAt)) {
-          const start = marker.getLngLat();
-          const miles = Math.hypot((start.lng-report.longitude)*Math.cos(report.latitude*Math.PI/180), start.lat-report.latitude)*69;
-          if (miles <= .15 && miles > 0) from.set(report.id, start);
-        }
-      }
-      transition = from.size ? {from, duration: 900, elapsed: 0, startedAt: null} : null;
       reportPanel?.record(snapshot);
+      groupSnapshot(snapshot);
+      const now = Date.now();
+      if (liveSnapshot && liveSnapshot.completedAt !== snapshot.completedAt) {
+        firstSeen = now;
+        located.clear();
+      }
+      leg = motion?.plan(previousCheck, snapshot, now, firstSeen) ?? null;
       liveSnapshot = snapshot;
       if (reportNumbers.size > 1024) {
         const active = new Set(snapshot.reports.map(report => report.id));
@@ -1015,7 +1218,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       scenario = snapshot.status.toLowerCase();
     } catch {
       freezeAnimation();
-      transition = null;
+      groupSnapshot(null);
+      leg = null;
       reports = [];
       scenario = liveSnapshot?.completedAt ? "stale" : "unavailable";
     } finally {
@@ -1079,7 +1283,17 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     scheduleReplay();
     if (live && !document.hidden) refreshLive();
   });
+  if (motion) new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    if (!onScreen) freezeAnimation();
+    else syncMarkers();
+  }).observe($("map"));
   reduceMotion.addEventListener("change", () => {
+    if (live) {
+      freezeAnimation();
+      syncMarkers();
+      return;
+    }
     if (reduceMotion.matches) {
       replayEnabled = false;
       freezeAnimation();
@@ -1129,6 +1343,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       nameMapLayout = undefined;
       layoutNameTags();
     });
+    if (live) map.on("moveend", () => separatePins(map, markers, 36));
     map.on("rotate", () => paintPositions());
   } catch {
     mapFailed = true;

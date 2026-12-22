@@ -59,6 +59,10 @@ test('packaged Winter Watch links live reports and isolated archives without pre
     await expect(card).toContainText('23.5°F · Ice');
     await card.click();
     await expect(page.locator('.winter-station-marker')).toBeFocused();
+    await expect.poll(() => page.locator('.plow-marker, .winter-station-marker').evaluateAll(pins => {
+      const [a, b] = pins.map(pin => pin.getBoundingClientRect());
+      return Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2);
+    })).toBeGreaterThan(30);
     await expect(page.locator('#winter-live-station-detail')).toContainText('21 mph gust');
     // A point observation isn't a corridor-wide report.
     await expect(page.locator('#winter-condition-map-key')).toBeHidden();

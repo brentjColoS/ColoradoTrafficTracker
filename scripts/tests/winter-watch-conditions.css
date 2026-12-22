@@ -125,6 +125,11 @@
   border-radius: 50%; background: var(--station-color, #d8b8ff); border: 1px solid #222c42; cursor: pointer;
   box-shadow: inset 0 0 0 2px #d8b8ff, inset 0 0 0 3px #222c42;
 }
+.winter-station-marker::before {
+  content: ""; position: absolute; pointer-events: none; left: calc(50% - 1px);
+  top: calc(50% + var(--anchor, 0px)); height: var(--leader, 0); width: 2px;
+  background: #572395; clip-path: inset(7px 0);
+}
 .winter-station-marker:is(:hover, :focus, [aria-pressed="true"]) { z-index: 2; }
 .winter-station-marker:is(:hover, :focus)::after {
   content: attr(data-location); position: absolute; bottom: calc(100% + 7px);

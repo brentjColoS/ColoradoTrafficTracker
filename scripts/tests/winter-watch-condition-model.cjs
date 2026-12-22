@@ -207,6 +207,93 @@ function createConditionModel(mapData, corridors) {
     return nearestMarker(code, coordinates, null, .5 * 1609.344)?.marker ?? null;
   }
 
+  function travelSign(line, direction) {
+    const axis = direction === "EB" || direction === "WB" ? 0 : 1;
+    const heading = direction === "EB" || direction === "NB" ? 1 : -1;
+    return Math.sign(line.coordinates.at(-1)[axis] - line.coordinates[0][axis]) * heading;
+  }
+
+  // A fix is projected for grouping and again for adjacent legs. Release its
+  // projection with the report when the browser drops that snapshot.
+  const projections = new WeakMap();
+  function projectedMiles(line, report) {
+    const {longitude, latitude} = report;
+    const saved = projections.get(report);
+    if (saved?.line === line && saved.longitude === longitude && saved.latitude === latitude) return saved.offset;
+    const offset = mapData.nearestRouteDistance(line, [longitude, latitude]);
+    projections.set(report, {line, longitude, latitude, offset});
+    return offset;
+  }
+
+  function plowPath(from, to) {
+    if (from.route !== to.route || from.direction !== to.direction) return null;
+    const line = alignments.get(from.route + directions[from.direction])?.measured;
+    if (!line) return null;
+    const start = [from.longitude, from.latitude], end = [to.longitude, to.latitude];
+    const a = projectedMiles(line, from);
+    const b = projectedMiles(line, to);
+    const hours = (Date.parse(to.observedAt) - Date.parse(from.observedAt)) / 3_600_000;
+    // The order of vertices in a directional file need not match travel.
+    const miles = (b - a) * travelSign(line, from.direction);
+    // Keep uncertain fixes discrete: wrong way, implausible speed, or outside the collector's 30 m tolerance.
+    if (!(miles > 0 && miles <= hours * 100)) return null;
+    const road = mapData.routeSlice(line, a, b);
+    if (!road.length || mapData.distanceMiles(start, road[0]) * 1609.344 > 30 ||
+        mapData.distanceMiles(end, road.at(-1)) * 1609.344 > 30) return null;
+    return mapData.measuredRoute([start, ...road, end]);
+  }
+
+  const checkGap = 7.5 * 60_000;
+  function movingPositions(reports, completedAt) {
+    const points = [];
+    for (const p of reports) {
+      const at = Date.parse(p.observedAt), age = Date.parse(completedAt) - at;
+      if (!(p.speed > 0 && p.speed <= 100 && age >= 0 && age <= checkGap)) continue;
+      const key = p.route + directions[p.direction];
+      const line = alignments.get(key)?.measured;
+      if (!line) continue;
+      const point = [p.longitude, p.latitude];
+      const offset = projectedMiles(line, p);
+      if (mapData.distanceMiles(point, mapData.pointAtRouteDistance(line, offset)) * 1609.344 > 30) continue;
+      points.push({p, key, at, miles: offset * travelSign(line, p.direction)});
+    }
+    return points;
+  }
+
+  function together(a, b) {
+    if (a.key !== b.key || Math.abs(a.p.speed - b.p.speed) > 10) return false;
+    const seconds = (b.at - a.at) / 1000;
+    if (Math.abs(seconds) > 75 || Math.abs(a.miles - b.miles) > .75) return false;
+    // Compare at the newer fix's time. Never move a reported marker to this estimate.
+    const earlier = seconds > 0 ? a : b;
+    return Math.abs(b.miles - a.miles - earlier.p.speed * seconds / 3600) <= .15;
+  }
+
+  function plowGroups(reports, completedAt, previous) {
+    if (reports.length < 2) return [];
+    const gap = Date.parse(completedAt) - Date.parse(previous?.completedAt);
+    const prior = new Map();
+    if (gap > 0 && gap <= checkGap && previous.reports) {
+      for (const point of movingPositions(previous.reports, previous.completedAt)) prior.set(point.p.id, point);
+    }
+    const sets = [];
+    for (const point of movingPositions(reports, completedAt).sort((a,b) => a.miles - b.miles)) {
+      // Require pairwise agreement: a long line of single plows is not one group.
+      const set = sets.find(items => items.every(other => together(point, other)));
+      if (set) set.push(point);
+      else sets.push([point]);
+    }
+    return sets.filter(set => set.length > 1).map(set => {
+      const formation = set.every(({p, key, at}, i) => {
+        const old = prior.get(p.id);
+        return old?.key === key && at > old.at && at - old.at <= checkGap &&
+          plowPath(old.p, p) && set.slice(0, i).every(other => together(old, prior.get(other.p.id)));
+      });
+      const members = set.map(point => point.p).sort((a,b) => a.id.localeCompare(b.id));
+      return {members, formation, label: formation ? "Possible formation" : "Moving close together"};
+    });
+  }
+
   function compose(features) {
     const byCode = new Map();
     for (const {id, properties: {code, start, end, reports}} of features) {
@@ -246,7 +333,8 @@ function createConditionModel(mapData, corridors) {
     });
   }
 
-  return {project, compose, hazardSigns, primaryFeature, pavementReport, milepostForPlow, milepostForStation, displayName};
+  return {project, compose, hazardSigns, primaryFeature, pavementReport, milepostForPlow, milepostForStation,
+    plowPath, plowGroups, displayName};
 }
 
 module.exports = {createConditionModel};
