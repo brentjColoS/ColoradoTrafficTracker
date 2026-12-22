@@ -23,6 +23,7 @@ function createConditionPanel(model, observationTime) {
   const visibility = document.getElementById("winter-conditions-visibility");
   const toggles = [visibility, document.getElementById("winter-live-roads")].filter(Boolean);
   const mapKey = document.getElementById("winter-condition-map-key");
+  const stamp = document.getElementById("winter-pavement-status");
   const jump = document.getElementById("winter-conditions-link");
   const summary = document.getElementById("winter-condition-summary");
   const summaryExtent = document.getElementById("winter-condition-summary-extent");
@@ -37,6 +38,8 @@ function createConditionPanel(model, observationTime) {
     ice: {color: "#8af1ef", label: "Ice report"},
     snow: {color: "#bdcaff", label: "Snow report"},
     wet: {color: "#94b9e5", label: "Wet pavement report"},
+    dry: {color: "#e0cdab", label: "Dry pavement report"},
+    reported: {color: "#cbb6f4", label: "Pavement report"},
     restriction: {color: "#ffd064", label: "Traction or chain law"},
     closure: {color: "#ff9ea6", label: "Road closure"},
     avalanche: {color: "#ddb9ff", label: "Avalanche report"},
@@ -58,6 +61,7 @@ function createConditionPanel(model, observationTime) {
   const lineWidth = (selected, normal) => ["case", ["get", "selected"], selected, normal];
   let map, chosen, manualSelection, pendingExpiry, plowPosition, renderPlowContext;
   let stations = [], surfaces = [], rendered = [], ribbons = [];
+  let pavementChecked, pavementExpiry;
 
   function reportsForRoute(code) {
     return model.project(code, [...(byRoute.get(code)?.reports ?? []), ...surfaces.filter(report => report.code === code)]);
@@ -222,7 +226,8 @@ function createConditionPanel(model, observationTime) {
       item.code === code && item.marker >= start && item.marker <= end)) {
       const place = station.name || "MM " + number.format(station.marker);
       const row = lineOf("Pavement " + Math.round(station.temperature * 10) / 10 + "°F at " + place, "li");
-      const source = station.name ? "CDOT station via Iowa State" : "CDOT weather station";
+      const source = station.source === "CDOT" ? "CDOT station updated" :
+        station.name ? "CDOT station via Iowa State" : "CDOT weather station";
       row.append(lineOf(source + " · " + observationTime.format(new Date(station.at)), "small"));
       list.append(row);
     }
@@ -286,6 +291,13 @@ function createConditionPanel(model, observationTime) {
   }
 
   function render() {
+    if (stamp && pavementChecked !== undefined) {
+      const covered = surfaces.some(item => (scope.corridor === "both" || item.code === scope.corridor));
+      stamp.hidden = false;
+      stamp.textContent = pavementExpiry > Date.now() ?
+        (covered ? "Pavement checked " : "No pavement reports · Checked ") + observationTime.format(pavementChecked) :
+        "Pavement reports unavailable";
+    }
     rendered = shown();
     ribbons = model.compose(rendered);
     root.hidden = !rendered.length;
@@ -332,6 +344,7 @@ function createConditionPanel(model, observationTime) {
   function scheduleExpiry() {
     clearTimeout(pendingExpiry);
     const pending = [...byRoute.values(), ...surfaces].map(value => value.expiresAt).filter(Number.isFinite);
+    if (pavementExpiry > Date.now()) pending.push(pavementExpiry);
     if (!pending.length) return;
     pendingExpiry = setTimeout(() => {
       for (const [code, entry] of byRoute) {
@@ -397,8 +410,10 @@ function createConditionPanel(model, observationTime) {
     updateMap();
   }
 
-  function setSurfaceReports(reports) {
-    surfaces = reports.filter(report => report.expiresAt > Date.now());
+  function setSurfaceReports(reports, checkedAt) {
+    surfaces = reports.filter(report => report.expiresAt > Date.now()).map(model.pavementReport);
+    pavementChecked = Date.parse(checkedAt);
+    pavementExpiry = pavementChecked + 30 * 60_000;
     render();
     scheduleExpiry();
   }

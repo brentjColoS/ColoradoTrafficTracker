@@ -18,9 +18,10 @@ const roadsidePanel = `<section class="winter-roadside comparison-panel" id="win
   <header>
     <h2 id="roadside-title">Roadside weather</h2>
     <span id="roadside-status" role="status">Checking stations…</span>
+    <button type="button" id="roadside-expand" class="refresh-button" aria-expanded="false" aria-controls="roadside-grid" hidden></button>
   </header>
   <div class="roadside-grid" id="roadside-grid"></div>
-  <p>Measurements are local to each station. The dashed mark shows 32°F, not an ice warning.</p>
+  <p hidden>Measurements are local to each station. The 32°F reference is not an ice warning.</p>
 </section>`;
 
 function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
@@ -34,6 +35,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
   const stationLegend = document.getElementById("winter-live-station-legend");
   const grid = document.getElementById("roadside-grid");
   const status = document.getElementById("roadside-status");
+  const expand = document.getElementById("roadside-expand");
   let observationState = "loading", radarState = "loading";
   const cadence = 5 * 60_000;
   const labels = {I25: "I-25", I70: "I-70"};
@@ -43,6 +45,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
   let observationsRead, radarRead, nextObservations = 0, nextRadar = 0, isVisible = false;
   let map, Marker, selectedStation;
   const stationMarkers = new Map();
+  const stationColors = new Map();
 
   async function read(segment, timeout) {
     const response = await fetch(endpoint + "/" + segment, {signal: AbortSignal.timeout(timeout)});
@@ -50,15 +53,21 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     return response.json();
   }
 
-  const stationLabel = station => labels[station.code] + " · " + (station.name || "MM " + number.format(station.marker));
+  const stationLabel = station => [labels[station.code], station.name, Number.isFinite(station.marker)
+    ? (station.source !== "CDOT" && station.name ? "near MM\u00a0" : "MM\u00a0") + number.format(station.marker) : null]
+    .filter(Boolean).join(" · ");
   const delayed = station => Date.now() - Date.parse(station.at) >= 30 * 60_000;
+  const stationTime = station => (station.source === "CDOT" ? "CDOT updated " : "Observed via Iowa\u00a0State ") +
+    formatTime.format(new Date(station.at)).replaceAll(" ", "\u00a0") + (delayed(station) ? " · Delayed" : "");
   const stationsInScope = () => stations.filter(station => scope === "both" || scope === station.code);
   function measurements(station) {
     const values = [];
     if (Number.isFinite(station.temperature)) values.push(reading.format(station.temperature) + "°F pavement");
     if (Number.isFinite(station.gust)) values.push(number.format(station.gust) + " mph gust");
+    else if (Number.isFinite(station.windMph)) values.push(number.format(station.windMph) + " mph wind");
     if (station.surface) values.push(station.surface);
     if (Number.isFinite(station.airF)) values.push(reading.format(station.airF) + "°F air");
+    if (Number.isFinite(station.visibilityMiles)) values.push(reading.format(station.visibilityMiles) + " mi visibility");
     return values.join(" · ");
   }
 
@@ -72,7 +81,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     reading.textContent = measurements(station);
     const time = document.createElement("time");
     time.dateTime = station.at;
-    time.textContent = formatTime.format(new Date(station.at)) + (delayed(station) ? " · Delayed" : "");
+    time.textContent = stationTime(station);
     stationDetail.replaceChildren(label, reading, time);
   }
 
@@ -82,6 +91,10 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     stationToggle.disabled = !available;
     const visible = available && stationToggle.getAttribute("aria-pressed") === "true";
     stationLegend.hidden = !visible;
+    if (!visible || !points.some(station => station.key === selectedStation)) selectedStation = null;
+    for (const card of grid.querySelectorAll("[data-station-key]")) {
+      card.toggleAttribute("data-selected", card.dataset.stationKey === selectedStation);
+    }
     const current = new Set(visible ? points.map(station => station.key) : []);
     for (const [key, marker] of stationMarkers) {
       if (current.has(key)) continue;
@@ -92,7 +105,6 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
       renderStationDetail(null);
       return;
     }
-    if (!current.has(selectedStation)) selectedStation = null;
     for (const station of points) {
       let marker = stationMarkers.get(station.key);
       if (!marker) {
@@ -107,8 +119,10 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
         if (point.lng !== station.coordinates[0] || point.lat !== station.coordinates[1]) marker.setLngLat(station.coordinates);
       }
       const button = marker.getElement();
+      button.style.setProperty("--station-color", station.color);
+      button.dataset.location = stationLabel(station);
       button.setAttribute("aria-pressed", String(station.key === selectedStation));
-      button.setAttribute("aria-label", "Weather station " + stationLabel(station) + " · " + measurements(station));
+      button.setAttribute("aria-label", "Weather station " + stationLabel(station) + " · " + measurements(station) + " · " + stationTime(station));
     }
     renderStationDetail(points.find(station => station.key === selectedStation));
   }
@@ -139,50 +153,100 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     const button = event.target.closest("button[data-station-key]");
     if (button) selectStation(button.dataset.stationKey, true);
   });
+  expand.addEventListener("click", () => {
+    expand.setAttribute("aria-expanded", String(expand.getAttribute("aria-expanded") !== "true"));
+    renderRoadside(stationsInScope());
+  });
+
+  function extremes(items) {
+    const coldest = items.filter(station => Number.isFinite(station.temperature))
+      .reduce((best, station) => !best || station.temperature < best.temperature ? station : best, null);
+    const windiest = items.filter(station => Number.isFinite(station.gust))
+      .reduce((best, station) => !best || station.gust > best.gust ? station : best, null);
+    return [["Coldest pavement", coldest, coldest && reading.format(coldest.temperature) + "°F"],
+      ["Highest gust", windiest, windiest && number.format(windiest.gust) + " mph"]].filter(([, station]) => station);
+  }
 
   function renderRoadside(items) {
-    const message = observationState === "loading" ? "Checking stations…" :
-      observationState === "failed" ? (items.length ? "Last available readings · Refresh pending" : "Stations unavailable · Try Sync now") :
-      items.length ? items.length + (items.length === 1 ? " station reporting" : " stations reporting") :
-      "No readings in the last two hours";
-    status.textContent = message;
+    const backup = [...new Set(items.filter(item => item.source === "IEM").map(item => labels[item.code]))];
+    const count = items.length + (items.length === 1 ? " station reporting" : " stations reporting");
+    const failed = observationState === "failed" || observationState === "fallbackFailed" &&
+      (scope === "both" || !items.some(item => item.source === "CDOT"));
+    status.textContent = observationState === "loading" ? "Checking stations…" :
+      failed ? (items.length ? "Last available readings · Refresh pending" : "Stations unavailable · Try Sync now") :
+      !items.length ? "No recent readings in this view" :
+      backup.length ? count + " · Iowa State backup for " + backup.join(" and ") : count;
     const active = grid.contains(document.activeElement) ? document.activeElement.dataset.stationKey : null;
     const unit = (value, suffix) => Number.isFinite(value) ? reading.format(value) + suffix : "—";
-    const low = Math.min(0, ...items.map(s => s.temperature).filter(Number.isFinite));
-    const high = Math.max(64, ...items.map(s => s.temperature).filter(Number.isFinite));
+    const temperatures = items.flatMap(station => [station.temperature, station.airF]).filter(Number.isFinite);
+    const low = Math.floor(Math.min(0, ...temperatures) / 10) * 10;
+    const high = Math.ceil(Math.max(60, ...temperatures) / 10) * 10;
     const percent = value => ((value - low) / (high - low) * 100) + "%";
     grid.style.setProperty("--freeze", percent(32));
-    const ordered = [...items].sort((a, b) => a.code.localeCompare(b.code) || a.marker - b.marker);
-    const nodes = ordered.map(station => {
+    const highlights = new Map();
+    for (const code of Object.keys(labels)) {
+      const group = items.filter(station => station.code === code);
+      for (const [label, station] of extremes(group)) {
+        const tags = highlights.get(station) ?? [];
+        tags.push(label);
+        highlights.set(station, tags);
+      }
+    }
+    expand.hidden = items.length <= 6 || !highlights.size;
+    const compact = !expand.hidden && expand.getAttribute("aria-expanded") !== "true";
+    expand.textContent = compact ? "Show all " + items.length + " stations" : "Show highlights";
+    const nodes = items.filter(station => !compact || highlights.has(station)).map(station => {
       const locate = map && station.coordinates;
       const card = document.createElement(locate ? "button" : "article");
       if (locate) {
         card.type = "button";
         card.dataset.stationKey = station.key;
+        card.toggleAttribute("data-selected", station.key === selectedStation);
         card.title = "Locate " + stationLabel(station) + " on the map";
       }
-      function add(tag, text) {
+      function add(tag, text, parent = card) {
         const el = document.createElement(tag);
         el.textContent = text;
-        card.append(el);
+        parent.append(el);
         return el;
       }
-      add("strong", stationLabel(station));
-      const time = add("time", formatTime.format(new Date(station.at)) + (delayed(station) ? " · Delayed" : ""));
-      time.dateTime = station.at;
-      const value = add("span", "Pavement ");
+      card.style.setProperty("--station-color", station.color);
+      const heading = add("strong", stationLabel(station));
+      if (compact) {
+        const badge = document.createElement("small");
+        badge.className = "roadside-highlight";
+        badge.textContent = highlights.get(station).join(" · ");
+        heading.append(badge);
+      }
+      const readings = add("span", "");
+      readings.className = "roadside-readings";
+      const value = add("span", "Pavement ", readings);
+      value.className = "roadside-pavement";
       const temp = document.createElement("b");
       temp.textContent = unit(station.temperature, "°F");
       value.append(temp);
       if (station.surface) value.append(" · " + station.surface);
+      const air = add("span", "Air " + unit(station.airF, "°F"), readings);
+      air.className = "roadside-air";
       const gauge = add("i", "");
       gauge.setAttribute("aria-hidden", "true");
-      if (Number.isFinite(station.temperature)) gauge.style.setProperty("--temp", percent(station.temperature));
-      else gauge.hidden = true;
+      gauge.dataset.low = low + "°";
+      gauge.dataset.high = high + "°";
+      const freezing = document.createElement("em");
+      freezing.textContent = "32°F";
+      gauge.append(freezing);
+      for (const [kind, temperature] of [["pavement", station.temperature], ["air", station.airF]]) {
+        if (!Number.isFinite(temperature)) continue;
+        const dot = document.createElement("i");
+        dot.className = "roadside-" + kind;
+        dot.style.left = percent(temperature);
+        gauge.append(dot);
+      }
+      gauge.hidden = gauge.childElementCount === 1;
       const wind = Number.isFinite(station.gust) ? "Gust " + unit(station.gust, " mph") :
         "Wind " + unit(station.windMph, " mph");
-      add("small", "Air " + unit(station.airF, "°F") + " · " + wind);
-      if (Number.isFinite(station.visibilityMiles)) add("small", "Visibility " + unit(station.visibilityMiles, " mi"));
+      add("small", wind + (Number.isFinite(station.visibilityMiles) ? " · Visibility " + unit(station.visibilityMiles, " mi") : ""));
+      add("time", stationTime(station)).dateTime = station.at;
       return card;
     });
     grid.replaceChildren(...nodes);
@@ -196,20 +260,14 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     conditions.setStations(stations);
     const inView = stationsInScope();
     renderRoadside(inView);
-    const temperature = inView.filter(station => Number.isFinite(station.temperature))
-      .reduce((best, station) => !best || station.temperature < best.temperature ? station : best, null);
-    const gust = inView.filter(station => Number.isFinite(station.gust))
-      .reduce((best, station) => !best || station.gust > best.gust ? station : best, null);
-    const stats = [["Coldest pavement", temperature, temperature && reading.format(temperature.temperature) + "°F"],
-      ["Highest gust", gust, gust && number.format(gust.gust) + " mph"]];
-    stationValues.replaceChildren(...stats.filter(([, station]) => station).map(([name, station, value]) => {
+    stationValues.replaceChildren(...extremes(inView).map(([name, station, value]) => {
       const row = document.createElement("div");
       const title = document.createElement("dt");
       title.textContent = name;
       const measurement = document.createElement("dd");
       const location = document.createElement("small");
       location.textContent = stationLabel(station);
-      measurement.title = "Roadside station · " + formatTime.format(new Date(station.at));
+      measurement.title = stationTime(station);
       if (delayed(station)) location.append(" · Delayed");
       if (map && station.coordinates) {
         const button = document.createElement("button");
@@ -254,16 +312,23 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     if (!observationsRead && (force || now >= nextObservations)) {
       nextObservations = now + cadence;
       observationsRead = read("observations", 12_000).then(result => {
-        if (Array.isArray(result.surface)) conditions.setSurfaceReports(result.surface);
+        conditions.setSurfaceReports(result.surface ?? [], result.pavementCheckedAt);
         if (!Array.isArray(result.stations)) throw new Error("Missing stations");
-        observationState = result.failed ? "failed" : "ready";
+        observationState = result.failed ? "fallbackFailed" : "ready";
         stations = result.stations.filter(s => Object.hasOwn(labels, s.code) && Date.parse(s.at) <= Date.now()
           && Number.isFinite(s.expiresAt) && s.expiresAt > Date.now()).map(station => ({
             ...station, marker: station.marker ?? conditions.milepostForStation(station)
-          }));
+          })).sort((a, b) => a.code.localeCompare(b.code) || a.marker - b.marker);
+        stations.forEach(station => {
+          if (!stationColors.has(station.key)) {
+            stationColors.set(station.key, "hsl(" + (stationColors.size * 137.5 + 25) % 360 + " 82% 65%)");
+          }
+          station.color = stationColors.get(station.key);
+        });
         renderStations();
       }).catch(() => {
         observationState = "failed";
+        conditions.setSurfaceReports([], null);
         renderStations();
       }).finally(() => {observationsRead = undefined;});
     }
