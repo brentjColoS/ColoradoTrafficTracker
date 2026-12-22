@@ -31,7 +31,8 @@ again; it does not trigger CDOT collection or bypass the shared weather caches.
 | --- | --- | --- |
 | [Plows](winter-watch-pilot.md) | Stored CDOT snapshot every 30 seconds | Pilot age limit of 15 minutes. Check stale corridors separately. |
 | Road reports | Stored CDOT check time and recent incident records every two minutes | Both the check and the last match must be less than an hour old. Ended reports drop out earlier. |
-| Roadside weather | Latest usable reading per Colorado station via Iowa State’s Iowa Environmental Mesonet (IEM) every five minutes | Labeled delayed at 30 minutes and removed at two hours, measured from observation time. |
+| Roadside weather | Every five minutes, prefer CDOT stations on each corridor with current coverage. Otherwise use Iowa State’s Iowa Environmental Mesonet (IEM) for that corridor. | CDOT: station update under 30 minutes and check under 25 minutes. IEM: delayed at 30 minutes, removed after two hours from observation. |
+| Pavement reports | Current CDOT winter driving ranges, checked separately from station temperatures and incident notices | Remove after 30 minutes without a successful check or when no longer listed. A confirmed report can have an earlier update time. |
 | Radar | Regional IEM NEXRAD N0Q composite every five minutes while enabled and the map is ready | Removed 20 minutes after the frame timestamp. |
 
 Road reports include active closures, restrictions, weather and vehicle
@@ -39,25 +40,31 @@ incidents. The page flags partial responses, omits expired reports and
 withholds map overlays when a corridor hits the 1,000-record response limit.
 No reports is not evidence of dry pavement.
 
-The **Roadside weather** cards cover CO 7 and Berthoud on I‑25 and
-Silverthorne, Georgetown, Floyd Hill and Genesee on I‑70 when readings are
-available. Select a card to locate its station. Pavement and air temperatures,
+With more than six stations, **Roadside weather** highlights the coldest
+pavement and highest gust on each corridor. Expand for every station or
+select a card to locate it. CDOT timestamps are feed updates, not guaranteed
+sensor observation times. IEM timestamps are observations. The backup covers
+CO 7 and Berthoud on I‑25 and Silverthorne, Georgetown, Floyd Hill and Genesee
+on I‑70 when available. We never fill individual fields from a different
+station or source. Pavement and air temperatures,
 surface description, wind, gusts and visibility are local measurements.
 The 32°F reference is not an ice warning. Neither a station reading nor
 a radar echo determines the road color.
 
 ## Weather delivery
 
-The [experimental reader](dashboard-sidecar-operations.md) shares separate
-in-memory caches for two routes under
-`/dashboard-experimental-api/winter-watch/weather/`. Concurrent readers
-share each refresh, including failures. Each source is checked on demand
-at most once per five-minute interval per reader. There is no scheduled
-weather ingestion or database history.
+The [experimental reader](dashboard-sidecar-operations.md#current-weather-handoff)
+serves two routes under `/dashboard-experimental-api/winter-watch/weather/`.
+Only IEM uses network reads here. Concurrent readers share each IEM refresh,
+including failures, at most once per five minutes per source.
 
-- `observations` reads the public IEM `CO_RWIS` feed. A failed read sets
-  `failed` and retains only unexpired readings with their original times.
-  A successful empty result is distinct from a failed read.
+- `observations` reads a bounded current-only file. Each station has a
+  `source` and CDOT stations have a `marker`. The `surface` array gives
+  separate road reports. A null `pavementCheckedAt` indicates no usable
+  check, not dry pavement. The optional handoff never sends history.
+  If either corridor lacks current stations, the reader consults IEM
+  `CO_RWIS` only for uncovered corridors. A failed IEM read sets `failed`
+  and retains unexpired observations without invalidating CDOT results.
 - `radar` returns the frame time, expiry, bounds and PNG filename. The
   reader tries the preceding five-minute slot and, if not yet published,
   one earlier slot. Some IEM archive edges redirect to `iem.weather.im`.

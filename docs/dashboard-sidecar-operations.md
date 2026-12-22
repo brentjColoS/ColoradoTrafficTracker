@@ -96,8 +96,49 @@ The [live pilot](winter-watch-pilot.md) uses
 reader and [weather endpoints](winter-watch-conditions-replay.md). These read
 stored CDOT data and cache public Iowa Environmental Mesonet (IEM) weather
 on demand. Live weather requires outbound HTTPS to `mesonet.agron.iastate.edu`.
-It does not require provider keys, a database writer or a scheduled collector.
+The reader does not require provider keys or a database writer.
 The two replays use packaged road and radar records.
+
+### Current weather handoff
+
+Optional, experimental only. Before enabling, confirm display, retention
+and attribution rights for the CDOT station and winter driving map feeds.
+The subscription sign-off alone is not confirmation for these sources.
+On December 21, 2026 (Mountain time) the project owner confirmed current
+display on experimental with CDOT via COtrip attribution. This does not
+authorize publishing the private archive or exposing historical records.
+Without this opt-in the reader uses IEM stations, radar and stored incidents.
+
+The existing private weather collector must already be running on the
+host. Do not change its settings or mount its database. From the reviewed
+experimental checkout, as root, install the projection and its file watcher:
+
+```bash
+install -D -m 0644 scripts/winter_current.py /usr/local/lib/ctt-winter/winter_current.py
+install -m 0644 deploy/systemd/ctt-winter-current.{service,path} /etc/systemd/system/
+systemctl daemon-reload
+systemctl start ctt-winter-current.service
+systemctl enable --now ctt-winter-current.path
+```
+
+The network-isolated service uses the deployed collector’s snapshot reader
+to publish one root-only file in /run. It watches archive writes; it does
+not schedule collections. Check its journal and compare the check times
+and counts with the archive. Pass `EXPERIMENT_WINTER_SNAPSHOT=1` in the
+shell environment for experimental config, preflight, start and verify.
+The optional Compose overlay mounts only `/run/ctt-winter` read-only.
+Verify current station sources, check times and report ranges through
+`/dashboard-experimental-api/winter-watch/weather/observations`. No CDOT
+request is necessary. If the file is missing or old the reader falls back.
+
+To disconnect the handoff, start the reviewed reader without the switch,
+verify the mount is absent, then disable the watcher with
+`systemctl disable --now ctt-winter-current.path`. This does not stop or
+alter collection, history, or backups.
+
+After a reboot, `/run` starts empty. Before manually starting the
+experimental dashboard, check that the watcher is active and run
+`systemctl start ctt-winter-current.service` to refresh the file if needed.
 
 ## Build and lifecycle
 
