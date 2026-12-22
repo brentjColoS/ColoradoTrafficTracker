@@ -50,6 +50,17 @@ class WinterCurrentTest(unittest.TestCase):
         self.assertIsNone(self.project()["pavementCheckedAt"])
         self.assertTrue(self.project()["stations"])
 
+    def test_one_stale_or_future_station_does_not_hide_neighbors(self):
+        self.checks["stations"]["rows"] += [
+            dict(self.station, mm=220, updated=self.now - 1800),
+            dict(self.station, mm=222, updated=self.now + 1),
+            dict(self.station, route="I25", mm=250, pavementF=None, airF=0),
+        ]
+        rows = self.project(1)["stations"]
+        self.assertEqual([(r["code"], r["marker"]) for r in rows], [("I70", 218.123), ("I25", 250)])
+        self.assertIsNone(rows[1]["temperature"])
+        self.assertEqual(rows[1]["airF"], 0)
+
     def test_direction_and_unknown_coverage(self):
         self.road["direction"] = "SOUTHBOUND"
         self.assertEqual(self.project()["surface"][0]["direction"], "SOUTHBOUND")
