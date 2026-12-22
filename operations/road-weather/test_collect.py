@@ -93,6 +93,24 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(summary["iowa24h"], 1)
         self.assertEqual(archive.snapshot(self.db, "stations", self.now + 4300)["rows"], [station])
 
+    def test_restored_archive_keeps_snapshot_due_times_and_provider_pause(self):
+        row = dict(route="I25", id="a", updated=self.now, airF=35)
+        self.record([row], self.now, "stations")
+        self.record([], self.now + 1, "pavement")
+        seq = archive.reserve(self.db, "iowa", self.now + 2)
+        archive.fail(self.db, seq, self.now + 3, "HTTP 429", pause=True)
+        target = self.path.with_name("handoff.sqlite3")
+        with contextlib.closing(sqlite3.connect(target)) as restored:
+            self.db.backup(restored)
+            self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertEqual(archive.snapshot(restored, "stations", self.now + 5)["rows"], [row])
+            client = Mock()
+            for feed in collect.SOURCES:
+                collect.collect(restored, feed, client, lambda: self.now + 599)
+            client.assert_not_called()
+            self.assertIsNotNone(archive.reserve(restored, "stations", self.now + 600))
+            self.assertIsNone(archive.reserve(restored, "iowa", self.now + 86400))
+
     def test_missing_archive_cannot_silently_restart_with_fresh_allowances(self):
         missing = self.path.with_name("missing.sqlite3")
         with patch("sys.argv", ["collect", str(missing)]), patch("shutil.disk_usage") as usage:
