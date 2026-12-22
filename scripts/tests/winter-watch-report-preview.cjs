@@ -6,11 +6,6 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
     <h2 id="winter-plow-report-title" aria-live="polite">Checking plow positions</h2>
   </header>
   <p class="winter-report-message" id="winter-report-message" role="status">Waiting for CDOT’s latest snapshot.</p>
-  <section id="winter-plow-group" aria-label="Plows traveling together" hidden>
-    <strong></strong>
-    <p></p>
-    <div></div>
-  </section>
   <div id="winter-report-telemetry" hidden>
     <div class="winter-report-instruments">
       <div class="winter-report-speed">
@@ -24,7 +19,7 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
         <strong id="winter-report-direction">—</strong>
         <div class="winter-compass" aria-hidden="true">
           <span>N</span><span>E</span><span>S</span><span>W</span>
-          <svg id="winter-report-needle" viewBox="0 0 20 20"><use href="#winter-travel-arrow"/></svg>
+          <svg class="plow-pin" id="winter-report-needle" viewBox="0 0 24 20"><use href="#winter-travel-arrow"/></svg>
         </div>
         <b id="winter-report-bearing">—</b>
       </div>
@@ -32,8 +27,13 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
     <dl class="winter-report-facts">
       <div><dt>Motion</dt><dd id="winter-report-motion">—</dd></div>
       <div><dt>Observed</dt><dd><time id="winter-report-time"></time><small id="winter-report-age"></small></dd></div>
-      <div><dt>Coordinates</dt><dd><span id="winter-report-location">—</span><small id="winter-report-milepost"></small></dd></div>
+      <div><dt>Coordinates</dt><dd id="winter-report-location">—</dd></div>
     </dl>
+    <section id="winter-plow-group" aria-label="Plows traveling together" hidden>
+      <strong></strong>
+      <p></p>
+      <div></div>
+    </section>
     <section class="winter-plow-context" id="winter-plow-context" aria-labelledby="winter-plow-context-title" hidden>
       <h3 id="winter-plow-context-title">Near this plow</h3>
       <ul id="winter-plow-context-items"></ul>
@@ -45,11 +45,11 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
       </header>
       <ol id="winter-report-history"></ol>
     </section>
-    <button type="button" class="refresh-button winter-report-locate" id="winter-report-locate">Locate on map</button>
   </div>
+  <button type="button" class="refresh-button winter-report-locate" id="winter-report-locate" hidden>Locate on map</button>
 </section>`;
 
-function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, openRoadReport, openStation, select, reportNumber }) {
+function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, openRoadReport, openStation, select, reportNumber, plowLabel }) {
   const $ = id => document.getElementById(id);
   const root = $("selection");
   const telemetry = $("winter-report-telemetry");
@@ -153,7 +153,6 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     contextKey = key;
     const entries = context?.entries ?? [];
     const station = context?.station;
-    text("winter-report-milepost", context ? "Near MM " + number.format(context.marker) : "");
     $("winter-plow-context").hidden = !entries.length && !station;
     const rows = entries.map(entry => {
       const row = document.createElement("li");
@@ -199,8 +198,8 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     if (!group) return;
     section.querySelector("strong").textContent = group.label + " · " + group.members.length + " plows " + report.direction;
     section.querySelector("p").textContent = group.formation
-      ? "These plows stayed close over consecutive checks. Lane coverage is unknown."
-      : "These plows were reported near each other on the same side of the highway.";
+      ? "Close over consecutive checks. Lane coverage unknown."
+      : "Reported nearby on the same side of the highway.";
     const buttons = section.querySelector("div");
     const focused = document.activeElement?.dataset.member;
     const members = [...group.members].sort((a, b) => reportNumber(a) - reportNumber(b));
@@ -210,19 +209,24 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
       button.className = "refresh-button";
       button.dataset.member = member.id;
       button.setAttribute("aria-pressed", String(report.id === member.id));
-      button.textContent = "Report " + reportNumber(member) + " · " + Math.round(member.speed) + " mph";
+      const {badge, name, location} = plowLabel(member);
+      const speed = number.format(member.speed) + " mph";
+      button.setAttribute("aria-label", name + " · " + location + " · " + speed);
+      button.innerHTML = badge + "<span><b>" + name + "</b>" + speed + "</span>";
       button.addEventListener("click", () => select(member.id));
       return button;
     }));
     if (focused) [...buttons.children].find(b => b.dataset.member === focused)?.focus({preventScroll: true});
   }
 
-  function render({ report, index, selected, stale, state, canLocate, group }) {
+  function render({ report, selected, stale, state, canLocate, group }) {
     renderGroup(group, report);
     mapAvailable = canLocate;
     root.dataset.selected = String(selected);
     root.dataset.reportStale = String(stale);
     telemetry.hidden = !report;
+    locationButton.hidden = !report || !canLocate;
+    if (displayedId !== report?.id && !telemetry.contains(document.activeElement)) telemetry.scrollTop = 0;
     displayedId = report?.id;
     if (!report) {
       text("winter-report-label", "Plow report");
@@ -232,6 +236,7 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
         stale: ["Plow reports are stale", "Sync now to check for a newer snapshot."],
         unavailable: ["Plow reports unavailable", "Sync now to retry the latest stored snapshot."]
       }[state];
+      $("winter-plow-report-title").removeAttribute("aria-label");
       text("winter-plow-report-title", copy[0]);
       text("winter-report-message", copy[1]);
       $("winter-report-message").hidden = false;
@@ -239,7 +244,14 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     }
 
     text("winter-report-label", selected ? "Selected plow" : stale ? "Last reported plow" : "Most recently observed plow");
-    text("winter-plow-report-title", routeName(report.route) + " · Report " + index);
+    const {name, badge, road, location, motion: pinState} = plowLabel(report);
+    const title = $("winter-plow-report-title");
+    const label = name + " · " + road + " · " + location;
+    if (title.getAttribute("aria-label") !== label || title.querySelector(".plow-tag")?.dataset.motion !== pinState) {
+      title.setAttribute("aria-label", label);
+      title.innerHTML = badge + name + '<span id="winter-report-road">' + road +
+        ' · <span id="winter-report-milepost">' + location + '</span></span>';
+    }
     text("winter-report-message", "Last known position. Current tracking is unavailable for this report.");
     $("winter-report-message").hidden = !stale;
 
@@ -250,8 +262,9 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     $("winter-report-speed-fill").style.inlineSize = (100 * ((speed ?? 0) / scale)) + "%";
     text("winter-report-speed-max", number.format(scale) + " mph");
 
-    const bearing = report.bearing;
+    const bearing = speed > 0 ? report.bearing : null;
     const needle = $("winter-report-needle");
+    needle.dataset.direction = report.direction;
     needle.style.transform = bearing == null ? "" : `rotate(${bearing}deg)`;
     needle.toggleAttribute("hidden", bearing == null);
     text("winter-report-bearing", bearing == null ? "Unavailable"
@@ -264,7 +277,6 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     text("winter-report-age", observationAge(report.observedAt));
     text("winter-report-location", coordinate(report.latitude, "N", "S") + ", " + coordinate(report.longitude, "E", "W"));
     renderHistory(report);
-    locationButton.hidden = !canLocate;
   }
 
   return { record, render, renderRoadContext };

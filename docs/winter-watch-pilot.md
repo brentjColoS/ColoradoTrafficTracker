@@ -35,8 +35,11 @@ parallel road.
 
 Rings show the reported direction: cyan eastbound, gold westbound, green
 northbound and rose southbound. A white pause mark means stopped. Gray
-means speed or direction is unknown. A short stem connects an offset pin
-to its location when symbols overlap.
+means speed or direction is unknown. Arrows show the direction of travel.
+Where plows are close together, the map separates their symbols and draws
+a line from each displaced marker to its position, behind the other plows.
+On a crowded map, symbols take priority over letters. If even the symbols
+cannot fit, zoom in or select a report in the list to bring it into view.
 
 A numbered pin groups nearby plows moving in the same direction at
 similar speeds. After the same vehicles advance together on consecutive
@@ -56,11 +59,25 @@ reported positions. No additional provider or history requests are made.
 The current-only snapshot keeps minimal normalized reports with opaque
 identifiers, coordinates, route assignment, speed in mph, bearing and source
 time. The raw statewide payload is discarded. The API omits provider inventory
-IDs and credentials. Winter Watch displays an opaque report label because
-vehicle names were absent from the sampled feed.
+IDs and credentials. The feed does not name the vehicles. The page assigns
+nicknames in first-seen order for this visit only, even if two plows share a
+mile marker and speed. After Zebulon (Z), the next plow is Aspen 2 (A2).
+Nicknames are not CDOT identifiers or locations.
+
+For the first minute of a visit, map markers show the letters used in the
+plow report and speed board. Grouped markers list all members in one bubble.
+Use **Identifiers** above the map to turn letters off early or keep them on.
+Once changed, that choice lasts until the page reloads.
+
+In **Plow speeds by direction**, nearby plows appear together in travel order.
+Mile markers are estimates from the last reported coordinates, not the
+animated position. A row shows **MM unavailable** when the point cannot be
+matched reliably to the road.
 
 Select a marker or report to see its observation time, speed and nearby
-conditions. The speed chart compares up to six distinct observations held in
+conditions. The report stays the same size as you switch plows. On busy
+reports, scroll through the readings without losing the **Locate on map**
+button. The speed chart compares up to six distinct observations held in
 page memory for that plow. Rechecking an unchanged timestamp adds no sample.
 The chart is not a stored track. Reloading starts a new session, and neither
 storm replay fills missing positions with live or simulated plows.

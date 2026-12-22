@@ -61,7 +61,7 @@ test('pilot shows timestamped CDOT positions and distinguishes stale, unavailabl
   await expect(page.getByRole('button', {name: 'Pause replay', exact: true})).toBeHidden();
   await page.getByRole('button', {name: /^I-70, east/}).click();
   await expect(page.locator('.plow-marker')).toHaveCount(1);
-  await page.getByRole('button', {name: 'Report 1 · Locate on map', exact: true}).click();
+  await page.getByRole('button', {name: 'Aspen · Locate on map', exact: true}).click();
   await expect(page.locator('#selection')).toContainText(/Westbound.*32 mph.*Oct 14/s);
 
   snapshot = {...snapshot, status: 'STALE'};
@@ -123,7 +123,7 @@ test('live overview distinguishes zero, stale and unavailable by corridor', asyn
   await expect(state).toHaveText('I-25 plow reports are stale');
   await expect(page.locator('#map-subtitle')).toHaveText('1 recent · 1 last known');
   await expect(page.locator('.plow-marker[data-route="I25"]')).toHaveAttribute('data-position-stale', 'true');
-  await expect(page.locator('#winter-plow-report-title')).toHaveText('I-70 · Report 1');
+  await expect(page.locator('#winter-plow-report-title')).toHaveAccessibleName(/^Aspen · I-70 WB · /);
   await expect(i25.locator('.route-sign-card')).toBeVisible();
   await expect(i70.locator('[data-route-count]')).toHaveText('1');
   await page.getByRole('button', {name: /^I-70, east/}).click();
@@ -245,7 +245,7 @@ test('Winter Watch keeps the dashboard header order and graphs distinct observat
   await expect(title.getByRole('heading', {name: 'Winter Watch', exact: true})).toBeVisible();
   await expect(page.locator('main > header + #winter-return-shortcut').getByRole('link', {name: 'Back to Dashboard'})).toBeVisible();
 
-  const report = page.getByRole('region', {name: 'I-70 · Report 1'});
+  const report = page.getByRole('region', {name: /^Aspen · I-70 WB · /});
   await expect(report.getByText('Most recently observed plow')).toBeVisible();
   await expect(report.locator('#winter-report-speed')).toHaveText('32');
   await expect(report.locator('#winter-report-bearing')).toHaveText('W · 278°');
@@ -255,7 +255,7 @@ test('Winter Watch keeps the dashboard header order and graphs distinct observat
 
   await report.getByRole('button', {name: 'Locate on map'}).click();
   await expect(report.getByText('Selected plow', {exact: true})).toBeVisible();
-  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Report 1/})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Aspen · /})).toHaveAttribute('aria-pressed', 'true');
 
   snapshot = {...snapshot, reports: [parked, {...leading, speed: 20, observedAt: second}]};
   const sync = page.getByRole('button', {name: 'Sync now'});
@@ -264,11 +264,11 @@ test('Winter Watch keeps the dashboard header order and graphs distinct observat
   await expect(history.getByRole('listitem')).toHaveCount(2);
   await expect(history).toContainText('Down 12 mph since prior observation');
   await expect(report.locator('#winter-report-time')).toHaveAttribute('datetime', second);
-  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Report 1/})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#winter-roster').getByRole('button', {name: /^Aspen · /})).toHaveAttribute('aria-pressed', 'true');
   await sync.click();
   await expect(history.getByRole('listitem')).toHaveCount(2);
 
-  await page.locator('#winter-roster').getByRole('button', {name: /^Report 2/}).click();
+  await page.locator('#winter-roster').getByRole('button', {name: /^Birch · /}).click();
   await expect(page.locator('#winter-report-speed')).toHaveText('0');
   await expect(page.locator('#winter-report-bearing')).toHaveText('Unavailable');
   await expect(page.locator('#winter-report-motion')).toHaveText('Stationary');
@@ -276,7 +276,7 @@ test('Winter Watch keeps the dashboard header order and graphs distinct observat
 });
 
 test('estimates a completed road leg once, preserving the latest fix and respecting motion controls', async ({page, dashboard}) => {
-  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.emulateMedia({reducedMotion: 'reduce'});
   const start = Date.parse('2026-12-10T00:05:00Z');
   const setTime = (ms: number) => page.clock.setFixedTime(new Date(start + ms));
   await setTime(-300_000);
@@ -294,24 +294,32 @@ test('estimates a completed road leg once, preserving the latest fix and respect
   const x = () => pin.evaluate(el => el.getBoundingClientRect().x);
   await expect(pin).toBeVisible();
   await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+  const enableMotion = page.getByRole('button', {name: /Enable motion despite browser/});
+  await enableMotion.click();
   snapshot = frame('a');
   await setTime(30_000);
   await page.locator('#refreshButton').click();
   await expect(pin).toHaveAccessibleName(/estimated movement/);
   await expect(page.getByText(/one check behind/i)).toHaveCount(0);
   await expect(page.locator('#winter-report-location')).toContainText('105.55144° W');
+  const reportedMarker = await page.locator('#winter-report-milepost').innerText();
+  expect(reportedMarker).toMatch(/^Near MM \d/);
+  await expect(page.locator('.winter-board-row-name')).toContainText(reportedMarker);
   const early = await x();
   await setTime(150_000);
   await expect.poll(x).toBeLessThan(early - 1);
+  await expect(page.locator('.winter-board-row-name')).toContainText(reportedMarker);
   const middle = await x();
   await page.locator('#refreshButton').click();
   await expect(page.locator('#refreshButton')).toBeEnabled();
   expect(await x()).toBeCloseTo(middle, 1);
-  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.getByRole('button', {name: /Disable motion and follow browser/}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
   await expect(pin).not.toHaveAccessibleName(/estimated movement/);
   const latest = await x();
   expect(latest).toBeLessThan(middle - 1);
-  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await enableMotion.click();
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
   await expect.poll(x).toBeCloseTo(middle, 1);
   await page.locator('#winter-report-locate').click();
   await expect(pin).toBeFocused();
@@ -374,9 +382,49 @@ test('keeps opposite directions at the same position visible and separate', asyn
     const [a, b] = nodes.map(node => node.getBoundingClientRect());
     return Math.hypot(a.x - b.x, a.y - b.y) >= a.width;
   })).toBe(true);
+  // With both reports at the same fix, the road end lies under the other plow.
+  const joined = () => page.locator('#map .plow-leader').evaluateAll(lines => {
+    if (lines.length !== 1) return false;
+    const line = lines[0] as SVGLineElement;
+    const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(line.getScreenCTM()!);
+    const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM()!);
+    return [...document.querySelectorAll('#map .plow-marker')].every(pin => {
+      const rect = pin.getBoundingClientRect();
+      const point = pin.hasAttribute('data-offset') ? end : start;
+      return Number(getComputedStyle(line.ownerSVGElement!).zIndex) < Number(getComputedStyle(pin).zIndex) &&
+        Math.hypot(rect.left + rect.width / 2 - point.x, rect.top + rect.height / 2 - point.y) < 1;
+    });
+  });
+  await expect.poll(joined).toBe(true);
+  await page.locator('#map .plow-marker[data-offset]').click();
+  await expect.poll(joined).toBe(true);
+  await page.locator('#winter-live-plows').click();
+  await expect(page.locator('#map .plow-leader')).toHaveCount(0);
 });
 
-test('updates the same plow ring on turnaround, stop and unknown speed', async ({page, dashboard}) => {
+test('a crowded phone map stays within the screen and keeps every plow selectable', async ({page, dashboard}) => {
+  await page.setViewportSize({width: 320, height: 844});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const reports = Array.from({length: 38}, (_, i) => ({
+    id: (i + 1).toString(16).padStart(32, '0'), route: 'I70', direction: i % 2 ? 'EASTBOUND' : 'WESTBOUND',
+    longitude: -105.73 + Math.floor(i / 2) * 0.019, latitude: 39.72,
+    observedAt: OBSERVED_AT, speed: 24, bearing: i % 2 ? 90 : 270
+  }));
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({
+    json: {status: 'FRESH', completedAt: OBSERVED_AT, staleCorridors: [], reports}
+  }));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  await expect(page.locator('#plow-space')).toBeVisible();
+  await expect(page.locator('.winter-board-row')).toHaveCount(reports.length);
+  const fits = () => page.locator('#map').evaluate(map => map.getBoundingClientRect().right <= innerWidth);
+  await expect.poll(fits).toBe(true);
+  await page.locator('.winter-board-row').filter({hasText: 'Lynx 2'}).click();
+  await expect(page.locator('.plow-marker[data-selected=true]')).toBeVisible();
+  await expect(page.locator('#winter-plow-report-title')).toContainText('Lynx 2');
+  expect(await fits()).toBe(true);
+});
+
+test('shows the new heading immediately after a turnaround and clears it at rest or unknown speed', async ({page, dashboard}) => {
   const fixes = [
     {direction: 'WESTBOUND', speed: 30, bearing: 270},
     {direction: 'EASTBOUND', speed: 32, bearing: 90},
@@ -393,25 +441,111 @@ test('updates the same plow ring on turnaround, stop and unknown speed', async (
   await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
   const pin = page.locator('.plow-marker');
   const ring = () => pin.evaluate(el => getComputedStyle(el).borderTopColor);
+  const pointer = pin.locator('.travel-arrow');
+  const compass = page.locator('#winter-report-needle');
+  const clearance = () => pin.evaluate(el => {
+    const circle = el.getBoundingClientRect();
+    const arrow = el.querySelector('.travel-arrow')!.getBoundingClientRect();
+    return {west: circle.left - arrow.left, east: arrow.right - circle.right};
+  });
   const sync = page.locator('#refreshButton');
   await expect(pin).toHaveAttribute('data-direction', 'WB');
+  await expect(pointer).toBeVisible();
+  await expect(compass).toBeVisible();
+  expect((await clearance()).west).toBeGreaterThan(14);
   const west = await ring();
   index++;
   await sync.click();
   await expect(pin).toHaveAttribute('data-direction', 'EB');
   await expect(pin).toHaveAttribute('data-motion', 'moving');
   await expect(pin).not.toHaveCSS('border-top-color', west);
+  expect((await clearance()).east).toBeGreaterThan(14);
+  await expect(compass).toHaveCSS('fill', await ring());
   const east = await ring();
   index++;
   await sync.click();
   await expect(pin).toHaveAttribute('data-motion', 'stopped');
+  await expect(pointer).toBeHidden();
+  await expect(compass).toBeHidden();
+  await expect(page.locator('#winter-plow-report-title .plow-tag')).toHaveAttribute('data-motion', 'stopped');
   await expect(pin).not.toHaveCSS('border-top-color', east);
   await expect(pin).not.toHaveCSS('border-top-color', west);
   const stopped = await ring();
   index++;
   await sync.click();
   await expect(pin).toHaveAttribute('data-motion', 'unknown');
+  await expect(pointer).toBeHidden();
+  await expect(compass).toBeHidden();
+  await expect(page.locator('#winter-plow-report-title .plow-tag')).toHaveAttribute('data-motion', 'unknown');
   await expect(pin).not.toHaveCSS('border-top-color', stopped);
+});
+
+test('crew letters hold their position as the direction arrow turns through a bend', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const turns = [290, 310, 290];
+  let index = 0;
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => {
+    const completedAt = new Date(Date.parse(OBSERVED_AT) - (2 - index) * 300000).toISOString();
+    const reports = [-105.5348102, -105.5352568].map((longitude, i) => ({
+      id: String(i + 1).repeat(32), route: 'I70', direction: 'WESTBOUND', longitude,
+      latitude: 39.7443275, speed: 12, observedAt: completedAt, bearing: turns[index]
+    }));
+    return route.fulfill({json: {status: 'FRESH', completedAt, staleCorridors: [], reports}});
+  });
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const pin = page.locator('.plow-marker[data-plow-count="2"]');
+  await expect(pin.locator('.plow-identifier')).toBeVisible();
+  // Let the first map layout paint before measuring the bubble's starting position.
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const measure = () => pin.evaluate(el => {
+    const bubble = el.querySelector('.plow-identifier')!.getBoundingClientRect();
+    const arrow = el.querySelector('.travel-arrow')!.getBoundingClientRect();
+    const marker = el.getBoundingClientRect();
+    return {offset: Math.round(bubble.top - marker.top), arrow: Math.round(arrow.top - marker.top),
+      clear: bubble.bottom < arrow.top || bubble.top > arrow.bottom};
+  });
+  const start = await measure();
+  expect(start.clear).toBe(true);
+  for (index = 1; index < turns.length; index++) {
+    await page.locator('#refreshButton').click();
+    // Wait for the new heading to paint before comparing the two positions.
+    await expect.poll(async () => (await measure()).arrow === start.arrow).toBe(turns[index] === turns[0]);
+    const next = await measure();
+    expect(next.offset).toEqual(start.offset);
+    expect(next.clear).toBe(true);
+  }
+});
+
+test('plow letters expire once per visit and respect a manual choice across syncs', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.clock.install({time: new Date(OBSERVED_AT)});
+  const snapshot = {status: 'FRESH', completedAt: OBSERVED_AT, staleCorridors: [], reports: [{
+    id: '1'.repeat(32), route: 'I70', direction: 'WESTBOUND', longitude: -105.72,
+    latitude: 39.72, speed: 32, bearing: 270, observedAt: OBSERVED_AT
+  }]};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: snapshot}));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const toggle = page.getByRole('button', {name: 'Identifiers', exact: true});
+  const letter = page.locator('#map .plow-identifier');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(letter).toHaveText('A');
+  await page.clock.fastForward(55_000);
+  await expect(letter).toBeVisible();
+  await page.locator('#refreshButton').click();
+  await page.clock.fastForward(6_000);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(letter).toBeHidden();
+  await expect(page.locator('#map .plow-marker')).toBeVisible();
+  await toggle.press('Space');
+  await expect(letter).toBeVisible();
+  await page.reload();
+  await expect(letter).toBeVisible();
+  await toggle.click();
+  await expect(letter).toBeHidden();
+  await toggle.click();
+  await page.clock.fastForward(65_000);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(letter).toBeVisible();
 });
 
 test('groups nearby plows without losing individual reports and waits for repeated movement to suggest a formation', async ({page, dashboard}) => {
@@ -441,14 +575,24 @@ test('groups nearby plows without losing individual reports and waits for repeat
   await expect(page.locator('.plow-marker[data-grouped-away="true"]')).toHaveCount(1);
   await expect(page.locator('.plow-marker:visible')).toHaveCount(2);
   await expect(page.locator('.plow-marker[data-direction="EB"]')).toBeVisible();
+  await expect(marker.locator('.plow-identifier')).toHaveText('A · B');
+  await expect(page.locator('.plow-marker[data-direction="EB"] .plow-identifier')).toHaveText('C');
   await marker.click();
   await expect(group).toContainText('Moving close together');
   await expect(group.getByRole('button')).toHaveCount(2);
-  await group.getByRole('button', {name: /Report 1/}).click();
+  const panelSize = () => page.locator('#selection, #map').evaluateAll(nodes =>
+    nodes.map(node => [node.clientWidth, node.clientHeight]));
+  const withGroup = await panelSize();
+  await page.locator('.plow-marker[data-direction="EB"]').click();
+  await expect(group).toBeHidden();
+  expect(await panelSize()).toEqual(withGroup);
+  await marker.click();
+  await group.getByRole('button', {name: /^Aspen · Near MM /}).click();
   await expect(page.locator('#winter-report-speed')).toHaveText('12');
-  await group.getByRole('button', {name: /Report 2/}).click();
-  await expect(page.locator('#winter-plow-report-title')).toHaveText('I-70 · Report 2');
+  await group.getByRole('button', {name: /^Birch · Near MM /}).click();
+  await expect(page.locator('#winter-plow-report-title')).toHaveAccessibleName(/^Birch · I-70 WB · Near MM /);
   await expect(page.locator('#winter-report-speed')).toHaveText('13');
+  await expect(marker.locator('.plow-identifier')).toHaveText('A · B');
 
   await sync.click();
   await expect(sync).toBeEnabled();
@@ -461,7 +605,7 @@ test('groups nearby plows without losing individual reports and waits for repeat
   await expect(marker.locator('svg.plow-crew-icon')).toBeVisible();
   await expect(page.locator('#plow-key .crew-total')).toHaveText('1 possible crew · 2 plows');
   await expect(total).toHaveText('3');
-  await expect(page.locator('#winter-plow-report-title')).toHaveText('I-70 · Report 2');
+  await expect(page.locator('#winter-plow-report-title')).toHaveAccessibleName(/^Birch · I-70 WB · Near MM /);
 
   await sync.click();
   await expect(sync).toBeEnabled();
@@ -473,7 +617,44 @@ test('groups nearby plows without losing individual reports and waits for repeat
   await expect(page.locator('.plow-marker svg.plow-crew-icon:visible')).toHaveCount(0);
   await expect(page.locator('#plow-key .crew-total')).toHaveCount(0);
   await expect(page.locator('.plow-marker:visible')).toHaveCount(3);
+  await expect(page.locator('.plow-marker:visible .plow-identifier')).toHaveText(['A', 'B', 'C']);
   await expect(total).toHaveText('3');
+});
+
+test('orders westbound rows along the road and keeps same-mile plows distinct across refreshes', async ({page, dashboard}) => {
+  const completedAt = '2026-12-10T00:15:00Z';
+  const plow = {route: 'I70', direction: 'WESTBOUND', speed: 27, observedAt: completedAt,
+    longitude: -105.828582388241, latitude: 39.696194852106, bearing: 270};
+  const reports = [
+    {...plow, id: '1'.repeat(32)},
+    {...plow, id: '2'.repeat(32), longitude: -105.5348102, latitude: 39.7443275},
+    {...plow, id: '3'.repeat(32)},
+    {...plow, id: '4'.repeat(32), latitude: 40}
+  ];
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({json: {
+    status: 'FRESH', completedAt, staleCorridors: [], reports
+  }}));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const rows = page.locator('.winter-board-row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toHaveAccessibleName(/^Birch · I-70 WB · Near MM 23/);
+  await expect(rows.nth(1)).toHaveAccessibleName(/^Aspen · I-70 WB · Near MM 220 · 27 mph/);
+  await expect(rows.nth(2)).toHaveAccessibleName(/^Cedar · I-70 WB · Near MM 220 · 27 mph/);
+  await expect(rows.nth(2).locator('.plow-tag')).toHaveText('C');
+  await expect(rows.nth(2)).toContainText('Cedar');
+  await expect(rows.last()).toContainText('MM unavailable');
+  await rows.nth(2).click();
+  await expect(page.locator('#winter-plow-report-title')).toHaveAccessibleName('Cedar · I-70 WB · Near MM 220');
+  await expect(page.locator('#winter-plow-report-title')).toContainText('Cedar');
+  await expect(page.locator('#winter-plow-group button')).toHaveText([/Aspen/, /Cedar/]);
+  await expect(page.locator('.plow-marker[data-plow-count="2"]')).toHaveAccessibleName(/Aspen, Cedar.*MM 220/);
+  reports.reverse();
+  await page.locator('#refreshButton').click();
+  await expect(page.locator('#refreshButton')).toBeEnabled();
+  await expect(page.locator('.winter-board-row[aria-pressed=true]')).toHaveAccessibleName(/^Cedar · I-70 WB · Near MM 220/);
+  await expect(rows.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.nth(2)).toContainText('Cedar');
+  await expect(page.locator('#winter-roster')).not.toContainText(/Report \d/);
 });
 
 test('compares plow speeds by corridor and direction on a shared scale', async ({page, dashboard}) => {
@@ -505,7 +686,7 @@ test('compares plow speeds by corridor and direction on a shared scale', async (
   await expect(west.getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await expect(west.getByRole('button')).toBeFocused();
   await expect(page.locator('.plow-marker[data-direction="WB"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('region', {name: 'I-70 · Report 2'})).toContainText('Selected plow');
+  await expect(page.getByRole('region', {name: /^Birch · I-70 WB · /})).toContainText('Selected plow');
 
   await page.setViewportSize({width: 390, height: 844});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -757,6 +938,7 @@ test('layers live radar, reported pavement and plows on the same map', async ({p
   await expect(page.locator('#winter-live-stations')).toContainText('18°F');
   const plowContext = page.locator('#winter-plow-context');
   await expect(page.locator('#winter-report-milepost')).toHaveText('Near MM 220');
+  await expect(page.locator('.winter-board-row')).toContainText('Near MM 220');
   await expect(plowContext).toContainText('18°F pavement');
   await expect(plowContext).toContainText('1.9 mi along I-70');
   await expect(plowContext).not.toContainText('Passenger vehicles');

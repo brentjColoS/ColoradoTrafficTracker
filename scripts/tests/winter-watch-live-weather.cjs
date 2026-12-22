@@ -95,7 +95,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
       if (element.dataset.groupedAway) continue;
       const point = map.project(marker.getLngLat());
       const [x, y] = (element.dataset.offset ?? "0 0").split(" ").map(Number);
-      pins.push({x: point.x + x, y: point.y + y});
+      pins.push({x: point.x + x, y: point.y + y, gap: element.dataset.heading === "true" ? 47 : 34});
     }
     const placed = [];
     const height = map.getContainer().clientHeight;
@@ -103,7 +103,7 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
       const point = map.project(marker.getLngLat());
       const offsets = point.y < 78 ? [0, 38, -38, 62, -62] : [0, -38, 38, -62, 62];
       const y = offsets.find(dy => (!dy || (point.y + dy >= 10 && point.y + dy <= height - 22))
-        && !pins.some(p => Math.abs(p.x - point.x) < 34 && Math.abs(p.y - point.y - dy) < 34)
+        && !pins.some(p => Math.abs(p.x - point.x) < p.gap && Math.abs(p.y - point.y - dy) < p.gap)
         && !placed.some(p => Math.abs(p.x - point.x) < 22 && Math.abs(p.y - point.y - dy) < 22)) ?? 0;
       placed.push({x: point.x, y: point.y + y});
       if (marker.getOffset().y === y) continue;
