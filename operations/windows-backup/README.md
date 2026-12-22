@@ -25,6 +25,12 @@ unrelated downloads. Only actually verified snapshots enter the server receipt
 and verified list. Run `Test-ColoradoTrafficArchive.ps1` separately for a full,
 local-only integrity audit. Neither operation prunes completed backups.
 
+When the VPS exports [road weather](../../docs/windows-offsite-backups.md#weather-archive),
+the same sync downloads missing compressed parts into `weather\`, verifies
+the full chain by SHA-256 and records a separate receipt. Check the
+`weather` field in `last-run.json`; a dump receipt alone is not proof.
+Keep the index, its checksum and every part together.
+
 For an existing installation, preserve its customized schedule and principal;
 pause the task while upgrading/migrating and re-enable it afterwards, rather
 than reinstalling it. See the migration precautions in the full guide.

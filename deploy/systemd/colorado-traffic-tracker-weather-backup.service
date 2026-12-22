@@ -1,0 +1,16 @@
+[Unit]
+Description=Export the Colorado Traffic Tracker weather archive for off-site backup
+After=colorado-traffic-tracker-database-backup.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/colorado-traffic-tracker/operations/road-weather/backup.py export /var/lib/ctt-road-weather/archive.sqlite3 /var/backups/colorado-traffic-tracker/database/weather --group ctt-backup
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/colorado-traffic-tracker/database

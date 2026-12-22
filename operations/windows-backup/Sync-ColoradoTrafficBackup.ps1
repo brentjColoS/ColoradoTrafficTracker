@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Backup-LocalArchive.ps1')
 . (Join-Path $PSScriptRoot 'Backup-DataRange.ps1')
+. (Join-Path $PSScriptRoot 'Backup-Weather.ps1')
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $PSScriptRoot 'backup-settings.psd1'
 }
@@ -127,12 +128,13 @@ try {
     $localIndex = $archive.Index
 
     $listCommand = "find '$($settings.RemoteBackupDirectory)' -maxdepth 1 -type f -name 'traffic-*.dump' -printf '%f\n' | sort"
+    $listCommand += "; if test -d '$($settings.RemoteBackupDirectory)/weather'; then echo weather/index.sha256; fi"
     $listResult = Invoke-BackupCommand -Executable $ssh -Arguments (@($sshOptions) + @($remote, $listCommand))
     if ($listResult.ExitCode -ne 0) {
         if (Test-TemporaryConnectionFailure $listResult.Error) {
             Write-ArchiveText (Join-Path $destination 'last-run.json') (@{
                 completedAt = [DateTimeOffset]::UtcNow.ToString('o'); status = 'offline'; errors = @($archive.Errors.ToArray())
-                verifiedCount = 0; downloadedCount = 0; verifiedSnapshots = @()
+                verifiedCount = 0; downloadedCount = 0; verifiedSnapshots = @(); weather = @{ status = 'offline' }
             } | ConvertTo-Json -Depth 5)
             if ($archive.Errors.Count -gt 0) { throw 'Archive problems found while offline; see last-run.json.' }
             Write-BackupLog 'Server is unavailable; the task will retry at the next scheduled run or logon.'
@@ -146,6 +148,8 @@ try {
             ForEach-Object { ([string]$_).Trim() } |
             Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
     )
+    $weatherListed = $remoteFiles -ccontains 'weather/index.sha256'
+    $remoteFiles = @($remoteFiles | Where-Object { $_ -cne 'weather/index.sha256' })
     if ($remoteFiles.Count -eq 0) {
         throw 'The server did not return any completed database backups.'
     }
@@ -232,6 +236,14 @@ try {
         if ($receiptResult.ExitCode -eq 0) { $receiptSucceeded = $true }
         else { Add-ArchiveIssue $archive $newest $newestReceipt.localFilename (Get-CommandFailureMessage 'Recording server receipt' $receiptResult) }
     }
+    # Weather has its own receipt. Its failure must not invalidate a verified dump.
+    $weather = New-WeatherStatus
+    try {
+        Sync-WeatherArchive (Join-Path $destination 'weather') $weather $weatherListed
+    } catch {
+        $weather.status = 'failed'
+        Add-ArchiveIssue $archive 'weather-index' 'weather/index.sha256' $_.Exception.Message
+    }
     $outcome = 'success'
     if ($archive.Errors.Count -gt 0) { $outcome = 'partial-success' }
     if (-not $receiptSucceeded) { $outcome = 'failed' }
@@ -244,12 +256,14 @@ try {
         verifiedCount = $verifiedCount
         verifiedSnapshots = @($verified.ToArray())
         downloadedCount = $downloadedCount
+        weather = $weather
         errors = @($archive.Errors.ToArray())
     }
     $json = $status | ConvertTo-Json -Depth 5
     Write-ArchiveText (Join-Path $destination 'last-run.json') $json
     if ($receiptSucceeded) { Write-ArchiveText (Join-Path $destination 'last-success.json') $json }
     Write-BackupLog "Verified $verifiedCount backup(s); downloaded $downloadedCount; issues $($archive.Errors.Count); newest verified is $newest."
+    Write-BackupLog "Weather: $($weather.status); verified $($weather.verifiedCount) part(s); downloaded $($weather.downloadedCount)."
     if ($archive.Errors.Count -gt 0 -or -not $receiptSucceeded) {
         throw 'Catch-up completed with reported problems; preserved affected files. See last-run.json.'
     }

@@ -105,4 +105,58 @@ if DATABASE_BACKUP_DIR="$TEST_ROOT/backups" \
   exit 1
 fi
 
-printf 'database backup tests passed\n'
+pg_receipt="$TEST_ROOT/receipts/offsite-last-success"
+weather_receipt="$TEST_ROOT/receipts/offsite-weather-last-success"
+index="$TEST_ROOT/limited-backups/weather/index.sha256"
+mkdir -p "$TEST_ROOT/limited-backups/weather"
+cp "$pg_receipt" "$TEST_ROOT/pg-before"
+
+record_weather() {
+  DATABASE_BACKUP_DIR="$TEST_ROOT/limited-backups" \
+  OFFSITE_BACKUP_RECEIPT_FILE="$pg_receipt" \
+    "$ROOT_DIR/scripts/backups/record-offsite-backup.sh" weather-index "$@"
+}
+
+index_hash() {
+  python3 -I -B -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$index"
+}
+
+reject_weather() {
+  if record_weather "$@" >/dev/null 2>&1; then
+    printf 'invalid weather receipt was accepted\n' >&2
+    exit 1
+  fi
+}
+
+first_part="weather-00000001-20261222T030000Z.json.gz"
+last_part="weather-00000002-20261223T041520Z.json.gz"
+digest=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+reject_weather "$digest"
+[[ ! -e "$weather_receipt" ]]
+
+printf '%s  %s\n' "$digest" "$first_part" > "$index"
+old_hash="$(index_hash)"
+printf '%s  %s\n' "$digest" "$last_part" >> "$index"
+reject_weather "$old_hash"
+[[ ! -e "$weather_receipt" ]]
+
+current_hash="$(index_hash)"
+record_weather "$current_hash" >/dev/null
+grep -Fxq 'backup_file=weather-index' "$weather_receipt"
+grep -Fxq "sha256=$current_hash" "$weather_receipt"
+grep -Fxq "latest_part=$last_part" "$weather_receipt"
+grep -Fxq 'latest_at=2026-12-23T04:15:20Z' "$weather_receipt"
+cp "$weather_receipt" "$TEST_ROOT/weather-before"
+
+# Even a matching hash must not acknowledge malformed or incomplete indexes.
+reject_weather "$current_hash" extra
+for invalid in '' "$digest  $last_part\n" "$digest  $first_part\n$digest  $first_part\n" \
+    "$digest  $first_part" "$digest  $first_part\r\n" "$digest $first_part\n" \
+    "$digest  ../$first_part\n" "$digest  weather-00000001-20260231T041520Z.json.gz\n"; do
+  printf '%b' "$invalid" > "$index"
+  reject_weather "$(index_hash)"
+done
+cmp "$TEST_ROOT/pg-before" "$pg_receipt"
+cmp "$TEST_ROOT/weather-before" "$weather_receipt"
+
+printf 'database and weather backup tests passed\n'

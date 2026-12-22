@@ -77,6 +77,6 @@ provider limits, then clear **only** the approved provider's row in
 
 Rollback: disable and stop the timer, let any running check finish and keep
 the archive. No application restart or migration. This standalone SQLite
-file is not in PostgreSQL backups. For recovery retain private, verified
-SQLite backups off host; check `PRAGMA integrity_check` and the report on a
-disposable restored copy. No automatic pruning.
+file is not in PostgreSQL dumps. Use the separate [incremental weather
+export and Windows restore drill](../../docs/windows-offsite-backups.md#weather-archive).
+Keep every part private. No automatic pruning.
