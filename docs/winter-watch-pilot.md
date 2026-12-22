@@ -33,6 +33,10 @@ parallel road.
 
 ### Reading the map
 
+The map fits the selected corridor as the window changes size. Once you
+pan or zoom, it keeps your view through resizes. Select a different corridor
+or Both Corridors to fit the new route automatically.
+
 Rings show the reported direction: cyan eastbound, gold westbound, green
 northbound and rose southbound. A white pause mark means stopped. Gray
 means speed or direction is unknown. Arrows show the direction of travel.

@@ -366,6 +366,57 @@ test('does not collapse converging plows before they meet', async ({page, dashbo
   await expect(pins).toHaveAccessibleName(/Moving close together/);
 });
 
+for (const gesture of ['pan', 'zoom']) test(`Winter Watch refits on resize but preserves a manual ${gesture}`, async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const report = {id: '1'.repeat(32), route: 'I70', direction: 'WESTBOUND', longitude: -105.85,
+    latitude: 39.72, speed: 24, bearing: 270, observedAt: OBSERVED_AT};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({
+    json: {status: 'FRESH', completedAt: OBSERVED_AT, staleCorridors: [], reports: [report]}
+  }));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  const map = page.locator('#map');
+  const marker = map.locator('.plow-marker');
+  // At constant zoom and center the same road point keeps its offset from the map center.
+  const offset = () => marker.evaluate(pin => {
+    const view = document.getElementById('map')!.getBoundingClientRect();
+    const rect = pin.getBoundingClientRect();
+    return rect.left + rect.width / 2 - view.left - view.width / 2;
+  });
+  const expectOffset = (expected: number) => expect.poll(async () => Math.abs(await offset() - expected)).toBeLessThan(2);
+  await expect.poll(offset).toBeLessThan(-200);
+  const initial = await offset();
+  await page.setViewportSize({width: 390, height: 844});
+  const expectPhoneFit = () => expect.poll(async () => {
+    const x = await offset();
+    return x > initial / 2 && x < 0;
+  }).toBe(true);
+  await expectPhoneFit();
+  await page.setViewportSize({width: 1440, height: 1000});
+  await expectOffset(initial);
+
+  if (gesture === 'zoom') {
+    await map.locator('.maplibregl-ctrl-zoom-in').click();
+    await expectOffset(initial * 2);
+  } else {
+    await map.scrollIntoViewIfNeeded();
+    const box = (await map.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + 80;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 90, y, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(offset).toBeGreaterThan(initial + 60);
+  }
+  const manual = await offset();
+  await page.setViewportSize({width: 1080, height: 900});
+  await expectOffset(manual);
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(marker).toHaveCount(0);
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await page.setViewportSize({width: 390, height: 844});
+  await expectPhoneFit();
+});
+
 test('keeps opposite directions at the same position visible and separate', async ({page, dashboard}) => {
   const reports = ['EASTBOUND', 'WESTBOUND'].map((direction, index) => ({
     id: String(index + 1).repeat(32), route: 'I70', direction, longitude: -105.72, latitude: 39.72,
