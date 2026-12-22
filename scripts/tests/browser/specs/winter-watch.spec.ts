@@ -402,6 +402,28 @@ test('keeps opposite directions at the same position visible and separate', asyn
   await expect(page.locator('#map .plow-leader')).toHaveCount(0);
 });
 
+test('a crowded phone map stays within the screen and keeps every plow selectable', async ({page, dashboard}) => {
+  await page.setViewportSize({width: 320, height: 844});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const reports = Array.from({length: 38}, (_, i) => ({
+    id: (i + 1).toString(16).padStart(32, '0'), route: 'I70', direction: i % 2 ? 'EASTBOUND' : 'WESTBOUND',
+    longitude: -105.73 + Math.floor(i / 2) * 0.019, latitude: 39.72,
+    observedAt: OBSERVED_AT, speed: 24, bearing: i % 2 ? 90 : 270
+  }));
+  await page.route('**/dashboard-experimental-api/winter-watch/current', route => route.fulfill({
+    json: {status: 'FRESH', completedAt: OBSERVED_AT, staleCorridors: [], reports}
+  }));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
+  await expect(page.locator('#plow-space')).toBeVisible();
+  await expect(page.locator('.winter-board-row')).toHaveCount(reports.length);
+  const fits = () => page.locator('#map').evaluate(map => map.getBoundingClientRect().right <= innerWidth);
+  await expect.poll(fits).toBe(true);
+  await page.locator('.winter-board-row').filter({hasText: 'Lynx 2'}).click();
+  await expect(page.locator('.plow-marker[data-selected=true]')).toBeVisible();
+  await expect(page.locator('#winter-plow-report-title')).toContainText('Lynx 2');
+  expect(await fits()).toBe(true);
+});
+
 test('shows the new heading immediately after a turnaround and clears it at rest or unknown speed', async ({page, dashboard}) => {
   const fixes = [
     {direction: 'WESTBOUND', speed: 30, bearing: 270},

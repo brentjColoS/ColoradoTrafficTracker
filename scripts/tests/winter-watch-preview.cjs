@@ -202,6 +202,7 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .plow-key i { height: 12px; width: 12px; border: 3px solid var(--ring); background: var(--pin-bg);
   box-sizing: border-box; border-radius: 50%; box-shadow: 0 0 0 1px var(--pin-bg); }
 .plow-key .crew-total { font-weight: 700; }
+#plow-space { white-space: normal; }
 .crew-total svg { --pin-bg: #0b2421; --ring: #ffc342; width: 22px; height: 22px;
   background: var(--pin-bg); color: #fffcef; border-radius: 50%; }
 .plow-name-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
@@ -332,7 +333,7 @@ __DASHBOARD_HEADER__
         ${overview && !overview.live ? '<span><i class="winter-overview-legend-closure" aria-hidden="true"></i>Snow report</span>' : ""}
         ${overview?.live ? '<span class="winter-corridor-key">Tracked corridor</span>' : ""}
         <div id="plow-key" class="plow-key" data-overview-plow-key></div>
-        <span id="plow-space" hidden>Zoom in or select a plow from the list to see crowded markers.</span>
+        <span id="plow-space" hidden>Zoom in or select a plow below to see more.</span>
         ${overview?.live ? '<span id="winter-map-stale-key" hidden><i class="winter-stale-swatch" aria-hidden="true"></i> Last known position</span><span id="winter-condition-map-key" hidden></span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-live-station-legend" hidden>Weather station</span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-pavement-status" hidden></span>' : ""}
