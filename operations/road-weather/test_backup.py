@@ -104,6 +104,17 @@ class WeatherBackupTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "index entry"):
             self.save()
 
+    def test_broken_new_snapshot_cannot_publish_an_unrestorable_part(self):
+        first = self.save()
+        self.record(self.now + 600, [self.a])
+        for members in (None, archive.pack([]), archive.pack([99])):
+            with self.db:
+                self.db.execute("UPDATE checks SET members=? WHERE seq=2", (members,))
+            with self.assertRaisesRegex(ValueError, "membership"):
+                self.save()
+            self.assertEqual(len(list(self.folder.glob("*.gz"))), 1)
+        self.assertEqual(backup.restore(self.folder, self.target, first)["checks"], 1)
+
     def test_pause_change_alone_is_preserved(self):
         self.save()
         with self.db:

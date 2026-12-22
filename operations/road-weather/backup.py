@@ -52,6 +52,17 @@ def unpack(row):
     return [*values, None if blob is None else json.loads(zlib.decompress(blob))]
 
 
+def validate_members(check, reading_count):
+    _, feed, _, _, result, rows_seen, members = check
+    if feed == "iowa" or result != "ok":
+        if members is not None:
+            raise ValueError("Unexpected weather membership")
+        return
+    if (not isinstance(members, list) or len(members) != rows_seen or
+            any(type(key) is not int or not 1 <= key <= reading_count for key in members)):
+        raise ValueError("Invalid weather membership")
+
+
 def anchor(db, table, seq):
     if not seq:
         return None
@@ -165,7 +176,10 @@ def append_part(source, directory, group):
             data.write(encode(header))
             for table in COLUMNS:
                 for row in changes[table]:
-                    data.write(encode(unpack(row)))
+                    values = unpack(row)
+                    if table == "checks":
+                        validate_members(values, state["limits"]["readings"])
+                    data.write(encode(values))
 
     sha = publish(directory / name, write, group)
     new_index = index + f"{sha}  {name}\n".encode("ascii")
@@ -186,9 +200,8 @@ def replay_part(db, path, previous, counts):
                 if len(values) != 7 or values[0] != seq:
                     raise ValueError(f"Invalid {table} sequence in {path.name}")
                 payload = values[-1]
-                if table == "checks" and payload is not None:
-                    if len(payload) != values[5] or any(not 1 <= key <= counts["readings"] for key in payload):
-                        raise ValueError("Invalid weather membership")
+                if table == "checks":
+                    validate_members(values, counts["readings"])
                 values[-1] = None if payload is None else archive.pack(payload)
                 db.execute(f"INSERT INTO {table}({fields}) VALUES(?,?,?,?,?,?,?)", values)
             counts[table] = end
