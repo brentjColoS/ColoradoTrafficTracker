@@ -649,6 +649,62 @@ test('uses a compact CDOT overview, independent road ranges and corridor fallbac
   await expect(grid).not.toContainText('CDOT updated');
 });
 
+for (const frame of [
+  {name: 'archived', width: 680, height: 421, bounds: [-107.35, 38.95, -103.95, 41.05]},
+  {name: 'live', width: 2193, height: 1579, bounds: [-111.1325, 36.0525, -100.1675, 43.9475]}
+]) {
+  test(frame.name + ' radar tapers on all sides without dimming either road or retaining earlier echoes', async ({page}) => {
+    const {createRadarLayer} = require('../../winter-watch-radar-layer.cjs');
+    await page.addScriptTag({content: `window.radar = (${createRadarLayer})({matches: false});`});
+    const result = await page.evaluate(async ({width, height, bounds}) => {
+      const input = document.createElement('canvas');
+      input.width = width;
+      input.height = height;
+      const paint = input.getContext('2d')!;
+      paint.fillStyle = 'rgba(0, 120, 255, .8)';
+      paint.fillRect(0, 0, input.width, input.height);
+      const radar = (window as any).radar;
+      let displayed: CanvasImageSource;
+      radar.attach({
+        addSource() {}, addLayer() {}, moveLayer() {}, setPaintProperty() {},
+        getSource: () => ({updateImage: ({image}: {image: CanvasImageSource}) => { displayed = image; }})
+      });
+      async function render() {
+        const scan = new Image();
+        scan.src = input.toDataURL();
+        await scan.decode();
+        radar.show(scan, bounds);
+        const output = document.createElement('canvas');
+        output.width = input.width;
+        output.height = input.height;
+        const ctx = output.getContext('2d')!;
+        ctx.drawImage(displayed, 0, 0);
+        return (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+      }
+      const alpha = await render();
+      paint.clearRect(0, 0, input.width, input.height);
+      const clear = await render();
+      const [west, south, east, north] = bounds;
+      const at = (lon: number, lat: number) =>
+        alpha(width * (lon - west) / (east - west), height * (north - lat) / (north - south));
+      return {
+        outside: [alpha(0, height / 2), alpha(width - 1, height / 2), alpha(width / 2, 0), alpha(width / 2, height - 1)],
+        halfway: [alpha(width * .06, height / 2), alpha(width * .94, height / 2),
+          alpha(width / 2, height * .08), alpha(width / 2, height * .92)],
+        roads: [at(-106.07, 39.63), at(-105, 40.59), at(-105, 39.77)],
+        cleared: clear(width / 2, height / 2)
+      };
+    }, frame);
+    expect(result.outside).toEqual([0, 0, 0, 0]);
+    for (const opacity of result.halfway) {
+      expect(opacity).toBeGreaterThan(70);
+      expect(opacity).toBeLessThan(135);
+    }
+    expect(result.roads).toEqual([204, 204, 204]);
+    expect(result.cleared).toBe(0);
+  });
+}
+
 test('layers live radar, reported pavement and plows on the same map', async ({page, dashboard}) => {
   const checked = '2026-12-10T00:15:00Z';
   const now = Date.parse(checked);
@@ -682,12 +738,14 @@ test('layers live radar, reported pavement and plows on the same map', async ({p
     at: '2026-12-10T00:10:00Z', bounds: [-107.35, 38.95, -103.95, 41.05],
     expiresAt: now + 300_000, image
   }}));
-  await page.route('**' + image, async route => route.fulfill({response: await route.fetch({
+  await page.route('**' + image + '?bounds=*', async route => route.fulfill({response: await route.fetch({
     url: dashboard.url + '/dashboard-experimental/winter-watch/storm-radar/n0q_202612100010.png'
   })}));
   const radarResponse = page.waitForResponse(response => new URL(response.url()).pathname === image);
   await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
-  expect((await radarResponse).ok()).toBe(true);
+  const response = await radarResponse;
+  expect(response.ok()).toBe(true);
+  expect(new URL(response.url()).searchParams.get('bounds')).toBe('-107.35,38.95,-103.95,41.05');
   await expect(page.locator('#winter-live-radar-time')).toContainText('5:10 PM MST');
   await expect(page.locator('.plow-marker')).toHaveCount(1);
   await expect(page.locator('#winter-condition-map-key')).toContainText('Ice report');
