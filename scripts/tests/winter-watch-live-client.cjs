@@ -32,7 +32,17 @@ function createWinterWatchLiveClient(fetch) {
   async function read() {
     const response = await fetch("/dashboard-experimental-api/winter-watch/current", { signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("Snowplow snapshot unavailable");
-    return parse(await response.json());
+    const payload = await response.json();
+    const current = parse(payload);
+    if (current.status === "FRESH" && payload.motionStart?.status === "FRESH") {
+      try {
+        const previous = parse(payload.motionStart);
+        if (Date.parse(previous.completedAt) < Date.parse(current.completedAt)) current.motionStart = previous;
+      } catch {
+        // An unusable starting position must not hide the current reports.
+      }
+    }
+    return current;
   }
 
   return {read};

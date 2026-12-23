@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createPlowMotion} = require("./winter-watch-plow-motion.cjs");
+const {createWinterWatchLiveClient} = require("./winter-watch-live-client.cjs");
 const {plan, progress} = createPlowMotion((a,b) => a.latitude < b.latitude ? [a.latitude,b.latitude] : null);
 const start = Date.parse("2026-12-21T20:00Z");
 const time = minute => new Date(start + minute * 60000).toISOString();
@@ -14,6 +15,19 @@ function frame(minute, changes = {}) {
 }
 const old = frame(-5);
 const current = frame(0);
+
+test("the current response carries at most one usable starting check and survives a bad one", async () => {
+  const latest = frame(0, {direction: "NORTHBOUND"});
+  const previous = frame(-5, {direction: "NORTHBOUND"});
+  const read = motionStart => createWinterWatchLiveClient(async () => ({
+    ok: true, json: async () => ({...latest, motionStart})
+  })).read();
+  assert.deepEqual(await read({...previous, motionStart: frame(-10)}), {...current, motionStart: old});
+  for (const start of [undefined, latest, frame(1), {...previous, status: "STALE"},
+    {...previous, reports: [null]}, {...previous, reports: [...previous.reports, ...previous.reports]}]) {
+    assert.deepEqual(await read(start), current);
+  }
+});
 
 test("motion has a fixed deadline even on repeat polls and never predicts past the latest fix", () => {
   const first = plan(old, current, start);

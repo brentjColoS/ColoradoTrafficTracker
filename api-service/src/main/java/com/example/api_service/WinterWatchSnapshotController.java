@@ -1,14 +1,22 @@
 package com.example.api_service;
 
 import com.example.common.WinterWatchReport;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -20,10 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnProperty(name = "dashboard.winter-watch-live.enabled", havingValue = "true")
 final class WinterWatchSnapshotController {
+    private static final Logger log = LoggerFactory.getLogger(WinterWatchSnapshotController.class);
     private static final TypeReference<List<WinterWatchReport>> REPORTS = new TypeReference<>() {};
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final Duration maxAge;
+    private final WinterWatchMotion motion = new WinterWatchMotion();
+    private final ScheduledExecutorService warmer = Executors.newSingleThreadScheduledExecutor(
+        Thread.ofPlatform().daemon().name("winter-watch-snapshot").factory());
 
     WinterWatchSnapshotController(JdbcTemplate jdbc, ObjectMapper json,
         @Value("${dashboard.winter-watch-live.max-age-seconds:0}") int maxAgeSeconds) {
@@ -33,8 +45,32 @@ final class WinterWatchSnapshotController {
         this.maxAge = Duration.ofSeconds(maxAgeSeconds);
     }
 
+    @PostConstruct
+    void start() {
+        warmer.scheduleWithFixedDelay(this::warm, 0, 1, TimeUnit.MINUTES);
+    }
+
+    @PreDestroy
+    void stop() {
+        warmer.shutdownNow();
+    }
+
+    void warm() {
+        try {
+            readSnapshot();
+        } catch (RuntimeException failure) {
+            motion.clear();
+            log.warn("Winter Watch snapshot warm-up failed ({}); retrying in one minute", failure.getClass().getSimpleName());
+        }
+    }
+
     @GetMapping("/dashboard-api/winter-watch/current")
     ResponseEntity<Snapshot> current() {
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(10)).cachePrivate())
+            .body(readSnapshot());
+    }
+
+    private Snapshot readSnapshot() {
         Instant now = Instant.now();
         List<Snapshot> snapshots = jdbc.query("""
             select completed_at, latest_source_at, reports::text, failure from winter_watch_snapshot where singleton
@@ -50,7 +86,7 @@ final class WinterWatchSnapshotController {
             }
         });
         Snapshot snapshot = snapshots.isEmpty() ? classify(null, null, null, List.of(), now, maxAge) : snapshots.getFirst();
-        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(10)).cachePrivate()).body(snapshot);
+        return motion.attach(snapshot, now, maxAge);
     }
 
     static Snapshot classify(Instant completedAt, Instant latestSource, String failure, List<WinterWatchReport> reports,
@@ -67,5 +103,10 @@ final class WinterWatchSnapshotController {
         return new Snapshot(stale ? "STALE" : "FRESH", completedAt, failure, staleCorridors, current);
     }
 
-    record Snapshot(String status, Instant completedAt, String failure, Set<String> staleCorridors, List<WinterWatchReport> reports) {}
+    record Snapshot(String status, Instant completedAt, String failure, Set<String> staleCorridors,
+                    List<WinterWatchReport> reports, @JsonInclude(JsonInclude.Include.NON_NULL) Snapshot motionStart) {
+        Snapshot(String status, Instant completedAt, String failure, Set<String> staleCorridors, List<WinterWatchReport> reports) {
+            this(status, completedAt, failure, staleCorridors, reports, null);
+        }
+    }
 }

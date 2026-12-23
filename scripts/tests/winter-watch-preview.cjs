@@ -198,6 +198,12 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
   stroke-width: 3; stroke-linejoin: round; paint-order: stroke fill;
 }
 .plow-marker:not([data-heading=true]) .travel-bearing { display: none; }
+.plow-marker[data-in-transit] .travel-tip { animation: plow-advance 2.2s ease-in-out infinite; }
+@keyframes plow-advance {
+  0%, 65%, 100% { transform: translateY(0); opacity: 1; }
+  25% { transform: translateY(2px); opacity: .25; }
+  48% { transform: translateY(-1px); opacity: 1; }
+}
 .plow-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .plow-key:empty { display: none; }
 .plow-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
@@ -363,8 +369,8 @@ __DASHBOARD_HEADER__
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 24 20">
-  <path d="M12 2 22 18 12 14 2 18Z"/>
-  <path d="M12 5 17 13.8 12 11.7 7 13.8Z" stroke="none" fill="white" fill-opacity=".88"/>
+  <path id="winter-arrow-shell" d="M12 2 22 18 12 14 2 18Z"/>
+  <path id="winter-arrow-tip" d="M12 5 17 13.8 12 11.7 7 13.8Z" stroke="none" fill="white" fill-opacity=".88"/>
 </symbol></svg>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-crew" viewBox="0 0 40 40">
   <use href="#snowplow" x="11" y="0" width="25" height="25" style="color:var(--ring)"/>
@@ -689,21 +695,25 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const liveClient = live ? createLiveClient(window.fetch.bind(window)) : null;
   const observationTime = new Intl.DateTimeFormat("en-US", {timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"});
   let liveSnapshot = null, liveTimer = 0, liveBusy = false;
-  let lastGroupCheck, previousCheck;
+  let lastGroupCheck, localPrevious;
   const groupsById = new Map();
-  function groupSnapshot(snapshot) {
+  function groupSnapshot(snapshot, motionStart) {
     groupsById.clear();
     if (!conditions || snapshot?.status !== "FRESH") {
-      lastGroupCheck = previousCheck = null;
+      lastGroupCheck = localPrevious = null;
       return;
     }
     // Page refreshes are more frequent than the collector. Only distinct checks count.
-    if (snapshot.completedAt !== lastGroupCheck?.completedAt) previousCheck = lastGroupCheck;
+    if (snapshot.completedAt !== lastGroupCheck?.completedAt) localPrevious = lastGroupCheck;
+    // Once the API supplies starts it can also expire them on a repeat read.
+    if (motionStart) localPrevious = null;
+    const previousCheck = motionStart ?? localPrevious;
     const reports = snapshot.reports.filter(p => !snapshot.staleCorridors.includes(p.route));
     lastGroupCheck = {...snapshot, reports};
     for (const group of conditions.plowGroups(reports, snapshot.completedAt, previousCheck)) {
       for (const member of group.members) groupsById.set(member.id, group);
     }
+    return previousCheck;
   }
   let reports = live ? [] : initialReports;
   let corridor = previewRoute, direction = "all", layer = live ? "plows" : "both", scenario = live ? (createOverview ? "loading" : "unavailable") : createOverview ? previewScenario : "fresh", step = 0, selected = null;
@@ -805,7 +815,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     routeName,
     directionNames: model.directionNames,
     motion: model.motion,
-    reportNumber, plowLabel, select,
+    reportNumber, plowLabel, select, clearSelection,
     locate: id => select(id, true),
     openRoadReport: id => conditions.openReport(id),
     openStation: weather?.locateStation
@@ -919,7 +929,10 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     ["total-box","overview-stats","motion-stats"].forEach(id=>$(id).hidden=!!focus);
     $("watch-title").textContent=focus?focus.name+" Winter Watch":"Winter Watch";
     $("watch-subtitle").textContent=(focus?focus.subtitle:"Reported plows on tracked corridors")+(live ? " · CDOT" : " · Synthetic observations");
-    if(!items.some(p=>p.id===selected))selected=null;
+    if (selected && !items.some(p => p.id === selected)) {
+      selected = null;
+      located.clear();
+    }
     if (focus) renderFocused(view);
     else if (!speedBoard) renderOverview(view);
     speedBoard?.render({ view, selected, scenario, staleCorridors: liveSnapshot?.staleCorridors, canLocate: mapReady });
@@ -969,20 +982,36 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       else if(priorId)$(speedBoard || focus ? "winter-roster" : "sightings").querySelector('[data-id="'+priorId+'"]')?.focus({preventScroll:true});
     }
   }
+  function clearSelection() {
+    selected = null;
+    located.clear();
+    render();
+    if (!mapReady) return;
+    resetView();
+    syncMarkers();
+    map.getCanvas().focus({preventScroll: true});
+  }
   function select(id, locate=false) {
     selected=id;
+    located.clear();
     if (locate && motion) {
       located.add(id);
       // A crew shares one pin, even if a different member represents it later.
       const group = groupsById.get(id);
       if (group?.formation) for (const member of group.members) located.add(member.id);
     }
-    if (locate && plowToggle?.getAttribute("aria-pressed") === "false") setPlowsVisible(true);
+    if (plowToggle?.getAttribute("aria-pressed") === "false") setPlowsVisible(true);
     if(layer==="traffic"){layer="both";render();applyMap();}
     else {render();syncMarkers();}
-    if(locate&&mapReady&&markers.has(id)) {
+    if ((locate || motion) && mapReady && markers.has(id)) {
       const marker=markers.get(id), pos=marker.getLngLat();
-      if (motion || !map.getBounds().contains(pos)) map.easeTo({center:pos,duration:reduceMotion.matches?0:250});
+      if (motion) {
+        resetControl.hidden = false;
+        map.easeTo({center: pos, zoom: Math.max(map.getZoom(), 11.5), duration: reduceMotion.matches ? 0 : 500});
+      } else if (!map.getBounds().contains(pos)) {
+        map.easeTo({center:pos,duration:reduceMotion.matches?0:250});
+      }
+      if (!locate) return;
       $("map").scrollIntoView({block:"nearest",behavior:reduceMotion.matches?"instant":"auto"});
       marker.getElement().focus({preventScroll:true});
     }
@@ -1165,7 +1194,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         const element = document.createElement("button");
         element.className = "plow-marker";
         element.type = "button";
-        element.innerHTML = pinIcon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 24 20"><use href="#winter-travel-arrow"/></svg></span>';
+        element.innerHTML = pinIcon + '<span class="travel-bearing" aria-hidden="true"><svg class="travel-arrow" viewBox="0 0 24 20">' +
+          '<use href="#winter-arrow-shell"/><use class="travel-tip" href="#winter-arrow-tip"/></svg></span>';
         if (identifiers) element.insertAdjacentHTML("beforeend", '<span class="plow-identifier" aria-hidden="true"></span>');
         element.addEventListener("click", () => select(report.id));
         marker = new renderer.Marker({ element, anchor: "center", subpixelPositioning: true });
@@ -1191,6 +1221,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       element.dataset.route = report.route;
       stylePin(element, report, representative === report ? group : null);
       const estimated = progress < 1 && movementPath(report.id);
+      element.toggleAttribute("data-in-transit", Boolean(estimated && !element.dataset.groupedAway));
       if (estimated && !element.dataset.groupedAway) movingPins = true;
       const members = group && identity ? group.members.map(plowLabel).sort((a,b) => a.index - b.index) : null;
       if (identifiers && !element.dataset.groupedAway) {
@@ -1319,6 +1350,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     corridor = next;
     direction = "all";
     selected = null;
+    located.clear();
     render();
     applyMap(true);
   }
@@ -1333,6 +1365,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   });
   document.querySelectorAll("[data-layer]").forEach(b=>b.addEventListener("click",()=>{layer=b.dataset.layer;render();applyMap();}));
   function setPlowsVisible(show) {
+    if (!show) located.clear();
     plowToggle.setAttribute("aria-pressed", String(show));
     document.querySelectorAll("[data-overview-plow-key]").forEach(item => {item.hidden = !show;});
     syncMarkers();
@@ -1375,14 +1408,15 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     liveBusy = true;
     renderLiveState();
     try {
-      const snapshot = await liveClient.read();
+      const {motionStart, ...snapshot} = await liveClient.read();
       if (document.hidden) return;
       freezeAnimation();
       reportPanel?.record(snapshot);
-      groupSnapshot(snapshot);
+      const previousCheck = groupSnapshot(snapshot, motionStart);
       const now = Date.now();
-      if (liveSnapshot && liveSnapshot.completedAt !== snapshot.completedAt) {
-        firstSeen = now;
+      if (liveSnapshot?.completedAt !== snapshot.completedAt) {
+        // Seeded views share the collector clock across tabs and reloads.
+        firstSeen = !motionStart && previousCheck ? now : undefined;
         located.clear();
       }
       leg = motion?.plan(previousCheck, snapshot, now, firstSeen) ?? null;
@@ -1451,17 +1485,27 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       renderReplayState();
     });
   });
+  function rejoinLive() {
+    located.clear();
+    syncMarkers();
+    refreshLive();
+  }
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && motion && !document.hidden) rejoinLive();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       resumeOnVisible = animationFrame !== 0;
       freezeAnimation();
       clearTimeout(liveTimer);
+    } else if (motion) {
+      rejoinLive();
     } else if (resumeOnVisible) {
       resumeOnVisible = false;
       resumeAnimation();
     }
     scheduleReplay();
-    if (live && !document.hidden) refreshLive();
+    if (live && !motion && !document.hidden) refreshLive();
   });
   if (motion) new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
@@ -1503,6 +1547,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     map.addControl(new renderer.NavigationControl({showCompass:false}),"top-right");
     map.addControl({onAdd: () => resetControl, onRemove: () => resetControl.remove()}, "top-right");
     $("winter-reset-view").addEventListener("click", () => {
+      if (motion && selected) return clearSelection();
       resetView();
       map.getCanvas().focus({preventScroll: true});
     });

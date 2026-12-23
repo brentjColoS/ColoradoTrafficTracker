@@ -138,7 +138,12 @@
 }
 .winter-plow-report .winter-report-history strong { margin: 3px 0 0; }
 .winter-report-history time { color: var(--muted); }
-.winter-report-locate { margin-top: 10px; flex-shrink: 0; }
+.winter-report-actions:has(button:not([hidden])) {
+  display: flex; gap: 6px; margin-top: 10px; flex-shrink: 0;
+}
+.winter-report-actions .refresh-button {
+  flex: 1; padding-inline: 4px; white-space: normal; font-size: var(--read-small);
+}
 
 @media (max-width: 22rem) {
   .winter-plow-report:has(#winter-report-telemetry:not([hidden])) { block-size: 33rem; }
