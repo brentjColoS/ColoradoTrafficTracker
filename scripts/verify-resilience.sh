@@ -44,6 +44,7 @@ run ./scripts/test-dashboard-sidecar.sh
 run ./scripts/test-historical-replay.sh
 run python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
 run python3 -B -m unittest discover -s operations/road-weather -p 'test_*.py'
+run python3 -B -m unittest discover -s operations/winter-history -p 'test_*.py'
 run ./scripts/dashboard-sidecar.sh old config .env.old.example
 run ./scripts/dashboard-sidecar.sh experimental config .env.experimental.example
 
