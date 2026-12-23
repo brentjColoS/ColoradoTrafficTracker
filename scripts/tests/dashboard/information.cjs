@@ -443,7 +443,7 @@ test('documentation links reach matching wiki sections while retaining their lab
   }
   assert.ok(navigation.includes('href="api.html"'));
   assert.equal((navigation.match(/<a /g)||[]).length,5);
-  assert.match(informationPages.data,/\/wiki\/FAQ#how-far-back-can-i-compare"[^>]*>coverage note<\/a>/);
+  assert.match(informationPages.data,/\/wiki\/Data-and-interpretation#how-far-back-can-i-compare"[^>]*>coverage note<\/a>/);
 });
 
 test('Data and API fact typography and desktop spacing use the same design scale',()=>{

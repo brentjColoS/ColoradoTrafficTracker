@@ -36,7 +36,7 @@ curve and a few incident milestones. A postcard could capture a long Sunday
 slowdown, a closure or an unusually quick recovery, with a link back to the
 selected window in the dashboard.
 
-The existing [traffic journal](FAQ) and snapshot publisher provide the visual
+The existing [traffic journal](Data-and-interpretation#how-should-i-read-the-calendar) and snapshot publisher provide the visual
 foundation. Each postcard would keep the date, source timestamps and supporting
 observations attached, so a striking image also has an inspectable record.
 

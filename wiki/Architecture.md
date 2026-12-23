@@ -80,4 +80,4 @@ are exercised.
 The [frontend ownership guide](https://github.com/brentjColoS/ColoradoTrafficTracker/blob/main/docs/frontend-maintainability.md)
 maps the browser modules and their responsibilities.
 
-[← Wiki home](Home) · [Data and interpretation →](FAQ)
+[← Wiki home](Home) · [Data and interpretation →](Data-and-interpretation)
