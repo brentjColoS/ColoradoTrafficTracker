@@ -119,6 +119,8 @@ body:not([data-winter-overview]) .winter-summary .corridor-metrics { grid-templa
 .map-controls .refresh-button { font-size: var(--read-small); }
 .map-wrap .range-control button { padding-inline: 12px; font-size: var(--read-small); }
 .map-wrap .corridor-map-stage { min-height: 365px; }
+#winter-reset-control[hidden] { display: none; }
+#winter-reset-view svg { display: block; margin: auto; color: #162c26; }
 body[data-focus="I25"] .watch, body[data-focus="I70"] .watch { min-height: 540px; }
 body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap { grid-template-rows: auto minmax(410px, 1fr) auto; }
 .map-wrap .corridor-map-status { font-size: 11px; max-width: min(280px,calc(100% - 64px)); }
@@ -326,6 +328,14 @@ __DASHBOARD_HEADER__
         ${overview?.live ? conditionSummaryMarkup : ""}
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Loading map</b><span id="map-note-detail"></span></p></div>
+      <div id="winter-reset-control" class="maplibregl-ctrl maplibregl-ctrl-group" hidden>
+        <button type="button" id="winter-reset-view" title="Reset view" aria-label="Reset view" aria-controls="map">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
       <footer class="corridor-map-key" aria-label="Map legend">
         ${overview?.live ? "" : `<span><i class="corridor-map-flow-swatch is-above" aria-hidden="true"></i>Above expected</span>
         <span><i class="corridor-map-flow-swatch is-expected" aria-hidden="true"></i>Expected</span>
@@ -584,7 +594,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       for (const gap of [45, 27]) {
         const dy = side * (gap + label.h);
         if (y + dy < label.h + 3 || y + dy > height - label.h - (width < 640 ? 50 : 26)) continue;
-        if (x + dx + label.w > width - 46 && y + dy - label.h < 75) continue;
+        if (x + dx + label.w > width - 46 && y + dy - label.h < mapControlsBottom() + 2) continue;
         const clear = (px, py, radius) => Math.abs(px - dx) > label.w + radius + 2 ||
           Math.abs(py - dy) > label.h + radius + 2;
         if (parts.every(p => clear(p.x, p.y, p.r)) && placed.every(p => clear(p.x - x, p.y - y, p.r))) {
@@ -657,7 +667,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         const px = x + part.x, py = y + part.y;
         return px >= part.r && py >= part.r && px <= width - part.r &&
           py <= height - part.r - (width < 640 ? 50 : 26) &&
-          (px + part.r < width - 43 || py - part.r > 73);
+          (px + part.r < width - 43 || py - part.r > mapControlsBottom());
       });
       let placedPin = fits(point.x, point.y) && clear(point.x, point.y);
       if (inView && (!placedPin || (label && !position))) {
@@ -749,7 +759,14 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   let reports = live ? [] : initialReports;
   let corridor = previewRoute, direction = "all", layer = live ? "plows" : "both", scenario = live ? (createOverview ? "loading" : "unavailable") : createOverview ? previewScenario : "fresh", step = 0, selected = null;
   let map, mapReady = false, mapFailed = false;
-  let autoFitBounds = null;
+  let corridorBounds = null;
+  const resetControl = $("winter-reset-control");
+  const mapControlsBottom = () => resetControl.hidden ? 73 : 112;
+  function resetView() {
+    map.stop();
+    resetControl.hidden = true;
+    map.resize();
+  }
   const reportNumbers = new Map();
   let nextReportNumber = 1;
   const reportNumber = report => reportNumbers.get(report.id);
@@ -1328,11 +1345,11 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     });
     map.getSource("corridor-traffic").setData(layer==="plows"?empty:{type:"FeatureCollection",features:traffic});
     if (fit) {
-      autoFitBounds = new renderer.LngLatBounds();
+      corridorBounds = new renderer.LngLatBounds();
       for (const road of roadFeatures) {
-        mapData.geometryBounds(road.geometry)?.forEach(point => autoFitBounds.extend(point));
+        mapData.geometryBounds(road.geometry)?.forEach(point => corridorBounds.extend(point));
       }
-      map.resize();
+      resetView();
     }
     if (overview && !live) {
       const route = measuredRoutes.I70;
@@ -1537,20 +1554,25 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     map=new renderer.Map({container:"map",center:[-105.45,40],zoom:8,attributionControl:true,cooperativeGestures:true,
       refreshExpiredTiles:false,style:mapStyle(document.documentElement.dataset.theme)});
     map.addControl(new renderer.NavigationControl({showCompass:false}),"top-right");
+    map.addControl({onAdd: () => resetControl, onRemove: () => resetControl.remove()}, "top-right");
+    $("winter-reset-view").addEventListener("click", () => {
+      resetView();
+      map.getCanvas().focus({preventScroll: true});
+    });
     // MapLibre fires resize after measuring the container, including on corridor changes.
     map.on("resize", () => {
-      if (!autoFitBounds) return;
+      if (!corridorBounds || !resetControl.hidden) return;
       const padding = 45;
       const {clientWidth, clientHeight} = map.getContainer();
       if (Math.min(clientWidth, clientHeight) <= padding * 2) return;
-      map.fitBounds(autoFitBounds, {padding, maxZoom: 11, duration: 0}, {corridorFit: true});
+      map.fitBounds(corridorBounds, {padding, maxZoom: 11, duration: 0}, {corridorFit: true});
     });
     map.on("movestart", event => {
-      if (event.originalEvent) autoFitBounds = null;
+      if (event.originalEvent) resetControl.hidden = false;
     });
     // Box zoom and some wheel events can start without an original input event.
     map.on("zoomstart", event => {
-      if (!event.corridorFit) autoFitBounds = null;
+      if (!event.corridorFit) resetControl.hidden = false;
     });
     map.once("style.load", () => {
       mapReady = true;
