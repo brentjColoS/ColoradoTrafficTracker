@@ -49,6 +49,28 @@ test("a delayed poll starts at the last fix and resuming mid-leg follows the run
   assert.equal(progress(joined, start + 150_000), .5);
 });
 
+test("a lone fresh report gets one short approach, never a new trip on refresh", () => {
+  const {plan} = createPlowMotion(() => null, (p, miles) => ({length: miles, end: p.latitude}));
+  const d = frame(0, {speed: 29.2, observedAt: time(-.2)});
+  const id = d.reports[0].id;
+  const leg = plan({...old, reports: []}, d, start);
+  assert.deepEqual(leg.paths.get(id), {length: 29.2 * 120000 / 3600000, end: 40});
+  assert.ok(leg.approaches.has(id));
+  assert.equal(plan(null, frame(0, {speed: 90}), start).paths.get(id).length, 1.5);
+  assert.deepEqual(plan(null, d, start + 90000, undefined, {last: d, active: leg}), leg);
+  assert.equal(plan(null, d, start + 300000, undefined, {last: d, active: leg}), null);
+  assert.equal(plan(null, d, start + 1000, undefined, {last: d}), null);
+  assert.equal(plan(null, {...d, staleCorridors: ["I25"]}, start), null);
+  for (const changes of [{speed: 0}, {speed: 101}, {direction: "Unknown"}, {observedAt: time(-6)}]) {
+    assert.equal(plan(null, frame(0, changes), start), null);
+  }
+  // A rejected pair is not a lone fix, even when other plows have valid starts.
+  assert.equal(plan({...old, reports: []}, d, start, undefined, {last: old}), null);
+  assert.equal(plan(old, d, start), null);
+  assert.equal(plan(old, frame(0, {direction: "SB"}), start), null);
+  assert.equal(plan(old, frame(0, {observedAt: time(-5)}), start), null);
+});
+
 test("do not bridge missing, late, stopped, reversed or unrouteable fixes", () => {
   for (const before of [null, current, frame(-10), {...old, reports: []},
     {...old, staleCorridors: ["I25"]}, {...old, status: "STALE"}, frame(-5, {speed: 0})]) {

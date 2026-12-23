@@ -740,12 +740,14 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const conditions = createConditions?.(mapData, observationTime);
-  const motion = conditions && !createReplay ? createMotion(conditions.plowPath) : null;
+  const motion = conditions && !createReplay
+    ? createMotion(conditions.plowPath, conditions.plowApproach, conditions.plowJoin) : null;
   const located = new Set();
   let leg = null, firstSeen, onScreen = true, movingPins = false;
   const animateLeg = () => leg && !reduceMotion.matches;
   const legProgress = () => motion.progress(leg, Date.now());
   const movementPath = id => !located.has(id) && leg?.paths.get(id);
+  const estimating = id => Boolean(animateLeg() && movementPath(id) && legProgress() < 1);
   const radar = createRadar?.(reduceMotion);
   const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>
@@ -948,6 +950,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         !newest || Date.parse(item.observedAt) > Date.parse(newest.observedAt) ? item : newest, null);
       reportPanel.render({
         report, selected: Boolean(picked), group: groupsById.get(report?.id),
+        estimated: estimating(report?.id),
         stale: Boolean(report && isReportStale(report)),
         state: liveScenario(), canLocate: mapReady
       });
@@ -1213,7 +1216,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       element.dataset.positionStale = String(stale);
       // A single meeting at the latest fix does not describe the trip there.
       let group = groupsById.get(report.id);
-      if (group && !group.formation && progress < 1 && group.members.some(p => movementPath(p.id))) group = null;
+      if (group && !group.formation && progress < 1 &&
+          group.members.some(p => movementPath(p.id) && !leg.approaches.has(p.id))) group = null;
       const label = group ? group.members.length + " plows · " + routeName(report.route) + " " + report.direction + " · " + group.label : "";
       const representative = group?.members.find(p => p.id === selected) ?? group?.members[0];
       if (group && representative !== report) element.dataset.groupedAway = "true";
@@ -1245,7 +1249,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         members ? members.map(p => p.name).join(", ") :
           report.speed === 0 ? "Stopped" : displaySpeed(report.speed),
         identity.marker != null ? "Last reported near MM " + markerNumber.format(identity.marker) : "",
-        stale ? "Last known position" : estimated ? "estimated movement between reports" : ""
+        stale ? "Last known position" : estimated
+          ? (leg.approaches.has(report.id) ? "Estimated approach" : "estimated movement between reports") : ""
       ].filter(Boolean).join(" · ") : name + routeName(report.route) + " " + report.direction + " " + displaySpeed(report.speed) +
         (report.speed === 0 ? " stopped" : "") + " simulated plow";
       if (identity) element.title = detail;
@@ -1266,6 +1271,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       const progress = legProgress();
       if (progress >= 1) {
         leg = null;
+        render();
         syncMarkers();
         return;
       }
@@ -1400,6 +1406,27 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     step = 0;
     replayFinished = false;
   }
+  // Don't draw a line across a switchback or a median to explain a discontinuity.
+  async function fadeDiscontinuities(snapshot, next, displayed, now) {
+    const fading = [];
+    for (const report of snapshot.reports) {
+      const before = displayed.get(report.id);
+      if (!before) continue;
+      const path = next?.paths.get(report.id);
+      const after = path ? mapData.pointAtRouteDistance(path, path.length * motion.progress(next, now))
+        : [report.longitude, report.latitude];
+      if (map.project(before).dist(map.project(after)) < 1) continue;
+      const marker = markers.get(report.id);
+      fading.push(marker.getElement());
+      if (leaders.has(marker)) fading.push(leaders.get(marker));
+    }
+    if (!fading.length) return;
+    const fade = fading.map(el => el.animate({opacity: [1, 0]}, {duration: 140, easing: "ease-in"}));
+    await Promise.allSettled(fade.map(a => a.finished));
+    if (!reduceMotion.matches) {
+      for (const el of fading) el.animate({opacity: [0, 1]}, {duration: 220, easing: "ease-out"});
+    }
+  }
   async function refreshLive(forceRoadContext = false) {
     if (replay || liveBusy || document.hidden) return;
     void overview?.refreshRoadContext(forceRoadContext);
@@ -1414,12 +1441,22 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       reportPanel?.record(snapshot);
       const previousCheck = groupSnapshot(snapshot, motionStart);
       const now = Date.now();
-      if (liveSnapshot?.completedAt !== snapshot.completedAt) {
-        // Seeded views share the collector clock across tabs and reloads.
-        firstSeen = !motionStart && previousCheck ? now : undefined;
+      const changed = liveSnapshot?.completedAt !== snapshot.completedAt;
+      const displayed = new Map();
+      if (changed && liveSnapshot && onScreen && !reduceMotion.matches) {
+        for (const [id, marker] of markers) {
+          const pose = markerPoses.get(marker);
+          if (pose) displayed.set(id, pose.position);
+        }
+      }
+      if (changed) {
+        firstSeen = displayed.size && previousCheck?.completedAt === liveSnapshot?.completedAt ? now : undefined;
         located.clear();
       }
-      leg = motion?.plan(previousCheck, snapshot, now, firstSeen) ?? null;
+      const nextLeg = motion?.plan(previousCheck, snapshot, now, firstSeen,
+        {last: liveSnapshot, active: leg, displayed}) ?? null;
+      if (displayed.size) await fadeDiscontinuities(snapshot, nextLeg, displayed, now);
+      leg = nextLeg;
       liveSnapshot = snapshot;
       if (reportNumbers.size > 1024) {
         const active = new Set(snapshot.reports.map(report => report.id));
@@ -1515,6 +1552,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   reduceMotion.addEventListener("change", () => {
     if (live) {
       freezeAnimation();
+      render();
       syncMarkers();
       return;
     }
