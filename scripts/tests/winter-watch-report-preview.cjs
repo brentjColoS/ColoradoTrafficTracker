@@ -46,10 +46,13 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
       <ol id="winter-report-history"></ol>
     </section>
   </div>
-  <button type="button" class="refresh-button winter-report-locate" id="winter-report-locate" hidden>Locate on map</button>
+  <div class="winter-report-actions">
+    <button type="button" class="refresh-button" id="winter-report-locate" hidden>Locate on map</button>
+    <button type="button" class="refresh-button" id="winter-report-clear" hidden>Clear selection</button>
+  </div>
 </section>`;
 
-function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, openRoadReport, openStation, select, reportNumber, plowLabel }) {
+function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, clearSelection, openRoadReport, openStation, select, reportNumber, plowLabel }) {
   const $ = id => document.getElementById(id);
   const root = $("selection");
   const telemetry = $("winter-report-telemetry");
@@ -68,6 +71,7 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
   let mapAvailable;
 
   locationButton.addEventListener("click", () => locate(displayedId));
+  $("winter-report-clear").addEventListener("click", clearSelection);
   $("winter-plow-context-items").addEventListener("click", event => {
     const button = event.target.closest("[data-road-report]");
     if (button) openRoadReport(button.dataset.roadReport);
@@ -226,6 +230,7 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     root.dataset.reportStale = String(stale);
     telemetry.hidden = !report;
     locationButton.hidden = !report || !canLocate;
+    $("winter-report-clear").hidden = !selected;
     if (displayedId !== report?.id && !telemetry.contains(document.activeElement)) telemetry.scrollTop = 0;
     displayedId = report?.id;
     if (!report) {

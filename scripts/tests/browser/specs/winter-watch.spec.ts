@@ -306,6 +306,8 @@ test('estimates a completed road leg once, preserving the latest fix and respect
   expect(reportedMarker).toMatch(/^Near MM \d/);
   await expect(page.locator('.winter-board-row-name')).toContainText(reportedMarker);
   const early = await x();
+  const arrowMotion = () => pin.locator('.travel-tip').evaluate(el => el.getAnimations().length);
+  await expect.poll(arrowMotion).toBe(1);
   await setTime(150_000);
   await expect.poll(x).toBeLessThan(early - 1);
   await expect(page.locator('.winter-board-row-name')).toContainText(reportedMarker);
@@ -316,6 +318,7 @@ test('estimates a completed road leg once, preserving the latest fix and respect
   await page.getByRole('button', {name: /Disable motion and follow browser/}).click();
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
   await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+  await expect.poll(arrowMotion).toBe(0);
   const latest = await x();
   expect(latest).toBeLessThan(middle - 1);
   await enableMotion.click();
@@ -337,6 +340,109 @@ test('estimates a completed road leg once, preserving the latest fix and respect
   expect(await center()).toBeLessThan(1);
   await setTime(301_000);
   await expect.poll(center).toBeLessThan(1);
+});
+
+test('joins a moving plow on first visit and resumes its progress after returning or clearing focus', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const completedAt = '2026-12-10T00:05:00Z';
+  const setTime = (seconds: number) => page.clock.setFixedTime(new Date(Date.parse(completedAt) + seconds * 1000));
+  const prior = {id: 'a'.repeat(32), observedAt: '2026-12-10T00:00:00Z', route: 'I70', direction: 'WESTBOUND',
+    speed: 12, bearing: 290, longitude: -105.5348102, latitude: 39.7443275};
+  const current = {...prior, observedAt: completedAt, longitude: -105.5514417, latitude: 39.7514765};
+  // A second plow stays at the starting fix. Their separation tracks progress independently of panning.
+  const parked = {...prior, id: 'b'.repeat(32), observedAt: completedAt, speed: 0};
+  const snapshot = {status: 'FRESH', completedAt, staleCorridors: [], reports: [parked, current],
+    motionStart: {status: 'FRESH', completedAt: prior.observedAt, staleCorridors: [], reports: [prior]}};
+  await page.route('**/dashboard-experimental-api/winter-watch/current', r => r.fulfill({json: snapshot}));
+  await setTime(60);
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?corridor=I70');
+  const pin = page.locator('#map .plow-marker[data-motion="moving"]');
+  const gap = () => pin.evaluate(el => {
+    const other = document.querySelector('#map .plow-marker[data-motion="stopped"]')!;
+    return other.getBoundingClientRect().left - el.getBoundingClientRect().left;
+  });
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await expect.poll(gap).toBeGreaterThan(1);
+  await expect(page.locator('#selection').getByRole('region', {name: 'Speed this visit'})).toBeHidden();
+  const first = await gap();
+  await setTime(110);
+  await expect.poll(gap).toBeGreaterThan(first + 1);
+  const beforeReload = await gap();
+  await page.reload();
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await expect.poll(gap).toBeCloseTo(beforeReload, 1);
+
+  await page.goto('about:blank');
+  await setTime(160);
+  await page.goBack();
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await expect.poll(gap).toBeGreaterThan(beforeReload + 1);
+  const beforeSwitch = await gap();
+  await page.getByRole('button', {name: /^I-25, north/}).click();
+  await expect(pin).toHaveCount(0);
+  await setTime(210);
+  await page.getByRole('button', {name: /^I-70, east/}).click();
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await expect.poll(gap).toBeGreaterThan(beforeSwitch + 1);
+
+  const fullView = await gap();
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(gap).toBeGreaterThan(fullView * 1.5);
+  await page.locator('#winter-report-clear').click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(gap).toBeCloseTo(fullView, 1);
+  await setTime(285);
+  await expect.poll(gap).toBeGreaterThan(fullView + 1);
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#winter-report-locate').click();
+  await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+  });
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await setTime(301);
+  await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+});
+
+test('a background tab rejoins the latest pair after missing multiple checks', async ({page, dashboard}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  const time = (minute: number) => new Date(Date.parse('2026-12-10T00:00:00Z') + minute * 60_000);
+  function frame(minute: number, longitude: number, latitude: number) {
+    const completedAt = time(minute).toISOString();
+    return {status: 'FRESH', completedAt, staleCorridors: [], reports: [{
+      id: 'a'.repeat(32), observedAt: completedAt, route: 'I70', direction: 'WESTBOUND',
+      speed: 12, bearing: 290, longitude, latitude
+    }]};
+  }
+  let away = false, expired = false;
+  await page.route('**/dashboard-experimental-api/winter-watch/current', r => r.fulfill({json: away
+    ? {...frame(15, -105.5514417, 39.7514765), motionStart: expired ? undefined : frame(10, -105.5348102, 39.7443275)}
+    : frame(0, -105.249971, 39.7036407)}));
+  const hide = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', {configurable: true, value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await page.clock.setFixedTime(time(0));
+  await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?corridor=I70');
+  const pin = page.locator('#map .plow-marker');
+  await expect(pin).toBeVisible();
+  await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+  await hide(true);
+  away = true;
+  await page.clock.setFixedTime(time(17));
+  await hide(false);
+  await expect(pin).toHaveAccessibleName(/estimated movement/);
+  await expect(page.locator('#winter-report-time')).toHaveAttribute('datetime', time(15).toISOString());
+  const x = () => pin.evaluate(el => el.getBoundingClientRect().x);
+  const resumed = await x();
+  await page.clock.setFixedTime(time(19));
+  await expect.poll(x).toBeLessThan(resumed - 1);
+  expired = true;
+  await page.locator('#refreshButton').click();
+  await expect(pin).not.toHaveAccessibleName(/estimated movement/);
+  await expect(pin).toBeVisible();
 });
 
 test('does not collapse converging plows before they meet', async ({page, dashboard}) => {
@@ -687,9 +793,14 @@ test('groups nearby plows without losing individual reports and waits for repeat
   const panelSize = () => page.locator('#selection, #map').evaluateAll(nodes =>
     nodes.map(node => [node.clientWidth, node.clientHeight]));
   const withGroup = await panelSize();
+  const clear = page.getByRole('button', {name: 'Clear selection'});
+  await clear.click();
+  await expect(page.locator('#winter-reset-view')).toBeHidden();
   await page.locator('.plow-marker[data-direction="EB"]').click();
   await expect(group).toBeHidden();
   expect(await panelSize()).toEqual(withGroup);
+  await clear.click();
+  await expect(marker).toBeInViewport();
   await marker.click();
   await group.getByRole('button', {name: /^Aspen · Near MM /}).click();
   await expect(page.locator('#winter-report-speed')).toHaveText('12');

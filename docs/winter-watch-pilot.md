@@ -43,8 +43,9 @@ northbound and rose southbound. A white pause mark means stopped. Gray
 means speed or direction is unknown. Arrows show the direction of travel.
 Plows stay at their map positions even when their symbols overlap. The
 letters move into nearby space and a thin line connects each to its plow.
-Select a letter to bring that plow to the front. If there isn't room for
-every letter, zoom in or select the plow in the list.
+Select a plow or its letter to bring it to the front and zoom in without
+stopping its movement. **Clear selection** in the report panel returns to
+the full corridor and re-enables automatic fitting.
 
 A numbered pin groups nearby plows moving in the same direction at
 similar speeds. After the same vehicles advance together on consecutive
@@ -52,14 +53,22 @@ fresh checks, a double-plow symbol marks a **possible formation**. Each
 plow still counts individually. Select a member for its recorded speed,
 time and coordinates. Proximity does not confirm lane use or treatment.
 
-The first snapshot displays reported positions. Once the page has two
-distinct fresh checks, eligible markers follow the mapped carriageway
-between fixes. The movement is an estimate, not a prediction: the last
+When you open or return to Winter Watch, eligible plows are already moving
+between two fresh fixes. A pulse inside the arrow makes this easier to see
+at corridor scale. Movement is an estimate: the last
 completed stretch plays over the next check interval. Stops, turnarounds,
 stale data, implausible travel and gaps over 7½ minutes break continuity.
 **Locate on map** centers the chosen plow at its latest recorded position
-and holds its pin there until the next check. Reduced motion shows only
-reported positions. No additional provider or history requests are made.
+and holds its pin there until the next check, reselection or return to the
+page. Reduced motion shows only reported positions.
+
+The experimental API checks the stored singleton once a minute even with
+no page open. After two distinct fresh checks, the current response can
+include `motionStart` with the prior fixes of matching moving plows only.
+These fixes are kept in memory for the current leg, never counted as
+another current report or a visit speed sample. After a sidecar restart
+the map shows reported positions until a second check arrives. There are
+no extra CDOT requests or reads from the private history archive.
 
 The current-only snapshot keeps minimal normalized reports with opaque
 identifiers, coordinates, route assignment, speed in mph, bearing and source
