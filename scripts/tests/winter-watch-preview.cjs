@@ -155,10 +155,9 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
   border: 1.5px solid var(--ring); border-radius: 12px;
   background: var(--pin-bg); color: #fffcef; box-shadow: 0 1px 4px #001d1b80;
   font: 750 14px/18px var(--font-mono); text-align: center; white-space: pre;
-  pointer-events: none;
+  pointer-events: auto;
 }
 #map:not([data-identifiers]) .plow-identifier, [data-no-label] .plow-identifier { display: none; }
-.plow-marker[data-crowded] { visibility: hidden; pointer-events: none; }
 @media (max-width: 48rem) {
   [data-winter-overview][data-live-watch][data-winter-overview-report-detail="true"] .watch .map-wrap {
     grid-template-rows: auto 460px auto;
@@ -167,7 +166,7 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .plow-pin > svg { width: 78%; height: 78%; fill: currentColor; pointer-events: none; }
 .plow-pin[data-grouped-away="true"] { visibility: hidden; pointer-events: none; }
 .plow-leaders { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-.plow-leader { stroke: var(--ring); stroke-width: 2; stroke-linecap: round; }
+.plow-leader { stroke: var(--ring); stroke-width: 1.5; stroke-linecap: round; }
 .plow-pin .plow-crew-icon, .plow-pin[data-formation] .plow-single-icon { display: none; }
 .plow-pin[data-formation] .plow-crew-icon { display: block; width: 94%; height: 94%; }
 .corridor-map .plow-pin[data-formation] { z-index: 2; }
@@ -191,6 +190,7 @@ body[data-focus="I25"] .watch .map-wrap, body[data-focus="I70"] .watch .map-wrap
 .corridor-map .plow-marker:is([data-selected=true], :focus-visible) {
   z-index: 3; outline: 2px solid #fff; outline-offset: 1px;
 }
+.corridor-map .plow-marker:focus-visible { z-index: 4; }
 .travel-bearing { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--heading)); }
 .travel-arrow {
   position: absolute; left: 50%; top: -25px; translate: -50% 0;
@@ -343,7 +343,7 @@ __DASHBOARD_HEADER__
         ${overview && !overview.live ? '<span><i class="winter-overview-legend-closure" aria-hidden="true"></i>Snow report</span>' : ""}
         ${overview?.live ? '<span class="winter-corridor-key">Tracked corridor</span>' : ""}
         <div id="plow-key" class="plow-key" data-overview-plow-key></div>
-        <span id="plow-space" hidden>Zoom in or select a plow below to see more.</span>
+        <span id="plow-space" hidden>Plows close together? Select a letter or a plow below to bring it forward.</span>
         ${overview?.live ? '<span id="winter-map-stale-key" hidden><i class="winter-stale-swatch" aria-hidden="true"></i> Last known position</span><span id="winter-condition-map-key" hidden></span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-live-station-legend" hidden>Weather station</span>' : ""}
         ${overview?.live && !overview.archive ? '<span id="winter-pavement-status" hidden></span>' : ""}
@@ -563,42 +563,24 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     }
     return parts;
   }
-  // Keep room for the bubble even after the intro ends, so the map doesn't
-  // shuffle an entire cluster when a visitor toggles letters.
   const identifierSizes = new WeakMap();
-  // Dense groups at corridor zoom can fill the first ring. Search outwards
-  // only as far as needed instead of putting the last plow back atop a peer.
-  function* pinOffsets(direction, previous, width, height) {
-    if (previous) yield previous;
-    const start = {WB: 0, NB: 1, EB: 2, SB: 3}[direction] ?? 0;
-    for (const radius of [52, 74]) {
-      for (const turn of [0, 2, 1, 3]) {
-        const angle = (start + turn + (radius === 74 ? .5 : 0)) * Math.PI / 2;
-        yield [Math.round(radius * Math.sin(angle)), -Math.round(radius * Math.cos(angle))];
-      }
-    }
-    for (let radius = 48; radius < Math.hypot(width, height); radius += 10) {
-      const count = Math.ceil(2 * Math.PI * radius / 12);
-      for (let i = 0; i < count; i++) {
-        const angle = i * 2 * Math.PI / count;
-        yield [Math.round(radius * Math.sin(angle)), -Math.round(radius * Math.cos(angle))];
-      }
-    }
-  }
-  function placeIdentifier(label, x, y, width, height, parts, placed) {
-    const dx = Math.max(label.w + 3 - x, Math.min(0, width - 3 - label.w - x));
-    // Leave room for the arrow's entire sweep. Keep the last side through
-    // bends and use the tighter spacing only when the map is crowded.
-    const sides = (label.y ?? label.side) > 0 ? [1, -1] : [-1, 1];
-    for (const side of sides) {
-      for (const gap of [45, 27]) {
-        const dy = side * (gap + label.h);
-        if (y + dy < label.h + 3 || y + dy > height - label.h - (width < 640 ? 50 : 26)) continue;
-        if (x + dx + label.w > width - 46 && y + dy - label.h < mapControlsBottom() + 2) continue;
-        const clear = (px, py, radius) => Math.abs(px - dx) > label.w + radius + 2 ||
-          Math.abs(py - dy) > label.h + radius + 2;
-        if (parts.every(p => clear(p.x, p.y, p.r)) && placed.every(p => clear(p.x - x, p.y - y, p.r))) {
-          return {dx, dy};
+  function placeIdentifier(label, point, width, height, reserved) {
+    const fits = (dx, dy) => {
+      const x = point.x + dx, y = point.y + dy;
+      if (x < label.w + 3 || x > width - label.w - 3 ||
+          y < label.h + 3 || y > height - label.h - (width < 640 ? 50 : 26)) return false;
+      if (x + label.w > width - 46 && y - label.h < mapControlsBottom() + 2) return false;
+      return reserved.every(p => Math.abs(p.x - x) > label.w + p.w + 3 ||
+        Math.abs(p.y - y) > label.h + p.h + 3);
+    };
+    // Keep a legal slot through bends. Only letters move to make room for traffic.
+    if (label.offset && fits(...label.offset)) return label.offset;
+    for (const gap of [47, 78]) {
+      for (const shift of [0, 22, -22, 44, -44]) {
+        const dx = Math.max(label.w + 3 - point.x, Math.min(shift, width - 3 - label.w - point.x));
+        for (const side of [label.side, -label.side]) {
+          const dy = side * (gap + label.h);
+          if (fits(dx, dy)) return [dx, dy];
         }
       }
     }
@@ -639,86 +621,53 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     const offset = identifierSizes.get(pin.getElement())?.offset;
     if (offset && leaders.has(pin)) drawLeader(pin, map.project(pin.getLngLat()), ...offset);
   }
-  // Offset only the symbols, never the coordinates used for tracks or group detection.
-  function separatePins(view, pins, size, viewport) {
-    if (!view) return;
+  function layoutIdentifiers() {
+    if (!mapReady) return;
+    const {clientWidth: width, clientHeight: height} = map.getContainer();
+    const enabled = identifiers?.getAttribute("aria-pressed") === "true";
+    const reserved = [], visiblePins = [], stationObstacles = [];
     let crowded = false;
-    const width = viewport?.width ?? view.getContainer().clientWidth;
-    const height = viewport?.height ?? view.getContainer().clientHeight;
-    const placed = [];
-    // When two crews pass, move the neighboring symbol rather than the one being followed.
-    const focus = pins === markers && pins.get(selected);
-    const ordered = focus ? [focus, ...Array.from(pins.values()).filter(pin => pin !== focus)] : pins.values();
-    for (const pin of ordered) {
+    // Reserve every truck before placing any letters. Never change a truck's
+    // projected position, even when several reports share a single road point.
+    for (const pin of markers.values()) {
       const element = pin.getElement();
-      if (element.dataset.groupedAway) {
+      const point = map.project(pin.getLngLat());
+      if (element.dataset.groupedAway || point.x < 0 || point.y < 0 || point.x > width || point.y > height) {
         drawLeader(pin, null, 0, 0);
+        element.toggleAttribute("data-no-label", true);
         continue;
       }
-      const point = view.project(pin.getLngLat());
-      const parts = pinFootprint(pin, size);
-      const clear = (x, y) => parts.every(part => !placed.some(other =>
-        Math.hypot(x + part.x - other.x, y + part.y - other.y) < part.r + other.r + 1));
-      const label = identifierSizes.get(element);
-      const inView = point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height;
-      let position = label && inView && placeIdentifier(label, point.x, point.y, width, height, parts, placed);
-      let dx = 0, dy = 0;
-      const fits = (x, y) => parts.every(part => {
-        const px = x + part.x, py = y + part.y;
-        return px >= part.r && py >= part.r && px <= width - part.r &&
-          py <= height - part.r - (width < 640 ? 50 : 26) &&
-          (px + part.r < width - 43 || py - part.r > mapControlsBottom());
-      });
-      let placedPin = fits(point.x, point.y) && clear(point.x, point.y);
-      if (inView && (!placedPin || (label && !position))) {
-        position = null;
-        for (const [x,y] of pinOffsets(element.dataset.direction, label?.offset, width, height)) {
-          const px = point.x + x, py = point.y + y;
-          if (!fits(px,py) || !clear(px,py)) continue;
-          // Keep the nearest safe icon-only spot if no bubble can also fit.
-          if (!placedPin) {
-            dx = x; dy = y;
-            placedPin = true;
-          }
-          if (label) {
-            const next = placeIdentifier(label, px, py, width, height, parts, placed);
-            if (!next) continue;
-            position = next;
-          }
-          dx = x; dy = y;
-          break;
+      crowded ||= visiblePins.some(other => Math.hypot(point.x - other.point.x, point.y - other.point.y) < 44);
+      visiblePins.push({pin, point, element});
+      const gap = element.dataset.heading === "true" ? 47 : 34;
+      stationObstacles.push({x: point.x, y: point.y, w: gap, h: gap});
+      if (enabled) {
+        for (const part of pinFootprint(pin, 36)) {
+          reserved.push({x: point.x + part.x, y: point.y + part.y, w: part.r, h: part.r});
         }
       }
-      element.toggleAttribute("data-crowded", inView && !placedPin);
-      element.toggleAttribute("data-no-label", !position);
-      if (!inView || !placedPin) {
-        if (inView) crowded = true;
-        drawLeader(pin, null, 0, 0);
-        element.style.translate = "";
-        delete element.dataset.offset;
-        continue;
-      }
-      const offset = dx || dy ? dx + " " + dy : undefined;
-      if (label) label.offset = offset ? [dx,dy] : null;
-      drawLeader(pin, point, dx, dy);
-      for (const part of parts) placed.push({x: point.x + dx + part.x, y: point.y + dy + part.y, r: part.r});
-      if (label && position) {
-        const {dx: lx, dy: ly} = position;
-        if (label.x !== lx || label.y !== ly) {
-          label.x = lx; label.y = ly;
-          element.style.setProperty("--label-x", lx + "px");
-          element.style.setProperty("--label-y", ly + "px");
-        }
-        const half = Math.max(0, label.w - label.h);
-        for (const edge of new Set([-half, 0, half])) {
-          placed.push({x: point.x + dx + lx + edge, y: point.y + dy + ly, r: label.h + 1});
-        }
-      }
-      if (element.dataset.offset === offset) continue;
-      if (offset) element.dataset.offset = offset;
-      else delete element.dataset.offset;
-      element.style.translate = offset ? dx + "px " + dy + "px" : "";
     }
+    for (const {pin, point, element} of visiblePins) {
+      const label = identifierSizes.get(element);
+      const offset = enabled && label && placeIdentifier(label, point, width, height, reserved);
+      element.toggleAttribute("data-no-label", !offset);
+      if (!offset) {
+        if (enabled && label) crowded = true;
+        drawLeader(pin, null, 0, 0);
+        continue;
+      }
+      const [dx, dy] = offset;
+      if (label.offset !== offset) {
+        element.style.setProperty("--label-x", dx + "px");
+        element.style.setProperty("--label-y", dy + "px");
+        label.offset = offset;
+      }
+      drawLeader(pin, point, dx, dy);
+      const box = {x: point.x + dx, y: point.y + dy, w: label.w, h: label.h};
+      reserved.push(box);
+      stationObstacles.push({...box, w: box.w + 10, h: box.h + 10});
+    }
+    weather?.arrangeStations(stationObstacles);
     $("plow-space").hidden = !crowded;
   }
   const reduceMotion = window.BrowserMotion?.media() ?? matchMedia("(prefers-reduced-motion: reduce)");
@@ -797,7 +746,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     const showIdentifiers = enabled => {
       identifiers.setAttribute("aria-pressed", String(enabled));
       $("map").toggleAttribute("data-identifiers", enabled);
-      if (enabled && mapReady) separatePins(map, markers, 36);
+      if (mapReady) layoutIdentifiers();
     };
     showIdentifiers(true);
     const intro = setTimeout(() => showIdentifiers(false), 60_000);
@@ -1256,7 +1205,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
           bubble.textContent = letters;
           // Allow for monospace glyphs and padding without measuring DOM during movement.
           // Start opposing crews on opposite sides of the highway.
-          const side = identifierSizes.get(element)?.y ?? (report.direction === "EB" ? 1 : -1);
+          const side = report.direction === "EB" ? 1 : -1;
           identifierSizes.set(element, {side, w: 8 + 4.5 * Math.max(...rows.map(row => row.length)), h: 4 + 9 * rows.length});
         }
       }
@@ -1273,9 +1222,8 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       element.setAttribute("aria-label", detail);
       markSelected(marker, report.id);
     }
-    if (live) separatePins(map, markers, 36);
+    if (live) layoutIdentifiers();
     if (live) resumeAnimation();
-    weather?.arrangeStations(markers);
     nameMapLayout = undefined;
     layoutNameTags(now);
   }
@@ -1301,8 +1249,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
         }
         if (now - lastLayout > 200) {
           lastLayout = now;
-          separatePins(map, markers, 36);
-          weather?.arrangeStations(markers);
+          layoutIdentifiers();
         }
       }
       resumeAnimation();
@@ -1597,7 +1544,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       nameMapLayout = undefined;
       layoutNameTags();
     });
-    if (live) map.on("moveend", () => separatePins(map, markers, 36));
+    if (live) map.on("moveend", layoutIdentifiers);
     map.on("rotate", () => paintPositions());
   } catch {
     mapFailed = true;

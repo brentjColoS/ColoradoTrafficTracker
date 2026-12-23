@@ -85,25 +85,17 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     stationDetail.replaceChildren(label, reading, time);
   }
 
-  let plows = new Map();
-  function arrangeStations(current = plows) {
-    plows = current;
+  let plowObstacles = [];
+  function arrangeStations(current = plowObstacles) {
+    plowObstacles = current;
     if (!map || !stationMarkers.size) return;
-    const pins = [];
-    for (const marker of plows.values()) {
-      const element = marker.getElement();
-      if (element.dataset.groupedAway) continue;
-      const point = map.project(marker.getLngLat());
-      const [x, y] = (element.dataset.offset ?? "0 0").split(" ").map(Number);
-      pins.push({x: point.x + x, y: point.y + y, gap: element.dataset.heading === "true" ? 47 : 34});
-    }
     const placed = [];
     const height = map.getContainer().clientHeight;
     for (const marker of stationMarkers.values()) {
       const point = map.project(marker.getLngLat());
-      const offsets = point.y < 78 ? [0, 38, -38, 62, -62] : [0, -38, 38, -62, 62];
+      const offsets = point.y < 78 ? [0, 38, -38, 62, -62, 90, -90] : [0, -38, 38, -62, 62, -90, 90];
       const y = offsets.find(dy => (!dy || (point.y + dy >= 10 && point.y + dy <= height - 22))
-        && !pins.some(p => Math.abs(p.x - point.x) < p.gap && Math.abs(p.y - point.y - dy) < p.gap)
+        && !plowObstacles.some(p => Math.abs(p.x - point.x) < p.w && Math.abs(p.y - point.y - dy) < p.h)
         && !placed.some(p => Math.abs(p.x - point.x) < 22 && Math.abs(p.y - point.y - dy) < 22)) ?? 0;
       placed.push({x: point.x, y: point.y + y});
       if (marker.getOffset().y === y) continue;
@@ -403,7 +395,6 @@ function createLiveWeather(radar, conditions, formatTime, onRadarVisibility) {
     attach(mapper, MarkerClass) {
       map = mapper;
       Marker = MarkerClass;
-      map.on("moveend", () => arrangeStations());
       radar.attach(map);
       ready = true;
       renderStations();
