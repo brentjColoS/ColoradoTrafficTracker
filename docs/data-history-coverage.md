@@ -151,3 +151,6 @@ Each successful archive write removes only plow history strictly older than
 about 8,640 rows per 30 days; storage depends on the number of matches.
 Expiry pauses if writes stop and resumes on the next successful archive write.
 This policy does not change retention of traffic, incidents, signs or backups.
+The optional [private plow checkpoint](../operations/winter-history/README.md)
+copies retained frames into a separate compressed offline archive before
+expiry. It does not extend the dashboard's history access or fill gaps.

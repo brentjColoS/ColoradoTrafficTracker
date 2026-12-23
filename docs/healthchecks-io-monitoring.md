@@ -6,6 +6,11 @@ disk, and optional Windows backup receipt, then sends one success or failure
 heartbeat to Healthchecks.io. It does not call TomTom or CDOT directly and does
 not restart services.
 
+After commissioning [private winter checkpoints](../operations/winter-history/README.md),
+`REQUIRE_WINTER_HISTORY=true` also checks live plow capture, history writes,
+checkpoint freshness, weather checks and the latest local weather export.
+This opt-in check defaults off and does not verify Windows weather delivery.
+
 Healthchecks.io supplies the missing-heartbeat check: if the VPS cannot run the
 script or cannot reach the internet, no ping arrives and the check eventually
 goes down. Explicit failures include the diagnostic output in the POST body.
