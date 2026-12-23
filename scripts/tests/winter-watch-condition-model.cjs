@@ -225,6 +225,17 @@ function createConditionModel(mapData, corridors) {
     return offset;
   }
 
+  function roadPath(line, a, b, start, end) {
+    const road = mapData.routeSlice(line, a, b);
+    if (!road.length || mapData.distanceMiles(end, road.at(-1)) * 1609.344 > 30) return null;
+    if (start) {
+      if (mapData.distanceMiles(start, road[0]) * 1609.344 > 30) return null;
+      road.unshift(start);
+    }
+    road.push(end);
+    return mapData.measuredRoute(road);
+  }
+
   function plowPath(from, to) {
     if (from.route !== to.route || from.direction !== to.direction) return null;
     const line = alignments.get(from.route + directions[from.direction])?.measured;
@@ -237,10 +248,26 @@ function createConditionModel(mapData, corridors) {
     const miles = (b - a) * travelSign(line, from.direction);
     // Keep uncertain fixes discrete: wrong way, implausible speed, or outside the collector's 30 m tolerance.
     if (!(miles > 0 && miles <= hours * 100)) return null;
-    const road = mapData.routeSlice(line, a, b);
-    if (!road.length || mapData.distanceMiles(start, road[0]) * 1609.344 > 30 ||
-        mapData.distanceMiles(end, road.at(-1)) * 1609.344 > 30) return null;
-    return mapData.measuredRoute([start, ...road, end]);
+    return roadPath(line, a, b, start, end);
+  }
+
+  function plowApproach(report, miles) {
+    const line = alignments.get(report.route + directions[report.direction])?.measured;
+    if (!line || !Number.isFinite(miles) || miles <= 0) return null;
+    const end = projectedMiles(line, report);
+    // routeSlice clips a long approach at the entry to the tracked carriageway.
+    const start = end - travelSign(line, report.direction) * miles;
+    return roadPath(line, start, end, null, [report.longitude, report.latitude]);
+  }
+
+  function plowJoin(report, position) {
+    const line = alignments.get(report.route + directions[report.direction])?.measured;
+    if (!line || !mapData.validPoint(position)) return null;
+    const start = mapData.nearestRouteDistance(line, position);
+    const end = projectedMiles(line, report);
+    // Allow a short display correction plus projection roundoff, never for an observed pair.
+    if ((end - start) * travelSign(line, report.direction) < -.1 - 1e-9) return null;
+    return roadPath(line, start, end, position, [report.longitude, report.latitude]);
   }
 
   const checkGap = 7.5 * 60_000;
@@ -334,7 +361,7 @@ function createConditionModel(mapData, corridors) {
   }
 
   return {project, compose, hazardSigns, primaryFeature, pavementReport, milepostForPlow, milepostForStation,
-    plowPath, plowGroups, displayName};
+    plowPath, plowApproach, plowJoin, plowGroups, displayName};
 }
 
 module.exports = {createConditionModel};

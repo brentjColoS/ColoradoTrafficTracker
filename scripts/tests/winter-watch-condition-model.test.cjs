@@ -84,6 +84,60 @@ test("plow motion follows bends on the correct carriageway, including reversed r
   assert.equal(roads.plowPath({...from, longitude: to.longitude}, {...to, longitude: from.longitude}), null);
 });
 
+test("a westbound approach and a display handoff both trace the bend, never its chord", () => {
+  const bend = [-105.04, 39.98], entry = [-105, 40];
+  const west = {type: "LineString", coordinates: [[-105.08, 40], bend, entry]};
+  const roads = createConditionModel(mapData, {I70: {...alignment, directional: {WESTBOUND: west}}});
+  const fix = {route: "I70", direction: "WB", longitude: -105.08, latitude: 40};
+  for (const path of [roads.plowApproach(fix, 20), roads.plowJoin(fix, entry)]) {
+    assert.deepEqual([...path.coordinates[0]], entry);
+    assert.deepEqual(path.coordinates.at(-1), [fix.longitude, fix.latitude]);
+    assert.ok(mapData.distanceMiles(mapData.pointAtRouteDistance(path, path.length / 2), bend) < .001);
+  }
+  assert.equal(roads.plowApproach({...fix, longitude: entry[0]}, 1), null);
+});
+
+test("approaches start behind the fix and clip at the travel entry for either I-25 direction", () => {
+  const highway = {type: "LineString", coordinates: [[-105, 40.1], [-105, 40]]};
+  const roads = createConditionModel(mapData, {I25: {geometry: highway,
+    directional: {NORTHBOUND: highway, SOUTHBOUND: highway}, anchors: []}});
+  for (const [direction, entry] of [["NB", 40], ["SB", 40.1]]) {
+    const fix = {route: "I25", direction, longitude: -105, latitude: 40.05};
+    const short = roads.plowApproach(fix, 1);
+    assert.ok(Math.abs(short.length - 1) < .001);
+    assert.ok(Math.abs(short.coordinates[0][1] - entry) < .05);
+    assert.deepEqual([...roads.plowApproach(fix, 20).coordinates[0]], [-105, entry]);
+    assert.ok(roads.plowJoin(fix, [-105, entry]));
+    assert.equal(roads.plowJoin(fix, [-105, 40.05]), null);
+  }
+});
+
+test("projection tolerance applies at both ends; a join cannot borrow a nearby carriageway", () => {
+  const fix = {route: "I70", direction: "EB", longitude: -104.6, latitude: 39.999};
+  const origin = [-104.7, 39.999];
+  const close = {...fix, latitude: fix.latitude + .00026}; // About 29 metres north.
+  const far = {...fix, latitude: fix.latitude + .00028};
+  assert.ok(model.plowApproach(close, 1));
+  assert.ok(model.plowJoin(close, [origin[0], close.latitude]));
+  assert.equal(model.plowApproach(far, 1), null);
+  assert.equal(model.plowJoin(far, origin), null);
+  assert.equal(model.plowJoin(fix, [origin[0], far.latitude]), null);
+  assert.equal(model.plowJoin(fix, [origin[0], 40.001]), null);
+  assert.equal(model.plowJoin(fix, [NaN, 40]), null);
+  assert.equal(model.plowApproach({...fix, direction: "Unknown"}, 1), null);
+  for (const miles of [0, -1, NaN, Infinity]) assert.equal(model.plowApproach(fix, miles), null);
+});
+
+test("only a display handoff allows a backwards correction, up to a tenth of a mile", () => {
+  const fix = {route: "I70", direction: "EB", longitude: -104.6, latitude: 39.999, observedAt: "2026-12-21T12:05Z"};
+  const road = mapData.measuredRoute(alignment.directional.EASTBOUND.coordinates);
+  const at = mapData.nearestRouteDistance(road, [fix.longitude, fix.latitude]);
+  const ahead = miles => mapData.pointAtRouteDistance(road, at + miles);
+  assert.ok(model.plowJoin(fix, ahead(.1)));
+  assert.equal(model.plowJoin(fix, ahead(.101)), null);
+  assert.equal(model.plowPath({...fix, longitude: ahead(.05)[0], observedAt: "2026-12-21T12:00Z"}, fix), null);
+});
+
 test("nearby I-25 plows stay on their own side of the road and cannot group across a turnaround", () => {
   const highway = {type: "LineString", coordinates: [[-105, 40.1], [-105, 40]]};
   const roads = createConditionModel(mapData, {I25: {geometry: highway,

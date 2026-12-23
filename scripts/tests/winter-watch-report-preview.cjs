@@ -223,7 +223,7 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     if (focused) [...buttons.children].find(b => b.dataset.member === focused)?.focus({preventScroll: true});
   }
 
-  function render({ report, selected, stale, state, canLocate, group }) {
+  function render({ report, selected, stale, state, canLocate, group, estimated }) {
     renderGroup(group, report);
     mapAvailable = canLocate;
     root.dataset.selected = String(selected);
@@ -275,7 +275,7 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     text("winter-report-bearing", bearing == null ? "Unavailable"
       : turnNames[Math.round(bearing / 45) % 8] + " · " + (Math.round(bearing) % 360) + "°");
 
-    text("winter-report-motion", motion(report));
+    text("winter-report-motion", estimated ? "Moving · Estimated position" : motion(report));
     text("winter-report-direction", directionNames[report.direction]);
     $("winter-report-time").dateTime = report.observedAt;
     text("winter-report-time", dateFormat.format(new Date(report.observedAt)));

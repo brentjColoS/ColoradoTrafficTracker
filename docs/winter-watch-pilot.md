@@ -53,11 +53,14 @@ fresh checks, a double-plow symbol marks a **possible formation**. Each
 plow still counts individually. Select a member for its recorded speed,
 time and coordinates. Proximity does not confirm lane use or treatment.
 
-When you open or return to Winter Watch, eligible plows are already moving
-between two fresh fixes. A pulse inside the arrow makes this easier to see
-at corridor scale. Movement is an estimate: the last
-completed stretch plays over the next check interval. Stops, turnarounds,
-stale data, implausible travel and gaps over 7½ minutes break continuity.
+The map plays the last confirmed stretch of road over the next check
+interval. For a newly seen moving plow with only one fresh fix, it can
+estimate a short approach on the matching carriageway, capped at two
+minutes of reported speed or 1.5 miles, whichever is shorter. Both paths
+end at the reported position. An early update can continue from the
+displayed point. Stops, known turnarounds, stale data, implausible travel
+and gaps over 7½ minutes break continuity. Estimated positions never count
+as observations or evidence of a formation.
 **Locate on map** centers the chosen plow at its latest recorded position
 and holds its pin there until the next check, reselection or return to the
 page. Reduced motion shows only reported positions.
@@ -67,7 +70,7 @@ no page open. After two distinct fresh checks, the current response can
 include `motionStart` with the prior fixes of matching moving plows only.
 These fixes are kept in memory for the current leg, never counted as
 another current report or a visit speed sample. After a sidecar restart
-the map shows reported positions until a second check arrives. There are
+only single-fix approaches are available until a second check arrives. There are
 no extra CDOT requests or reads from the private history archive.
 
 The current-only snapshot keeps minimal normalized reports with opaque
