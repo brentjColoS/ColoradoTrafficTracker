@@ -41,10 +41,10 @@ Switching corridors or selecting Both Corridors also fits the new route.
 Rings show the reported direction: cyan eastbound, gold westbound, green
 northbound and rose southbound. A white pause mark means stopped. Gray
 means speed or direction is unknown. Arrows show the direction of travel.
-Where plows are close together, the map separates their symbols and draws
-a line from each displaced marker to its position, behind the other plows.
-On a crowded map, symbols take priority over letters. If even the symbols
-cannot fit, zoom in or select a report in the list to bring it into view.
+Plows stay at their map positions even when their symbols overlap. The
+letters move into nearby space and a thin line connects each to its plow.
+Select a letter to bring that plow to the front. If there isn't room for
+every letter, zoom in or select the plow in the list.
 
 A numbered pin groups nearby plows moving in the same direction at
 similar speeds. After the same vehicles advance together on consecutive

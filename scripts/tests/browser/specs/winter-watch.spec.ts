@@ -436,7 +436,7 @@ for (const gesture of ['pan', 'zoom']) test(`Winter Watch refits on resize but p
   await expectPhoneFit();
 });
 
-test('keeps opposite directions at the same position visible and separate', async ({page, dashboard}) => {
+test('stacks opposite directions at their shared fix and lets each letter bring its plow forward', async ({page, dashboard}) => {
   const reports = ['EASTBOUND', 'WESTBOUND'].map((direction, index) => ({
     id: String(index + 1).repeat(32), route: 'I70', direction, longitude: -105.72, latitude: 39.72,
     observedAt: OBSERVED_AT, speed: 24, bearing: index ? 270 : 90
@@ -448,28 +448,53 @@ test('keeps opposite directions at the same position visible and separate', asyn
   const pins = page.locator('.plow-marker:visible');
   await expect(pins).toHaveCount(2);
   await expect(page.locator('.plow-marker[data-plow-count]')).toHaveCount(0);
-  await expect.poll(() => pins.evaluateAll(nodes => {
+  const separation = () => pins.evaluateAll(nodes => {
     const [a, b] = nodes.map(node => node.getBoundingClientRect());
-    return Math.hypot(a.x - b.x, a.y - b.y) >= a.width;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  });
+  await expect.poll(separation).toBeLessThan(1);
+  const letters = pins.locator('.plow-identifier:visible');
+  await expect(letters).toHaveText(['A', 'B']);
+  await expect.poll(() => letters.evaluateAll(nodes => {
+    const [a, b] = nodes.map(node => node.getBoundingClientRect());
+    return a.bottom < b.top || b.bottom < a.top || a.right < b.left || b.right < a.left;
   })).toBe(true);
-  // With both reports at the same fix, the road end lies under the other plow.
-  const joined = () => page.locator('#map .plow-leader').evaluateAll(lines => {
-    if (lines.length !== 1) return false;
-    const line = lines[0] as SVGLineElement;
-    const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(line.getScreenCTM()!);
-    const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM()!);
-    return [...document.querySelectorAll('#map .plow-marker')].every(pin => {
-      const rect = pin.getBoundingClientRect();
-      const point = pin.hasAttribute('data-offset') ? end : start;
+  const leaders = page.locator('#map .plow-leader');
+  const joined = () => pins.evaluateAll(nodes => {
+    const lines = [...document.querySelectorAll<SVGLineElement>('#map .plow-leader')];
+    const centered = (el: Element, point: DOMPoint) => {
+      const r = el.getBoundingClientRect();
+      return Math.hypot(r.left + r.width / 2 - point.x, r.top + r.height / 2 - point.y) < 1;
+    };
+    return nodes.every(pin => lines.some(line => {
+      const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(line.getScreenCTM()!);
+      const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM()!);
       return Number(getComputedStyle(line.ownerSVGElement!).zIndex) < Number(getComputedStyle(pin).zIndex) &&
-        Math.hypot(rect.left + rect.width / 2 - point.x, rect.top + rect.height / 2 - point.y) < 1;
-    });
+        centered(pin, start) && centered(pin.querySelector('.plow-identifier')!, end);
+    }));
   });
   await expect.poll(joined).toBe(true);
-  await page.locator('#map .plow-marker[data-offset]').click();
+  for (const [letter, name] of [['A', 'Aspen'], ['B', 'Birch']]) {
+    const pin = pins.filter({hasText: letter});
+    await pin.locator('.plow-identifier').click();
+    await expect(page.locator('#winter-plow-report-title')).toContainText(name);
+    await expect.poll(() => pin.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })).toBe(true);
+    await expect.poll(separation).toBeLessThan(1);
+  }
+  const toggle = page.getByRole('button', {name: 'Identifiers', exact: true});
+  await toggle.click();
+  await expect(letters).toHaveCount(0);
+  await expect(leaders).toHaveCount(0);
+  await expect.poll(separation).toBeLessThan(1);
+  await toggle.click();
+  await expect(letters).toHaveCount(2);
   await expect.poll(joined).toBe(true);
+  await expect.poll(separation).toBeLessThan(1);
   await page.locator('#winter-live-plows').click();
-  await expect(page.locator('#map .plow-leader')).toHaveCount(0);
+  await expect(leaders).toHaveCount(0);
 });
 
 test('a crowded phone map stays within the screen and keeps every plow selectable', async ({page, dashboard}) => {
@@ -486,11 +511,20 @@ test('a crowded phone map stays within the screen and keeps every plow selectabl
   await page.goto(dashboard.url + '/dashboard-experimental/winter-watch/?overview=1&live=1&corridor=I70');
   await expect(page.locator('#plow-space')).toBeVisible();
   await expect(page.locator('.winter-board-row')).toHaveCount(reports.length);
+  // Crowding can hide letters but must never move trucks away from their latitude.
+  const pins = page.locator('#map .plow-marker:visible');
+  await expect(pins).toHaveCount(reports.length);
+  const verticalSpread = () => pins.evaluateAll(nodes => {
+    const tops = nodes.map(node => node.getBoundingClientRect().top);
+    return Math.max(...tops) - Math.min(...tops);
+  });
+  await expect.poll(verticalSpread).toBeLessThan(1);
   const fits = () => page.locator('#map').evaluate(map => map.getBoundingClientRect().right <= innerWidth);
   await expect.poll(fits).toBe(true);
   await page.locator('.winter-board-row').filter({hasText: 'Lynx 2'}).click();
   await expect(page.locator('.plow-marker[data-selected=true]')).toBeVisible();
   await expect(page.locator('#winter-plow-report-title')).toContainText('Lynx 2');
+  await expect.poll(verticalSpread).toBeLessThan(1);
   expect(await fits()).toBe(true);
 });
 
@@ -552,10 +586,10 @@ test('shows the new heading immediately after a turnaround and clears it at rest
 
 test('crew letters hold their position as the direction arrow turns through a bend', async ({page, dashboard}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
-  const turns = [290, 310, 290];
+  const turns = [290, 310, 290, 0, 290];
   let index = 0;
   await page.route('**/dashboard-experimental-api/winter-watch/current', route => {
-    const completedAt = new Date(Date.parse(OBSERVED_AT) - (2 - index) * 300000).toISOString();
+    const completedAt = new Date(Date.parse(OBSERVED_AT) - (turns.length - 1 - index) * 300000).toISOString();
     const reports = [-105.5348102, -105.5352568].map((longitude, i) => ({
       id: String(i + 1).repeat(32), route: 'I70', direction: 'WESTBOUND', longitude,
       latitude: 39.7443275, speed: 12, observedAt: completedAt, bearing: turns[index]
