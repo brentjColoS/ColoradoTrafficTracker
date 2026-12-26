@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {copyFileSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import type {Page} from '@playwright/test';
 import {expect, test} from '../fixtures/dashboard';
 
 const root = join(__dirname, '../../../..');
@@ -15,17 +16,21 @@ const station = {
   at: '2026-12-09T23:40:00Z', expiresAt: now + 85 * 60_000
 };
 
+async function servePackage(page: Page, origin: string, output: string) {
+  copyFileSync(join(root, 'api-service/src/main/resources/static/dashboard/index.html'), join(output, 'index.html'));
+  execFileSync(process.execPath, [join(root, 'scripts/prepare-winter-watch-sidecar.cjs'),
+    join(output, 'winter-watch/index.html')]);
+  await page.route(url => url.origin === origin && url.pathname.startsWith(base), route => {
+    const file = new URL(route.request().url()).pathname.slice(base.length);
+    if (!/^(?:winter-watch\/(?:dec(?:5|9|21)\.html|storm-radar\/n0q_\d{12}\.png)?)?$/.test(file)) return route.fallback();
+    return route.fulfill({path: join(output, !file || file.endsWith('/') ? file + 'index.html' : file)});
+  });
+}
+
 test('packaged Winter Watch links live reports and isolated archives without preview flags', async ({page, dashboard}) => {
   const output = mkdtempSync(join(tmpdir(), 'ctt-winter-release-'));
   try {
-    copyFileSync(join(root, 'api-service/src/main/resources/static/dashboard/index.html'), join(output, 'index.html'));
-    execFileSync(process.execPath, [join(root, 'scripts/prepare-winter-watch-sidecar.cjs'),
-      join(output, 'winter-watch/index.html')]);
-    await page.route(url => url.origin === dashboard.url && url.pathname.startsWith(base), route => {
-      const file = new URL(route.request().url()).pathname.slice(base.length);
-      if (!/^(?:winter-watch\/(?:dec[59]\.html|storm-radar\/n0q_\d{12}\.png)?)?$/.test(file)) return route.fallback();
-      return route.fulfill({path: join(output, !file || file.endsWith('/') ? file + 'index.html' : file)});
-    });
+    await servePackage(page, dashboard.url, output);
     await page.clock.setFixedTime(new Date(now));
     await page.goto(dashboard.url + base);
     const entry = page.getByRole('link', {name: 'Winter Watch', exact: true});
@@ -97,6 +102,57 @@ test('packaged Winter Watch links live reports and isolated archives without pre
     expect(liveRequests).toEqual([]);
     await page.getByRole('link', {name: 'Back to live Winter Watch'}).click();
     await expect(page.locator('#roadside-status')).toContainText('Stations unavailable');
+  } finally {
+    rmSync(output, {recursive: true, force: true});
+  }
+});
+
+test('packaged Dec 21–22 replay moves plows without live reads and keeps the selected corridor', async ({page, dashboard}) => {
+  const output = mkdtempSync(join(tmpdir(), 'ctt-winter-release-'));
+  try {
+    await servePackage(page, dashboard.url, output);
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const watch = dashboard.url + base + 'winter-watch/';
+    const liveRequests: string[] = [];
+    await page.route(/^https?:\/\/[^/]+\/dashboard(?:-experimental)?-api\//, route => {
+      if (route.request().frame().url().startsWith(watch + 'dec21.html')) liveRequests.push(route.request().url());
+      return route.fulfill({status: 503, json: {}});
+    });
+    await page.goto(watch);
+    await page.getByRole('button', {name: /^I-70, east/}).click();
+    await page.locator('#winter-plow-replay-link').click();
+    await expect(page).toHaveURL(watch + 'dec21.html?corridor=I70');
+    const markers = page.locator('#map .plow-marker[data-route="I70"]:visible');
+    await expect(markers.first()).toBeVisible();
+    await expect(page.locator('#map .plow-marker[data-route="I25"]')).toHaveCount(0);
+    const play = page.locator('#plow-play');
+    await expect(play).toHaveAccessibleName(/Pause/i);
+    // Compare the same truck's on-screen location, not an animated arrow or a new report.
+    const positions = () => markers.evaluateAll(pins => pins.map(pin => ({
+      label: pin.querySelector('.plow-identifier')?.textContent, x: pin.getBoundingClientRect().x
+    })));
+    const start = await positions();
+    await expect.poll(async () => (await positions()).some(({label, x}) =>
+      label && start.some(p => p.label === label && Math.abs(p.x - x) > 1))).toBe(true);
+    await play.click();
+    await expect(play).toHaveAccessibleName(/Play|Resume/i);
+
+    const timeline = page.locator('#plow-time');
+    const paused = await timeline.inputValue();
+    const visible = await markers.evaluateAll(pins => pins.findIndex(pin => {
+      const r = pin.getBoundingClientRect();
+      return pin.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }));
+    expect(visible).toBeGreaterThanOrEqual(0);
+    await markers.nth(visible).click();
+    await expect(page.locator('#map .plow-marker[data-selected="true"]')).toBeVisible();
+    await expect(timeline).toHaveValue(paused);
+    await timeline.press('Home');
+    await expect(timeline).not.toHaveValue(paused);
+    await expect(timeline).toHaveValue((await timeline.getAttribute('min')) || '0');
+    expect(liveRequests).toEqual([]);
+    await page.getByRole('link', {name: 'Back to live Winter Watch'}).click();
+    await expect(page).toHaveURL(watch + '?corridor=I70');
   } finally {
     rmSync(output, {recursive: true, force: true});
   }

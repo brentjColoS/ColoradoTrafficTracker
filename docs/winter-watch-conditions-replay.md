@@ -87,10 +87,25 @@ tracked corridor is in the fade. Archived frames retain their recorded bounds.
 
 ## Recorded storms
 
-The slider shows radar time in Mountain Time. A **Road highlights** button
+**Plow replay · Dec 21–22** (`dec21.html`) opens at the selected corridor's
+peak, or 34 plows at 5:53 a.m. MST on December 22, 2026 for both corridors.
+Play at 60×, change speed, drag the activity timeline or jump to a possible
+formation. Reduced motion starts paused and steps through recorded positions.
+The clock follows completed checks, not the current date. Only compatible
+consecutive moving reports follow a directional path. The missed 1:33 a.m.
+check stays blank. No live reports, weather, radar or synthetic fixes are added.
+
+The owner confirmed display of this attributed CDOT via COtrip replay.
+`scripts/tests/fixtures/winter-watch-dec21.json` holds check times, stale
+corridors and tuples of event-only ordinal, highway, direction, distance in
+tenths of a mile along the corresponding geometry, whole mph and observation
+time. Both times are Unix seconds. Unknown directions use the shared road.
+Rounding can change inferred groupings. Do not add raw fixes, equipment
+identifiers or the private archive to a dashboard build.
+
+For the **radar replays**, the slider shows Mountain Time. A **Road highlights** button
 jumps to the first frame at or after the stored report or snapshot. The
-archive uses packaged radar images and road records, not the live APIs.
-It contains no historical or simulated plow tracks.
+two pages use packaged radar images and road records, not live APIs or plow tracks.
 
 - **December 5, 2026** (`dec5.html`): 2:30–11 p.m. MST in 15-minute steps,
   opening at 4:30 p.m. I‑70 includes the westbound Floyd Hill closure at

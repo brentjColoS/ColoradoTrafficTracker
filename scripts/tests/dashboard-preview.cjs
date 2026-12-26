@@ -125,7 +125,7 @@ async function handleRequest(request, response) {
     .replace(/^\/dashboard-experimental-api(?=\/|$)/, '/dashboard-api')
     .replace(/^\/dashboard-experimental-health$/, '/actuator/health')
     .replace(/^\/dashboard-experimental(?=\/|$)/, '/dashboard');
-  const stormPage = /^\/dashboard\/winter-watch\/(dec5|dec9)\.html$/.exec(applicationPath)?.[1];
+  const stormPage = /^\/dashboard\/winter-watch\/(dec5|dec9|dec21)\.html$/.exec(applicationPath)?.[1];
   const winterWatchSidecarPath = Boolean(stormPage) || applicationPath === '/dashboard/winter-watch/' || applicationPath === '/dashboard/winter-watch/index.html';
   if (applicationPath.startsWith('/dashboard/winter-watch/storm-radar/')) {
     const frame = applicationPath.split('/').at(-1);

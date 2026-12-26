@@ -37,17 +37,19 @@ const dec5 = {...dec5Radar, id: "dec5", date: "December 5", initialAt: "2026-12-
   roadLayerLabel: "Archived CDOT road reports", snapshots: roadSnapshots(dec5Road),
   moments: dec5Road.map(({code, at, direction, label, requirement}) =>
     ({code, at, label: requirement ? (direction === "E" ? "Eastbound " : "Westbound ") + requirement.toLowerCase() : label}))};
-const storms = new Map([[dec5.id, dec5], [dec9.id, dec9]]);
-const stormRadarFrames = new Set([...storms.values()].flatMap(storm => storm.frames.map(frame => frame.image)));
+const dec21 = {id: "dec21", date: "December 21–22", plows: true};
+const storms = new Map([[dec5.id, dec5], [dec9.id, dec9], [dec21.id, dec21]]);
+const stormRadarFrames = new Set([dec5, dec9].flatMap(storm => storm.frames.map(frame => frame.image)));
 
 function stormReplayMarkup(archive, corridor) {
-  const radarGradient = archive.bands.map(({color, opacity}) =>
-    color + Math.round(opacity * 255).toString(16).padStart(2, "0")).join(", ");
   const scope = ["I25", "I70"].includes(corridor) ? "?corridor=" + corridor : "";
   const links = [...storms.values()].map(storm =>
     '<a data-winter-corridor-link href="' + storm.id + '.html' + scope + '"' +
     (archive.id === storm.id ? ' aria-current="page"' : "") + '>' + storm.date + '</a>').join("");
 
+  if (archive.plows) return require("./winter-watch-plow-replay.cjs").plowMarkup(links, scope);
+  const radarGradient = archive.bands.map(({color, opacity}) =>
+    color + Math.round(opacity * 255).toString(16).padStart(2, "0")).join(", ");
   return `<section class="winter-storm comparison-panel" id="winter-storm-replay" aria-labelledby="winter-storm-title">
   <div class="winter-storm-header">
     <div><p class="eyebrow">Winter Watch archive</p><h2 id="winter-storm-title">${archive.date} storm replay</h2></div>

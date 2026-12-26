@@ -166,9 +166,53 @@
 .winter-station-marker[aria-pressed="true"], .winter-station-marker:focus-visible {
   outline: 2px solid #f3ecff; outline-offset: 2px;
 }
-[data-storm-replay] :is(#winter-storm-link, a[href="#roster-title"], a[href="#winter-road-title"], #winter-summary, #winter-roster, #winter-road-reports,
-  #direction-detail, .watch .rail, .toolbar-status, [data-overview-plow-key]) { display: none; }
-[data-storm-replay] .watch.comparison-panel { grid-template-columns: minmax(0, 1fr); }
+.winter-section-links #winter-plow-replay-link {
+  border-color: var(--gold-data); color: var(--ink); font-weight: 650;
+  background: color-mix(in srgb, var(--gold-data) 10%, var(--panel));
+}
+#winter-plow-replay-link span { color: var(--gold-data); margin-inline-end: 4px; }
+[data-storm-replay] :is(#winter-storm-link, #winter-plow-replay-link, a[href="#winter-road-title"], #winter-summary,
+  #winter-road-reports, .toolbar-status) { display: none; }
+[data-storm-replay]:not([data-plow-replay]) :is(a[href="#roster-title"], #winter-roster, #direction-detail, .watch .rail,
+  [data-overview-plow-key]) { display: none; }
+[data-storm-replay]:not([data-plow-replay]) .watch.comparison-panel { grid-template-columns: minmax(0, 1fr); }
+[data-plow-replay] .winter-overview-feed { display: none; }
+.winter-storm-header h1 { margin: 0; font-size: var(--read-heading); }
+.plow-playback, .plow-buttons { display: flex; align-items: center; gap: 8px; }
+.plow-playback { padding: 10px 16px; gap: 16px; }
+.plow-buttons { flex-wrap: wrap; }
+.plow-buttons :is(button, select) { min-height: 36px; font-size: var(--read-small); }
+#plow-play { min-width: 80px; color: var(--ink); background: var(--panel-muted); }
+#plow-rate {
+  font: 600 var(--read-small) var(--font-mono); border-radius: 5px; padding-inline: 6px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong);
+}
+.plow-scrub {
+  flex: 1; display: grid; grid-template-columns: 1fr auto; align-items: center;
+  font: 500 11px/1.4 var(--font-mono); color: var(--muted);
+}
+.plow-scrub time { font-size: max(15px, var(--read-small)); color: var(--ink); font-weight: 650; }
+.plow-scrub > :last-child { justify-self: end; }
+.plow-scale { grid-column: 1 / -1; display: grid; align-items: end; }
+.plow-scale > * { grid-area: 1 / 1; }
+.plow-scale svg { width: calc(100% - 16px); height: 30px; margin: 0 8px 10px; fill: var(--forest-soft); opacity: .85; }
+#plow-time { position: relative; width: 100%; margin: 0; height: 20px; accent-color: var(--gold-data); cursor: pointer; }
+.plow-caption { margin: 0; padding: 0 16px 10px; color: var(--muted); font-size: var(--read-small); }
+@media (max-width: 65rem) {
+  .plow-playback { flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  .plow-scrub { order: -1; flex-basis: 100%; }
+}
+@media (max-width: 38rem) {
+  [data-plow-replay] .winter-storm-header { padding: 8px 10px; gap: 4px; }
+  [data-plow-replay] .winter-storm-header h1 { font-size: 16px; }
+  [data-plow-replay] :is(.winter-storm-dates, .winter-storm-header a span) { display: none; }
+  .plow-playback { padding: 6px 10px; }
+  .plow-caption { padding: 0 10px 7px; font-size: 11px; }
+  .plow-buttons { gap: 5px; }
+  .plow-buttons button { padding-inline: 7px; }
+  .plow-scrub time { font-size: 13px; }
+  .plow-scrub > span { font-size: 10px; }
+}
 [data-storm-replay] .winter-storm-header .eyebrow { margin: 0 0 4px; font-size: 10px; }
 .winter-storm-header a { color: var(--control-link, var(--ink)); font-size: var(--read-small); }
 .winter-storm-dates { display: flex; flex-wrap: wrap; gap: 5px; }

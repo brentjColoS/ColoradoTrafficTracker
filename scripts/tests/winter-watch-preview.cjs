@@ -32,6 +32,17 @@ const assets = new Map([
     ["/" + renderer + name, [staticRoot + renderer + name, name.endsWith(".css") ? "text/css" : "text/javascript"]])
 ]);
 
+function replayScript(archive) {
+  if (!archive) return "null";
+  if (archive.plows) {
+    const {plowTimeline, createPlowReplay} = require("./winter-watch-plow-replay.cjs");
+    const {checks} = require("./fixtures/winter-watch-dec21.json");
+    return `(conditions, format, reduced, radar, pathBearing) => (${createPlowReplay})(
+      (${plowTimeline})(${JSON.stringify(checks).replaceAll("<", "\\u003c")}, conditions.replayPosition, pathBearing), format, reduced)`;
+  }
+  return '(...options) => (' + createStormReplay.toString() + ')(' + JSON.stringify(archive) + ', ...options)';
+}
+
 const pageTemplate = (assetHref, overview) => `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -291,7 +302,7 @@ body[data-live-watch] .corridor-map-key > span:has(.corridor-map-flow-swatch) { 
 </style>
 ${overview ? "<style>" + overview.css + "</style>" : ""}
 </head>
-<body${overview ? ' data-winter-overview' : ""}${overview?.live ? ' data-live-watch data-winter-overview-state="loading"' : ""}${overview?.archive ? ' data-storm-replay' : ""}>
+<body${overview ? ' data-winter-overview' : ""}${overview?.live ? ' data-live-watch data-winter-overview-state="loading"' : ""}${overview?.archive ? ' data-storm-replay' : ""}${overview?.archive?.plows ? ' data-plow-replay' : ""}>
 __DASHBOARD_ICONS__
 __DASHBOARD_HEADER__
 <main class="dashboard-shell">
@@ -330,7 +341,8 @@ __DASHBOARD_HEADER__
           </div>
           <div class="range-control" role="group" aria-label="Map layers"><button type="button" data-layer="traffic" aria-pressed="false">Traffic</button><button type="button" data-layer="plows" aria-pressed="false">Snowplows</button><button type="button" data-layer="both" class="active" aria-pressed="true">Both</button></div>
         </div>`}
-        ${overview?.live && !overview.archive ? '<button type="button" class="refresh-button winter-identifiers" id="winter-identifiers" aria-controls="map" aria-pressed="true" title="Show plow letters. On for the first minute unless you change it.">Identifiers</button>' + liveLayerControls : ""}
+        ${overview?.live && (!overview.archive || overview.archive.plows) ? '<button type="button" class="refresh-button winter-identifiers" id="winter-identifiers" aria-controls="map" aria-pressed="true" title="Show plow letters. On for the first minute unless you change it.">Identifiers</button>' : ""}
+        ${overview?.live && !overview.archive ? liveLayerControls : ""}
         ${overview?.live ? conditionSummaryMarkup : ""}
       </header>
       <div class="corridor-map-stage"><div id="map" class="corridor-map" aria-labelledby="map-title"></div><div class="plow-name-layer" id="plow-names" aria-hidden="true"></div><p class="corridor-map-status" id="map-note"><b id="map-note-title">Loading map</b><span id="map-note-detail"></span></p></div>
@@ -365,7 +377,8 @@ __DASHBOARD_HEADER__
       <div class="incident-table-wrap"><table><thead><tr><th scope="col">Report · Select to locate</th><th scope="col">Direction</th><th scope="col">Reported speed</th><th scope="col">Motion</th><th scope="col">Observation</th></tr></thead><tbody id="roster-rows"></tbody></table></div>
     </article>
   </section>`}
-  ${overview?.live ? '<footer class="winter-credit">Roads, plows and stations: CDOT via COtrip · Additional station data: NOAA MADIS via Iowa State · Radar: Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
+  ${overview?.archive?.plows ? '<footer class="winter-credit">Plow reports: CDOT via COtrip · Possible formations are inferred, not confirmed assignments.</footer>' :
+    overview?.live ? '<footer class="winter-credit">Roads, plows and stations: CDOT via COtrip · Additional station data: NOAA MADIS via Iowa State · Radar: Iowa Environmental Mesonet</footer>' : `<section class="chart-placement comparison-panel" aria-label="Traffic graph placement"><header class="comparison-header"><h2>Corridor Speed vs 3-Month Baseline</h2><span class="eyebrow">Illustrative placement · Existing graphs retained</span></header>__CHART_LANES__</section>
   <div class="demo-controls"><label>Fixture scenario <select id="scenario"><option value="fresh">Recent reports</option><option value="empty">Complete empty</option><option value="stale">Stale observations</option><option value="unavailable">Unavailable</option></select><button class="refresh-button" type="button" id="advance">Next observation →</button></label><span>Synthetic replay · <a href="https://www.svgrepo.com/svg/490222/snow-plow-truck" target="_blank" rel="noopener">Plow icon (CC0)</a></span></div>`}
 </main>
 <svg class="icon-sprite" aria-hidden="true"><symbol id="winter-travel-arrow" viewBox="0 0 24 20">
@@ -394,7 +407,7 @@ const createSpeedBoard = ${overview?.live ? "(" + createWinterWatchSpeedBoard.to
 const createConditions = ${overview?.live ? '(' + createConditionPanel.toString() + ')' : "null"};
 const conditionModel = ${overview?.live ? '(' + createConditionModel.toString() + ')' : "null"};
 const conditionRoutes = ${JSON.stringify(overview?.conditionRoutes ?? null)};
-const replay = ${overview?.archive ? '(...options) => (' + createStormReplay.toString() + ')(' + JSON.stringify(overview.archive) + ', ...options)' : "null"};
+const replay = ${replayScript(overview?.archive)};
 const radarLayer = ${overview?.live ? '(' + createRadarLayer.toString() + ')' : "null"};
 const liveWeather = ${overview?.live && !overview.archive ? '(' + createLiveWeather.toString() + ')' : "null"};
 const module = await import("${assetHref}${renderer}maplibre-gl.mjs").catch(() => null);
@@ -470,15 +483,16 @@ async function createPage({ dashboardHref = "https://coloradotraffictracker.net/
     header = header.replace(/<a class="active" href="([^"]*)" aria-current="page">Dashboard<\/a>/,
       '<a href="$1">Dashboard</a>').replaceAll(`href="${dashboardHref}"`, `href="${returnPath}" data-winter-back`);
     const page = require("./winter-watch-overview-preview.cjs");
+    const storm = liveOverview ? storms.get(archive) : null;
     overview = {
       ...page,
       live: liveOverview,
-      header: liveOverview ? page.liveHeader : page.header,
-      returnBar: page.returnShortcut(returnPath),
+      header: storm?.plows ? "" : liveOverview ? page.liveHeader : page.header,
+      returnBar: storm?.plows ? "" : page.returnShortcut(returnPath),
       rail: liveOverview ? page.liveRail : page.rail,
       brief: liveOverview ? page.liveBrief : page.brief,
       initialCorridor,
-      archive: liveOverview ? storms.get(archive) : null,
+      archive: storm,
       conditionRoutes: liveOverview ? await readConditionRoutes(routes) : null,
       css: [shortcutStyle, ...await Promise.all([
         fs.readFile(path.join(__dirname, "winter-watch-overview-preview.css"), "utf8"),
@@ -740,16 +754,16 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   const empty = {type:"FeatureCollection",features:[]};
   const mapData = window.CorridorMapData.create({emptyCollection:empty, types:window.IncidentTypes});
   const conditions = createConditions?.(mapData, observationTime);
-  const motion = conditions && !createReplay
+  const radar = createRadar?.(reduceMotion);
+  const replay = createReplay?.(conditions, observationTime, reduceMotion, radar, model.pathBearing);
+  const motion = replay?.plows ? createMotion(conditions.plowPath) : conditions && !replay
     ? createMotion(conditions.plowPath, conditions.plowApproach, conditions.plowJoin) : null;
   const located = new Set();
   let leg = null, firstSeen, onScreen = true, movingPins = false;
   const animateLeg = () => leg && !reduceMotion.matches;
-  const legProgress = () => motion.progress(leg, Date.now());
+  const legProgress = () => replay?.plows ? replay.progress : motion.progress(leg, Date.now());
   const movementPath = id => !located.has(id) && leg?.paths.get(id);
   const estimating = id => Boolean(animateLeg() && movementPath(id) && legProgress() < 1);
-  const radar = createRadar?.(reduceMotion);
-  const replay = createReplay?.(conditions, observationTime, reduceMotion, radar);
   const weather = createWeather?.(radar, conditions, observationTime, () =>
     applyTheme(document.documentElement.dataset.theme));
   const plowToggle = $("winter-live-plows");
@@ -817,7 +831,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     routeName,
     directionNames: model.directionNames,
     motion: model.motion,
-    reportNumber, plowLabel, select, clearSelection,
+    reportNumber, plowLabel, select, clearSelection, archived: replay?.plows,
     locate: id => select(id, true),
     openRoadReport: id => conditions.openReport(id),
     openStation: weather?.locateStation
@@ -893,6 +907,11 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       ? "Positions from CDOT" : "Check again after the next CDOT refresh.";
   }
   function renderReplayState() {
+    if (replay?.plows) {
+      $("map-note-title").textContent = mapFailed ? "Map unavailable" : "Archived plow reports";
+      $("map-note-detail").textContent = "See the plow speeds below.";
+      return;
+    }
     if (live) return renderLiveState();
     if (overview) return;
     const fresh = scenario === "fresh";
@@ -997,7 +1016,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
   function select(id, locate=false) {
     selected=id;
     located.clear();
-    if (locate && motion) {
+    if (locate && motion && !replay) {
       located.add(id);
       // A crew shares one pin, even if a different member represents it later.
       const group = groupsById.get(id);
@@ -1306,7 +1325,7 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
     paintPositions();
   }
   function resumeAnimation() {
-    if (animationFrame || document.hidden || reduceMotion.matches) return;
+    if (replay || animationFrame || document.hidden || reduceMotion.matches) return;
     if (live) {
       if (!animateLeg() || !onScreen || !movingPins) return;
     } else {
@@ -1573,8 +1592,34 @@ async function browserApp(renderer, model, createLiveClient, createOverview, cre
       layoutNameTags();
     }, 30000);
   }
+  function showPlowCheck({current, previous, next, history}, seek) {
+    if (selected && (seek || !current.reports.some(p => p.id === selected))) {
+      selected = null;
+      if (mapReady) resetView();
+    }
+    located.clear();
+    liveSnapshot = current;
+    scenario = current.status.toLowerCase();
+    reports = current.reports;
+    for (const p of reports) reportNumbers.set(p.id, Number(p.id));
+    groupSnapshot(null);
+    groupSnapshot(current, previous);
+    reportPanel.replayHistory(history);
+    leg = next ? motion.plan(current, next, Date.parse(next.completedAt)) : null;
+    render();
+    syncMarkers();
+  }
+  function paintReplay(now) {
+    if (!mapReady || !onScreen || !animateLeg() || !movingPins) return;
+    paintPositions(now);
+    if (now - lastLayout > 200) {
+      lastLayout = now;
+      layoutIdentifiers();
+    }
+  }
   render();
-  if (live) refreshLive();
+  if (replay?.plows) replay.bind(showPlowCheck, paintReplay);
+  if (live && !replay) refreshLive();
   try {
     for(const code of ["I25","I70"]){
       measuredRoutes[code]=mapData.measuredRoute(mapData.lineCoordinates(routes[code]));

@@ -213,6 +213,15 @@ function createConditionModel(mapData, corridors) {
     return Math.sign(line.coordinates.at(-1)[axis] - line.coordinates[0][axis]) * heading;
   }
 
+  // Replay distances follow the stored vertices, which can run against traffic.
+  function replayPosition(route, direction, tenths, pathBearing) {
+    const line = alignments.get(route + (directions[direction] ?? "shared")).measured;
+    const distance = Math.min(tenths / 10, line.length);
+    const [longitude, latitude] = mapData.pointAtRouteDistance(line, distance);
+    const heading = directions[direction] && pathBearing(mapData.pointAtRouteDistance, line, distance, travelSign(line, direction));
+    return {longitude, latitude, bearing: heading == null ? null : (heading + 360) % 360};
+  }
+
   // A fix is projected for grouping and again for adjacent legs. Release its
   // projection with the report when the browser drops that snapshot.
   const projections = new WeakMap();
@@ -361,7 +370,7 @@ function createConditionModel(mapData, corridors) {
   }
 
   return {project, compose, hazardSigns, primaryFeature, pavementReport, milepostForPlow, milepostForStation,
-    plowPath, plowApproach, plowJoin, plowGroups, displayName};
+    plowPath, plowApproach, plowJoin, plowGroups, replayPosition, displayName};
 }
 
 module.exports = {createConditionModel};

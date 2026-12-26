@@ -453,7 +453,8 @@ function createConditionPanel(model, observationTime) {
 
   return {attach, setReports, setSurfaceReports, setScope, setStations, setPlowContext, openReport, setArchive,
     milepostForPlow, milepostForStation: model.milepostForStation, plowPath: model.plowPath,
-    plowApproach: model.plowApproach, plowJoin: model.plowJoin, plowGroups: model.plowGroups};
+    plowApproach: model.plowApproach, plowJoin: model.plowJoin, plowGroups: model.plowGroups,
+    replayPosition: model.replayPosition};
 }
 
 module.exports = {conditionsMarkup, conditionSummaryMarkup, createConditionPanel};

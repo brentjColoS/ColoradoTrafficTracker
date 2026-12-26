@@ -12,6 +12,9 @@ function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadg
   const root = document.getElementById("winter-roster");
   const panels = document.getElementById("winter-board-routes");
   const locateButton = document.getElementById("winter-board-locate");
+  const archived = document.body.hasAttribute("data-plow-replay");
+  if (archived) root.querySelector("header p").textContent =
+    "Recorded speeds and approximate mile markers. Names identify plows only within this replay.";
   const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" });
   let displayedSelection;
 
@@ -55,11 +58,11 @@ function createWinterWatchSpeedBoard({ dateFormat, select, locate, directionBadg
       const directions = route.directions.filter(group => (view.filter === "all" || group.direction === view.filter)
         && (group.direction !== "Unknown" || groups.has(route.code + "Unknown")));
       const hasReports = directions.some(group => groups.has(route.code + group.direction));
-      const status = {
+      const status = archived ? (hasReports ? "Archived reports" : "No positions shown") : {
         loading: "Checking reports", fresh: hasReports ? "Recent reports" : "No recent reports",
         stale: "Last known positions", unavailable: "Feed unavailable"
       }[state];
-      const empty = {
+      const empty = archived ? "No positions available in this view at this time." : {
         loading: "Waiting for CDOT’s latest stored snapshot.",
         fresh: "No recent plow positions in this view.",
         stale: "No last known positions in this view. Use Sync now to check again.",
