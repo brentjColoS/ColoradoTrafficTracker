@@ -20,6 +20,7 @@ const overviewHeading = '<h1><span data-winter-symbol></span> Winter Watch</h1>'
 const liveHeader = `<header class="winter-overview-page-header">
   ${overviewHeading}
   <nav class="winter-section-links" aria-label="Winter Watch sections">
+    <a href="dec21.html" id="winter-plow-replay-link" data-winter-corridor-link><span aria-hidden="true">▶</span> Plow replay · Dec 21–22</a>
     <a href="dec5.html" id="winter-storm-link" data-winter-corridor-link>Storm replay</a>
     <a href="#winter-conditions-title" id="winter-conditions-link" hidden>Road conditions <span aria-hidden="true">↓</span></a>
     <a href="#winter-roadside" id="winter-weather-link">Weather <span aria-hidden="true">↓</span></a>
@@ -264,6 +265,16 @@ function createWinterWatchOverview(routes, { selectScenario, live, observationTi
     if (replay) {
       selectScope(context.corridor);
       $("map-title").textContent = context.corridor === "both" ? "I-25 & I-70" : routes[context.corridor].route;
+      if (replay.plows) {
+        const count = context.view.shown.length;
+        document.body.dataset.winterOverviewReportDetail = "true";
+        document.body.dataset.winterOverviewMapFailed = String(context.mapFailed);
+        const stale = context.snapshot?.staleCorridors.some(code => context.view.codes.includes(code));
+        $("map-subtitle").textContent = context.mapFailed ? "Map unavailable · See the speed board below" :
+          context.scenario === "unavailable" ? "No check recorded" : stale ? "No recent positions at this check" :
+          count + (count === 1 ? " plow" : " plows") + " in view · Archived reports";
+        return;
+      }
       $("map-subtitle").textContent = "Archived radar and CDOT road conditions";
       return;
     }

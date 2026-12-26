@@ -41,8 +41,8 @@ The `sidecar1` tag suffix identifies the original adaptation recipe. Experimenta
 revisions containing `scripts/prepare-winter-watch-sidecar.cjs` use `sidecar2`.
 The build runs this script from the selected Git archive using the repository's
 Node version on the build machine. In the current recipe it adds a Winter Watch
-shortcut to the archived dashboard and writes the live overview, two dated
-storm pages and their radar images under `/dashboard/winter-watch/`. Spring
+shortcut to the archived dashboard and writes the live overview, two radar
+replays and a plow replay under `/dashboard/winter-watch/`. Spring
 forwards the directory URL when the index is packaged. The existing proxy
 exposes `/dashboard-experimental/winter-watch/`. No fixture switch, runtime
 Node process or change to the production dashboard is needed. Previous
@@ -246,9 +246,11 @@ experimental proxy:
 3. Check the roadside readings and radar time. If either is unavailable, check
    its endpoint and reader logs before retrying. An IEM outage should leave
    stored CDOT reports usable. Do not trigger a CDOT poll.
-4. Open both storm dates, scrub across a recorded change and return to live.
+4. Open both radar dates, scrub across a recorded change and return to live.
    Confirm archived frames load from `winter-watch/storm-radar/` and no
    current plows appear in the archive.
+5. Open **Plow replay · Dec 21–22**. Verify movement, pause, seek and
+   corridor selection. The replay must not fetch live readings.
 
 Historical navigation reads retained observations, including archive-inclusive
 datasets. It neither reconstructs missing coverage nor freezes the whole database

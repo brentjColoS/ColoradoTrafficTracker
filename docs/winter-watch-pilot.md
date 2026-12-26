@@ -96,8 +96,9 @@ conditions. The report stays the same size as you switch plows. On busy
 reports, scroll through the readings without losing the **Locate on map**
 button. The speed chart compares up to six distinct observations held in
 page memory for that plow. Rechecking an unchanged timestamp adds no sample.
-The chart is not a stored track. Reloading starts a new session, and neither
-storm replay fills missing positions with live or simulated plows.
+The live chart is not a stored track. Reloading starts a new session. The
+separate [December 21–22 replay](winter-watch-conditions-replay.md#recorded-storms)
+uses rounded, anonymized reports and never fills gaps with live or simulated plows.
 
 ## Pilot cadence
 

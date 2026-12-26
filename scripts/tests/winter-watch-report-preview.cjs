@@ -52,12 +52,16 @@ const reportPanel = `<section class="selection winter-plow-report" id="selection
   </div>
 </section>`;
 
-function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, clearSelection, openRoadReport, openStation, select, reportNumber, plowLabel }) {
+function createWinterWatchReport({ dateFormat, routeName, directionNames, motion, locate, clearSelection, openRoadReport, openStation, select, reportNumber, plowLabel, archived }) {
   const $ = id => document.getElementById(id);
   const root = $("selection");
   const telemetry = $("winter-report-telemetry");
   const history = $("winter-report-history");
   const historySection = history.closest("section");
+  if (archived) {
+    $("winter-report-history-title").textContent = "Recorded speeds";
+    $("winter-report-location").parentElement.hidden = true;
+  }
   const locationButton = $("winter-report-locate");
   const turnNames = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -242,8 +246,8 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
         unavailable: ["Plow reports unavailable", "Sync now to retry the latest stored snapshot."]
       }[state];
       $("winter-plow-report-title").removeAttribute("aria-label");
-      text("winter-plow-report-title", copy[0]);
-      text("winter-report-message", copy[1]);
+      text("winter-plow-report-title", archived ? "No positions to show" : copy[0]);
+      text("winter-report-message", archived ? "Try another time or corridor." : copy[1]);
       $("winter-report-message").hidden = false;
       return;
     }
@@ -279,12 +283,18 @@ function createWinterWatchReport({ dateFormat, routeName, directionNames, motion
     text("winter-report-direction", directionNames[report.direction]);
     $("winter-report-time").dateTime = report.observedAt;
     text("winter-report-time", dateFormat.format(new Date(report.observedAt)));
-    text("winter-report-age", observationAge(report.observedAt));
-    text("winter-report-location", coordinate(report.latitude, "N", "S") + ", " + coordinate(report.longitude, "E", "W"));
+    if (!archived) {
+      text("winter-report-age", observationAge(report.observedAt));
+      text("winter-report-location", coordinate(report.latitude, "N", "S") + ", " + coordinate(report.longitude, "E", "W"));
+    }
     renderHistory(report);
   }
 
-  return { record, render, renderRoadContext };
+  function replayHistory(checks) {
+    fixes.clear();
+    checks.forEach(record);
+  }
+  return { record, replayHistory, render, renderRoadContext };
 }
 
 module.exports = { reportPanel, createWinterWatchReport };
