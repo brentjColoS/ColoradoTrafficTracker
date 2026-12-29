@@ -1,0 +1,19 @@
+[Unit]
+Description=Preserve and check private Winter Watch history
+After=docker.service colorado-traffic-tracker.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+StateDirectory=ctt-winter-history
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/colorado-traffic-tracker/operations/winter-history/checkpoint.py capture
+ExecStartPost=/usr/bin/python3 -B /opt/colorado-traffic-tracker/operations/winter-history/health.py
+TimeoutStartSec=150s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectHome=true
+ProtectSystem=strict

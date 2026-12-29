@@ -6,6 +6,7 @@ PUBLIC_OPERATIONAL_STATUS_URL="${PUBLIC_OPERATIONAL_STATUS_URL:-https://colorado
 TOMTOM_QUOTA_URL="${TOMTOM_QUOTA_URL:-http://127.0.0.1:8082/actuator/health/quotaPressure}"
 OFFSITE_BACKUP_RECEIPT_FILE="${OFFSITE_BACKUP_RECEIPT_FILE:-/var/lib/colorado-traffic-tracker/backups/offsite-last-success}"
 REQUIRE_OFFSITE_BACKUP_RECEIPT="${REQUIRE_OFFSITE_BACKUP_RECEIPT:-false}"
+REQUIRE_WINTER_HISTORY="${REQUIRE_WINTER_HISTORY:-false}"
 MAX_OFFSITE_BACKUP_AGE_HOURS="${MAX_OFFSITE_BACKUP_AGE_HOURS:-192}"
 DISK_PATH="${DISK_PATH:-/}"
 DISK_WARN_FREE_GB="${DISK_WARN_FREE_GB:-10}"
@@ -48,6 +49,8 @@ whole_number DISK_CRITICAL_PERCENT "$DISK_CRITICAL_PERCENT"
   || fail "DISK_CRITICAL_PERCENT must be between 1 and 100"
 [[ "$REQUIRE_OFFSITE_BACKUP_RECEIPT" == "true" || "$REQUIRE_OFFSITE_BACKUP_RECEIPT" == "false" ]] \
   || fail "REQUIRE_OFFSITE_BACKUP_RECEIPT must be true or false"
+[[ "$REQUIRE_WINTER_HISTORY" == "true" || "$REQUIRE_WINTER_HISTORY" == "false" ]] \
+  || fail "REQUIRE_WINTER_HISTORY must be true or false"
 
 if ! operational_payload="$(
   "$CURL_BIN" -fsS --max-time "$HTTP_TIMEOUT_SECONDS" "$PUBLIC_OPERATIONAL_STATUS_URL" 2>&1
@@ -111,6 +114,11 @@ if [[ "$REQUIRE_OFFSITE_BACKUP_RECEIPT" == "true" ]]; then
     fail "OFFSITE_BACKUP_STALE: the newest verified Windows backup $receipt_backup is ${backup_age_hours} hours old; the threshold is ${MAX_OFFSITE_BACKUP_AGE_HOURS} hours"
   fi
   backup_summary="off-site backup $receipt_backup age ${backup_age_hours}h"
+fi
+
+if [[ "$REQUIRE_WINTER_HISTORY" == "true" ]]; then
+  repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  python3 -B "$repo_dir/operations/winter-history/health.py" || fail "WINTER_HISTORY: review the winter checks above"
 fi
 
 log "healthy: application=$operational_status tomtomQuota=$quota_status disk=${disk_percent}% available=${disk_available_gb}GB $backup_summary"

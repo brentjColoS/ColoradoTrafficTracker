@@ -1,0 +1,11 @@
+[Unit]
+Description=Check and checkpoint private Winter Watch history every ten minutes
+
+[Timer]
+OnCalendar=*-*-* *:02/10:00 UTC
+AccuracySec=15s
+Persistent=true
+Unit=colorado-traffic-tracker-winter-history.service
+
+[Install]
+WantedBy=timers.target

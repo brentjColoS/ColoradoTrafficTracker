@@ -114,4 +114,14 @@ EOF
 REQUIRE_OFFSITE_BACKUP_RECEIPT=true \
   expect_failure "OFFSITE_BACKUP_RECEIPT_INVALID" run_check
 
+REQUIRE_WINTER_HISTORY=invalid expect_failure "REQUIRE_WINTER_HISTORY must be true or false" run_check
+mkdir -p "$TEST_ROOT/scripts" "$TEST_ROOT/operations/winter-history"
+cp "$SCRIPT" "$TEST_ROOT/scripts/server-health-check.sh"
+SCRIPT="$TEST_ROOT/scripts/server-health-check.sh"
+printf 'raise SystemExit("PLOW_HISTORY: delayed write")\n' > "$TEST_ROOT/operations/winter-history/health.py"
+REQUIRE_WINTER_HISTORY=false run_check | grep -Fq "healthy:"
+REQUIRE_WINTER_HISTORY=true expect_failure "PLOW_HISTORY: delayed write" run_check
+printf 'print("current winter archive")\n' > "$TEST_ROOT/operations/winter-history/health.py"
+REQUIRE_WINTER_HISTORY=true run_check | grep -F "current winter archive" >/dev/null
+
 printf '[test-server-health-check] ok\n'
