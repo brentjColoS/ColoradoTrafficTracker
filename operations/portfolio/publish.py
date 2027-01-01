@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import profile_banner
 import render
 
 UTC = dt.timezone.utc
@@ -391,6 +392,10 @@ def publish(output, data, base):
             suffix = "-compact" if compact else ""
             images = {
                 "map": render.map_svg(data, base, compact),
+                "profile": profile_banner.profile_svg(data, base, compact),
+                "profile-still": profile_banner.profile_svg(
+                    data, base, compact, motion=False
+                ),
                 "journal": render.journal_svg(data, compact),
             }
             prior_calendar = previous / ("calendar" + suffix + ".svg")
