@@ -11,6 +11,7 @@ Compact versions keep the graphics readable on narrow screens.
 | Asset | Data | Cadence |
 | --- | --- | --- |
 | Map | Estimated travel minutes and bubble duration | 15 minutes |
+| GitHub profile banner | Same estimates and time scale as the map, with still alternatives | 15 minutes |
 | Journal | Original corridor averages and the site's 13-week hourly baseline | 15 minutes |
 | Calendar | Minimum observed corridor average per completed Denver day | Daily, after 00:15 America/Denver |
 | Background | Reviewed map capture and its coordinate bounds | Manual; only when geometry or presentation needs it |
@@ -32,6 +33,14 @@ matching `traffic-estimates.js`. A zero-speed cell leaves the estimate unavailab
 One animation second represents one estimated travel minute. The bubbles do not
 represent tracked vehicles. Reduced-motion clients receive a static map.
 
+The profile README embeds `profile.svg` and `profile-compact.svg` from
+`/readme/current/`. Use a `<picture>` with reduced-motion sources first
+(`profile-still-compact.svg` on small screens, otherwise `profile-still.svg`).
+Browser motion preferences do not always reach SVGs embedded as images.
+Each route has one dot, paced in both directions by the same estimate.
+A missing estimate shows N/A without a dot. The illustration is static;
+no extra API calls, provider requests, timers or Git commits are needed.
+
 ## Install after the reviewed revision is merged
 
 These steps add a static image route and a timer. They do not restart the
@@ -45,15 +54,15 @@ Inspect existing users, paths and Caddy configuration before applying examples.
 2. Install the service and timer from `deploy/systemd/`. The service's
    `StateDirectory` creates `/var/lib/colorado-traffic-tracker-portfolio`, owned
    by the publisher and readable by Caddy.
-3. Start the service once. Verify all six SVGs and `data.json` beneath
+3. Start the service once. Verify all ten SVGs and `data.json` beneath
    `web/current`. The first backfill has a 128-request hard bound and may take
    longer than subsequent updates. A failure leaves the previous publication
    in place; inspect `journalctl` and retry rather than weakening the bound.
 4. Add `Caddyfile.fragment.example` inside the site's existing `route` block,
    before its final reverse proxy. Validate the complete Caddy configuration,
    then reload Caddy.
-5. Check `/readme/current/map.svg`, `journal.svg`, `calendar.svg`, their
-   `-compact.svg` counterparts and `data.json` over HTTPS. Enable the timer
+5. Check `/readme/current/map.svg`, `journal.svg`, `calendar.svg`, `profile.svg`,
+   `profile-still.svg`, their `-compact.svg` counterparts and `data.json` over HTTPS. Enable the timer
    only after the first publication is correct.
 
 The timer runs every 15 minutes. The publisher itself determines which Denver
@@ -73,6 +82,8 @@ Output lives outside Git:
     current -> snapshots/<timestamp>/
     snapshots/<timestamp>/
       map.svg                 # also map-compact.svg
+      profile.svg             # also profile-compact.svg
+      profile-still.svg       # also profile-still-compact.svg
       journal.svg             # also journal-compact.svg
       calendar.svg            # also calendar-compact.svg
       data.json

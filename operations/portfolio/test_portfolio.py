@@ -268,6 +268,61 @@ class PortfolioTests(unittest.TestCase):
             self.assertEqual(len(recorded), 126)
         self.assertNotEqual(render.heat_color(0), render.heat_color(0.25))
 
+    @patch("urllib.request.urlopen")
+    def test_profile_images_follow_published_estimates_without_extra_reads(self, read):
+        data = fixture()
+        base = json.loads((publish.ASSETS / "map-base.json").read_text())
+        cases = [(53, 65, False), (None, 47, True), (39, None, False), (None, None, False)]
+        with tempfile.TemporaryDirectory() as folder:
+            for index, (i25, i70, retained) in enumerate(cases):
+                data["generatedAt"] = publish.iso(NOW + dt.timedelta(minutes=15 * index))
+                data["paces"] = {
+                    "I25": {"minutes": i25},
+                    "I70": {"minutes": i70, "retained": retained},
+                }
+                target = publish.publish(folder, data, base)
+                source = (
+                    "https://coloradotraffictracker.net/readme/snapshots/"
+                    f"{target.name}/data.json"
+                )
+                for name in ("profile.svg", "profile-compact.svg"):
+                    with self.subTest(name=name, i25=i25, i70=i70):
+                        svg = ET.parse(target / name)
+                        self.assertIn(source, svg.findtext("{*}metadata"))
+                        labels = " ".join(
+                            "".join(t.itertext()) for t in svg.findall(".//{*}text")
+                        )
+                        self.assertEqual("N/A" in labels, None in (i25, i70))
+                        self.assertEqual("retained" in labels.lower(), retained)
+                        still = ET.parse(target / name.replace("profile", "profile-still"))
+                        self.assertIn(source, still.findtext("{*}metadata"))
+                        self.assertFalse(still.findall(".//{*}animateMotion"))
+                        still_labels = " ".join(
+                            "".join(t.itertext()) for t in still.findall(".//{*}text")
+                        )
+                        self.assertEqual("1s / travel minute" in labels, any((i25, i70)))
+                        for minutes in (i25, i70):
+                            if minutes:
+                                self.assertIn(f"{minutes} min", labels)
+                        self.assertEqual(
+                            labels.replace("1s / travel minute ", ""), still_labels
+                        )
+                        motions = svg.findall(".//{*}animateMotion")
+                        self.assertCountEqual(
+                            [m.get("dur") for m in motions],
+                            [f"{2 * n}s" for n in (i25, i70) if n is not None],
+                        )
+                        dots = svg.findall(".//{*}g[@class='motion']")
+                        self.assertEqual(
+                            motions, [d.find("{*}animateMotion") for d in dots]
+                        )
+                        css = "".join(svg.findtext("{*}style").split())
+                        self.assertIn(
+                            "@media(prefers-reduced-motion:reduce){.motion{display:none",
+                            css,
+                        )
+        read.assert_not_called()
+
     def test_failed_generation_keeps_current_snapshot_and_cache(self):
         data = fixture()
         base = json.loads((publish.ASSETS / "map-base.json").read_text())
